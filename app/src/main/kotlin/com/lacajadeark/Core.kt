@@ -21,7 +21,7 @@ interface Game {
 }
 
 /** The emulator, cpp/emu.cpp. */
-object Core : Game {
+object Core : Game, Sound {
     init {
         System.loadLibrary("ark")
     }
@@ -29,6 +29,14 @@ object Core : Game {
     @JvmStatic external fun start(rom: String, saveDir: String, systemDir: String): Boolean
     /** Only the music of the game's first menu, until [stop]. [kept]: a file for the moment it begins. For all the rest there is no game. */
     @JvmStatic external fun theme(rom: String, saveDir: String, systemDir: String, kept: String): Boolean
+    // While theme() goes on: the player of the songs. -1 is the one of the menu.
+    external override fun play(song: Int, until: Int)
+    external override fun hold(on: Boolean)
+    external override fun until(ms: Int)
+    external override fun seek(ms: Int)
+    external override fun sounding(): IntArray
+    /** For [Jukebox]: how long each song lasts. Of the game [look] has read. */
+    @JvmStatic external fun songs(): String
     @JvmStatic external fun stop()
     @JvmStatic external fun pause(paused: Boolean)
     @JvmStatic external fun setSurface(surface: Surface?)

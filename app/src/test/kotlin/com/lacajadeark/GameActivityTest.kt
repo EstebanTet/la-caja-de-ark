@@ -174,7 +174,7 @@ class GameActivityTest {
     fun twoLanguages() {
         withGame("es")
         assertEquals("es", Texts.language)
-        down(1)
+        down(2)
         key(a)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("en", Texts.language)
@@ -186,7 +186,7 @@ class GameActivityTest {
     @Test
     fun anotherButton() {
         withGame()
-        down(1)
+        down(2)
         key(a)
         down(8)
         key(a)
@@ -195,6 +195,7 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_BUTTON_Y)
         key(b)
         key(b)
+        key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(a)
         said()
@@ -401,7 +402,7 @@ class GameActivityTest {
         val border = views().filterIsInstance<BorderView>().single()
         assertTrue(pad.asleep)
         // Options, that begin with the buttons on the screen: always.
-        down(1)
+        down(2)
         key(a)
         down(1)
         key(a)
@@ -447,6 +448,7 @@ class GameActivityTest {
         // The music is of the version that is played, and gives way to it.
         key(b)
         key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_UP)
         said()
         key(a)
         panelReads()
@@ -465,13 +467,54 @@ class GameActivityTest {
         control.start().resume()
         settle()
         assertTrue("theme terranigma-es.sfc" in said())
-        down(1)
+        down(2)
         key(a)
         down(3)
         key(a)
         assertEquals(listOf("stop"), said())
         key(a)
         assertEquals(listOf("theme terranigma-es.sfc"), said())
+    }
+
+    /** The player: its songs go about with the pad and the finger, and the menu's comes back, or silence. */
+    @Test
+    fun theMusicBox() {
+        withGame()
+        said()
+        down(1)
+        key(a)
+        val box = views().filterIsInstance<PlayerView>().single()
+        assertEquals(listOf("play 29 0"), said().map { if (it.startsWith("play 29")) "play 29 0" else it })
+        assertEquals(android.view.View.GONE, views().filterIsInstance<MenuView>().single().visibility)
+        down(4)
+        key(a)
+        assertEquals(Track.CRYSTA, box.box.track)
+        key(r1)
+        key(KeyEvent.KEYCODE_BUTTON_L1)
+        assertEquals(listOf("play 3", "play 13", "play 3"), said().filter { it.startsWith("play") }.map { it.substringBeforeLast(' ') })
+        // Out of sight it is silent, and stays so until asked.
+        control.pause().stop()
+        settle()
+        assertTrue(said().let { "hold" in it && it.last() == "stop" })
+        control.start().resume()
+        settle()
+        assertTrue("theme terranigma-es.sfc" in said())
+        assertFalse(box.box.playing)
+        key(b)
+        assertEquals("play -1 0", said().last())
+        assertTrue(views().none { it is PlayerView })
+        // Whoever wants no music in the menu has it here all the same, and only here.
+        down(1)
+        key(a)
+        down(3)
+        key(a)
+        key(b)
+        said()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(a)
+        assertTrue(said().let { it.first() == "theme terranigma-es.sfc" && it.last().startsWith("play 29") })
+        key(b)
+        assertEquals("stop", said().last())
     }
 
     @Test

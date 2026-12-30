@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "ark_panel.h"
+#include "ark_song.h"
 #include "play_tools.h"
 #include "sound_queue.h"
 #include "target-libretro/libretro.h"
@@ -55,6 +56,11 @@ extern "C" unsigned char* dsnes_rom_mut();
 extern "C" unsigned dsnes_rom_size();
 extern "C" const unsigned char* dsnes_sram(unsigned* size);
 extern "C" void dsnes_blind(bool on);
+extern "C" void dsnes_doze();
+extern "C" unsigned char* dsnes_sound_ram();
+extern "C" void dsnes_sound_tell(int port, int value);
+extern "C" int dsnes_sound_says(int port);
+extern "C" int dsnes_sound_register(int which);
 
 #include "ark_plan.h"
 #include "wide/wide.h"
@@ -79,6 +85,7 @@ bool g_theme = false;       // set before the thread starts
 std::string g_themePath;    // where the moment it begins is kept
 uint32_t g_themeButtons = 0;  // emulation thread only
 int g_themeLoud = 0;          // emulation thread only
+int g_songVolume = 100;       // emulation thread only
 std::thread g_thread;
 
 std::mutex g_windowMutex;
@@ -720,7 +727,7 @@ size_t audioSampleBatch(const int16_t* data, size_t frames) {
   if (!g_audioOk || g_skipOutput || g_mute) return frames;
   // Fast-forward: the game's sound speeds up with it, so it can be made
   // quieter or silent. Silence is still written, it paces the frames.
-  const int vol = g_speed > 1 ? g_fastVolume.load(std::memory_order_relaxed) : 100;
+  const int vol = g_theme ? g_songVolume : g_speed > 1 ? g_fastVolume.load(std::memory_order_relaxed) : 100;
   g_sound.write(data, (uint32_t)frames, vol);
   return frames;
 }
@@ -767,23 +774,160 @@ bool reachTheme() {
   return false;
 }
 
-// The music of the game's own menu, for ours. Nothing is seen, saved nor told of this game.
+// ---- the player: the songs of the game one by one ----
+
+constexpr int kNoSong = -2, kMenuSong = -1;
+constexpr int kFadeMs = 5000, kKeepMs = 5000;
+std::atomic<int> g_songAsked{kNoSong};  // a song, or kMenuSong
+std::atomic<int> g_songUntil{0};        // where it fades out and ends, in ms; 0: it goes on for ever
+std::atomic<int> g_songSeek{-1};
+std::atomic<bool> g_songHold{false};
+std::atomic<int> g_songNow{kMenuSong}, g_songMs{0};
+std::atomic<bool> g_songEnded{false};
+std::atomic<int> g_songLevel[8];
+
+// Emulation thread only.
+class SongPlayer {
+ public:
+  SongPlayer(double fps, std::vector<uint8_t> base) : fps_(fps), base_(std::move(base)) {}
+
+  void begin(int song) {
+    kept_.clear();
+    frames_ = 0;
+    g_songVolume = 100;
+    g_songNow = -3;
+    g_songEnded = false;
+    retro_unserialize(base_.data(), base_.size());
+    if (song >= 0) {
+      dsnes_doze();
+      const ark::Songs songs(g_rom);
+      // As the game does it: silence, with room for the echo of the one that comes, and then the start.
+      tell(0xF0, songs.echo(song));
+      until([] { return dsnes_sound_says(0) == 0xF0; });
+      tell(0, 0);
+      until([] { return dsnes_sound_says(0) == 0; });
+      if (songs.load(song, dsnes_sound_ram())) tell(0xF4, 0);
+      until([] { return dsnes_sound_says(0) == 0xF4; });
+    }
+    g_sound.drop();
+    g_songMs = 0;
+    g_songNow = song;
+  }
+
+  /// Goes to where it is asked: back at once, forward as fast as it can.
+  void seek() {
+    const int to = g_songSeek;
+    if (to < 0) return;
+    if (g_songNow < 0) {
+      g_songSeek = -1;
+      return;
+    }
+    g_songEnded = false;
+    if (to < ms() || to > ms() + kKeepMs) {
+      const std::pair<int, std::vector<uint8_t>>* best = nullptr;
+      for (const auto& k : kept_) if (ms(k.first) <= to && (!best || k.first > best->first)) best = &k;
+      if (best && (to < ms() || best->first > frames_)) {
+        frames_ = best->first;
+        retro_unserialize(best->second.data(), best->second.size());
+      }
+    }
+    g_sound.drop();
+    for (int i = 0; i < 25 && ms() < to; ++i) quiet();
+    if (ms() >= to) g_songSeek = -1;
+    tellNow();
+  }
+
+  void frame() {
+    fade();
+    retro_run();
+    count();
+    tellNow();
+    if (g_songNow >= 0 && ((frames_ > 50 && !dsnes_sound_says(2)) || (g_songUntil > 0 && ms() >= g_songUntil))) g_songEnded = true;
+  }
+
+ private:
+  static void tell(int command, int with) {
+    dsnes_sound_tell(1, with);
+    dsnes_sound_tell(0, command);
+  }
+  void run() {
+    dsnes_blind(true);
+    retro_run();
+    dsnes_blind(false);
+  }
+  void quiet() {
+    run();
+    count();
+  }
+  template <class Done>
+  void until(Done done) {
+    for (int i = 0; i < 200 && g_running; ++i) {
+      run();
+      if (done()) return;
+    }
+  }
+  int ms(int frames) const { return (int)(frames * 1000.0 / fps_); }
+  int ms() const { return ms(frames_); }
+  void count() {
+    if (g_songNow < 0) return;
+    const int every = (int)(kKeepMs * fps_ / 1000);
+    if (frames_ % every == 0 && kept_.size() < 48 && (kept_.empty() || kept_.back().first < frames_)) {
+      std::vector<uint8_t> state(retro_serialize_size());
+      if (retro_serialize(state.data(), state.size())) kept_.emplace_back(frames_, std::move(state));
+    }
+    ++frames_;
+  }
+  void fade() {
+    const int end = g_songUntil;
+    g_songVolume = g_songNow < 0 || end <= 0 ? 100 : std::clamp((end - ms()) * 100 / kFadeMs, 0, 100);
+  }
+  void tellNow() {
+    g_songMs = ms();
+    for (int v = 0; v < 8; ++v) {
+      const auto at = [v](int r) { return dsnes_sound_register(v * 16 + r); };
+      const int loud = std::max(std::abs((int8_t)at(0)), std::abs((int8_t)at(1)));
+      g_songLevel[v] = std::min(127, (at(8) & 127) * loud / 40);
+    }
+  }
+
+  const double fps_;
+  const std::vector<uint8_t> base_;                          // the game's own menu, with its music just begun
+  std::vector<std::pair<int, std::vector<uint8_t>>> kept_;  // the way already gone, to go back
+  int frames_ = 0;
+};
+
+// The music of the game's own menu, for ours, and then whatever is asked for. Nothing is seen, saved nor told of this game.
 void playTheme(double fps) {
+  std::vector<uint8_t> base(retro_serialize_size());
   if (!loadState(g_themePath)) {
     if (!reachTheme()) return;
-    std::vector<uint8_t> state(retro_serialize_size());
     const std::string temp = g_themePath + ".tmp";
-    FILE* f = retro_serialize(state.data(), state.size()) ? std::fopen(temp.c_str(), "wb") : nullptr;
+    FILE* f = retro_serialize(base.data(), base.size()) ? std::fopen(temp.c_str(), "wb") : nullptr;
     if (f) {
-      const bool ok = std::fwrite(state.data(), 1, state.size(), f) == state.size();
+      const bool ok = std::fwrite(base.data(), 1, base.size(), f) == base.size();
       if (std::fclose(f) || !ok || std::rename(temp.c_str(), g_themePath.c_str())) std::remove(temp.c_str());
     }
   }
+  if (!retro_serialize(base.data(), base.size())) return;
+  SongPlayer player(fps, std::move(base));
   g_sound.forget();
   openAudio();
+  bool held = false;
   const auto frame = std::chrono::duration<double>(1 / fps);
   for (int n = 1; g_running; ++n) {
-    retro_run();
+    const int asked = g_songAsked.exchange(kNoSong);
+    if (asked != kNoSong) player.begin(asked);
+    player.seek();
+    if (g_songHold || g_songEnded) {
+      if (!held) closeAudio();
+      held = true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      continue;
+    }
+    if (g_songSeek >= 0) continue;  // still on the way
+    if (held) openAudio();
+    held = false;
+    player.frame();
     if (n % 50 == 0) tendAudio();
     if (!g_audioOk) std::this_thread::sleep_for(frame);
     const auto silent = std::chrono::steady_clock::now() + std::chrono::seconds(1);
@@ -822,6 +966,8 @@ void emuThread(std::string romPath) {
   if (g_theme) {
     g_romPatches.forget();
     g_fineNow = 1;
+    g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
+    g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
     playTheme(fps);
     retro_unload_game();
     retro_deinit();
@@ -958,6 +1104,11 @@ static jboolean begin(JNIEnv* env, jstring rom, jstring saveDir, jstring systemD
   };
   g_theme = theme != nullptr;
   if (theme) g_themePath = str(theme);
+  g_songAsked = kNoSong;
+  g_songHold = false;
+  g_songSeek = -1;
+  g_songNow = kMenuSong;
+  g_songEnded = false;
   g_saveDir = str(saveDir);
   g_systemDir = str(systemDir);
   g_variables.clear();
@@ -981,6 +1132,37 @@ static jboolean begin(JNIEnv* env, jstring rom, jstring saveDir, jstring systemD
 JNIEXPORT jboolean JNICALL
 Java_com_lacajadeark_Core_start(JNIEnv* env, jclass, jstring rom, jstring saveDir, jstring systemDir) {
   return begin(env, rom, saveDir, systemDir, nullptr);
+}
+
+// While theme() goes on: a song, or -1 for that of the menu. [until]: where it fades out, in ms; 0 for never.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_play(JNIEnv*, jclass, jint song, jint until) {
+  if (song < kMenuSong || song >= ark::Songs::kSongs) return;
+  g_songUntil = until;
+  g_songHold = false;
+  g_songEnded = false;
+  g_songSeek = -1;
+  g_songAsked = song;
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_hold(JNIEnv*, jclass, jboolean on) { g_songHold = on == JNI_TRUE; }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_until(JNIEnv*, jclass, jint ms) { g_songUntil = ms; }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_seek(JNIEnv*, jclass, jint ms) { g_songSeek = std::max(0, (int)ms); }
+
+// The song (-3 until the one asked for begins), ms, whether it has ended, whether it is on its way to another place;
+// how loud each of the eight voices is, 0 to 127.
+JNIEXPORT jintArray JNICALL
+Java_com_lacajadeark_Core_sounding(JNIEnv* env, jclass) {
+  jint v[12] = {g_songAsked != kNoSong ? -3 : g_songNow.load(), g_songMs, g_songEnded, g_songSeek >= 0};
+  for (int i = 0; i < 8; ++i) v[4 + i] = g_songLevel[i];
+  jintArray out = env->NewIntArray(12);
+  if (out) env->SetIntArrayRegion(out, 0, 12, v);
+  return out;
 }
 
 // The music of the game alone. [saveDir] is not that of the games: this one leaves its empty battery there.
@@ -1209,6 +1391,25 @@ Java_com_lacajadeark_Core_paths(JNIEnv* env, jclass) {
     if (g_shotLight > 11) ram = g_shotRam;  // not halfway from one place to another
   }
   return env->NewStringUTF(art && !ram.empty() ? ark::planText(art->rom, *art->planner, ram.data()).c_str() : "");
+}
+
+// Of the game that look() has read, a line for each song: ms until its end, ms where it goes back to, or -1.
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_songs(JNIEnv* env, jclass) {
+  std::shared_ptr<const Art> art;
+  {
+    std::lock_guard<std::mutex> lock(g_artMutex);
+    art = g_art;
+  }
+  std::string out;
+  if (art) {
+    const ark::Songs songs(art->rom);
+    for (int i = 0; i < ark::Songs::kSongs; ++i) {
+      const auto l = songs.length(i);
+      out += std::to_string((int)(l.once * 1000)) + '\t' + std::to_string(l.loops ? (int)(l.again * 1000) : -1) + '\n';
+    }
+  }
+  return env->NewStringUTF(out.c_str());
 }
 
 // A picture, from the ROM ("icon:16", "box"...) or from the game ("area", "world"): width and height, four bytes

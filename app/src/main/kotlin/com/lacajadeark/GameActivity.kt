@@ -41,6 +41,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private val work = Executors.newSingleThreadExecutor()
     private var busy = false
 
+    private lateinit var root: FrameLayout
     private lateinit var surface: SurfaceView
     private lateinit var room: Picture
     private lateinit var border: BorderView
@@ -88,14 +89,15 @@ class GameActivity : Activity(), PanelView.Actions {
             override fun surfaceDestroyed(holder: SurfaceHolder) = Core.setSurface(null)
         })
         room = Picture(this, surface) { applyWide() }
-        setContentView(FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             setBackgroundColor(Art.rgb(0, 0, 0))
             addView(room)
             addView(border)  // over the picture: its sides are empty in the scenes of 4:3
             addView(over, MATCH_PARENT, MATCH_PARENT)
             addView(menu)
             addView(pad, MATCH_PARENT, MATCH_PARENT)
-        })
+        }
+        setContentView(root)
         menu.aside = { if (pad.inMenu && pad.visibility == View.VISIBLE && !pad.asleep) pad.layout.side else 0f }
         padAwake = !hasPad()
         if (Build.VERSION.SDK_INT >= 33) {
@@ -221,6 +223,7 @@ class GameActivity : Activity(), PanelView.Actions {
                     if (files.canContinue(now)) add(MenuView.Row(Texts(Say.CONTINUE)) { play(Slot.LAST) })
                     add(MenuView.Row(Texts(Say.START)) { play(null) })
                     if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { listLoad() })
+                    add(MenuView.Row(Texts(Say.MUSIC_BOX)) { openPlayer() })
                     add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
                 }
                 add(MenuView.Row(Texts(Say.EXIT)) { finish() })
@@ -236,7 +239,7 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The music of the game in the menu before it: on or off, as it should be now. */
     private fun hum() {
         if (work.isShutdown) return
-        val now = language.takeIf { music && visible && menu.start && !starting }
+        val now = language.takeIf { (music || player != null) && visible && menu.start && !starting }
         val rom = now?.let { files.rom(it).path }
         work.execute {
             if (humming == now) return@execute
@@ -245,6 +248,40 @@ class GameActivity : Activity(), PanelView.Actions {
             val place = java.io.File(cacheDir, "theme").apply { mkdirs() }
             if (Core.theme(rom, place.path, filesDir.path, java.io.File(place, now).path)) humming = now
         }
+    }
+
+    // ---- the music box ----
+
+    private var player: PlayerView? = null
+
+    private fun openPlayer() {
+        val pictures = art ?: return
+        if (player != null || busy) return
+        val covers = HashMap<Track, Bitmap?>()
+        val view = PlayerView(this, Jukebox(Core, Core.songs()), pictures, { track, then ->
+            if (track in covers) then(covers[track]) else work.execute {
+                val made = Core.picture(track.picture)
+                runOnUiThread {
+                    covers[track] = made
+                    then(made)
+                }
+            }
+        }, ::closePlayer)
+        view.aside = menu.aside
+        player = view
+        hum()  // the chip has to be on, also for whoever wants no music in the menu
+        root.addView(view, root.indexOfChild(pad), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        menu.visibility = View.GONE
+        work.execute { runOnUiThread { if (player === view) view.box.toggle() } }
+    }
+
+    private fun closePlayer() {
+        val view = player ?: return
+        player = null
+        root.removeView(view)
+        menu.visibility = View.VISIBLE
+        if (music) Core.play(-1, 0)
+        hum()
     }
 
     /** Only from [work]. */
@@ -399,6 +436,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun goBack() {
         when {
             busy -> Unit
+            player != null -> closePlayer()
             waitingKey != null -> endWait()
             menu.isOpen -> menu.back()
             board.open -> if (!board.back()) closeMenu()
@@ -826,6 +864,24 @@ class GameActivity : Activity(), PanelView.Actions {
     /** For the lists. */
     private fun menuKey(key: Int, button: Button?, again: Boolean) {
         if (busy) return
+        player?.let { p ->
+            when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> p.move(-1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> p.move(1)
+                KeyEvent.KEYCODE_DPAD_LEFT -> p.skip(-1)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> p.skip(1)
+                else -> if (!again) when (key) {
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> p.activate()
+                    KeyEvent.KEYCODE_BUTTON_START -> p.box.toggle()
+                    KeyEvent.KEYCODE_BUTTON_L1 -> p.previous()
+                    KeyEvent.KEYCODE_BUTTON_R1 -> p.next()
+                    KeyEvent.KEYCODE_BUTTON_X -> p.box.mix()
+                    KeyEvent.KEYCODE_BUTTON_Y -> p.box.nextRepeat()
+                    KeyEvent.KEYCODE_BUTTON_B -> closePlayer()
+                }
+            }
+            return
+        }
         when (key) {
             KeyEvent.KEYCODE_DPAD_UP -> menu.move(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> menu.move(1)
@@ -974,6 +1030,7 @@ class GameActivity : Activity(), PanelView.Actions {
         super.onStart()
         visible = true
         hum()
+        player?.let { p -> work.execute { runOnUiThread { if (player === p) p.box.wake() } } }
         displays.registerDisplayListener(displayNews, null)
         showPanel()
         if (panel == null) over.start()
@@ -1001,6 +1058,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
     override fun onStop() {
         visible = false
+        player?.box?.rest()
         hum()
         displays.unregisterDisplayListener(displayNews)
         openBelow = panel?.view?.open == true

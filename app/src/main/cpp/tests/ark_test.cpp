@@ -1,6 +1,7 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
 #include "../ark_panel.h"
+#include "../ark_song.h"
 #include "../ark_plan.h"
 
 #include <cassert>
@@ -94,6 +95,15 @@ void real(const char* path) {
   assert(planner.plan(0x10, none).name == (es ? "Krista" : "Crysta"));
   const Plan tower = planner.plan(0x101, none);
   assert(!tower.town && tower.rooms.size() > 2 && !tower.links.empty());
+  // Every song fits in the sound chip and has an end or a way round; the one of the village goes round after 105 s.
+  const Songs songs(r);
+  for (int i = 1; i < Songs::kSongs; ++i) {
+    Bytes sound(0x10000);
+    assert(songs.load(i, sound.data()));
+    const auto l = songs.length(i);
+    assert(l.once > .5 && l.once < 400 && (!l.loops || l.again < l.once));
+  }
+  assert((int)songs.length(3).once == 105 && songs.length(3).loops && !songs.length(58).loops);
   std::printf("%d plans, %d of towns\n", plans, towns);
   std::printf("%s: %s\n", path, es ? "Spanish" : "English");
 }

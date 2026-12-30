@@ -71,6 +71,53 @@ class ScreensTest {
         }
     }
 
+    /** The player with the furniture of the first moment and a cover, in all shapes. */
+    @Test
+    fun player() {
+        val dir = moments.firstOrNull()
+        val art = Art(dir?.let(::Saved), null, true)
+        val asked = ArrayList<String>()
+        val sound = object : Sound {
+            var now = IntArray(20)
+            override fun play(song: Int, until: Int) { asked += "play $song"; now[0] = song }
+            override fun hold(on: Boolean) { asked += "hold $on" }
+            override fun until(ms: Int) = Unit
+            override fun seek(ms: Int) { asked += "seek" }
+            override fun sounding() = now
+        }
+        val cover = shots?.let { File(it.parentFile, "musica/cover").takeIf { f -> f.exists() }?.let { f -> bitmapOf(f.readBytes()) } }
+        if (dir != null) for (t in Track.entries) for (title in listOf(t.es, t.en)) assertTrue("$title ${art.width(title)}", art.width(title) <= 146)
+        var left = false
+        for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("largo", 2400, 1080), Triple("abajo", 1240, 1080), Triple("4x3", 1440, 1080), Triple("mando", 2400, 1080))) {
+            val box = Jukebox(sound, List(59) { "95000\t7000" }.joinToString("\n"))
+            val view = PlayerView(activity, box, art, { _, then -> then(cover) }, { left = true })
+            if (name == "mando") view.aside = { 500f }
+            view.move(12)
+            view.activate()
+            for (i in 0 until 8) sound.now[4 + i] = listOf(120, 90, 60, 20, 0, 75, 110, 40)[i]
+            sound.now[1] = 47_000
+            repeat(3) { view.tick() }
+            shoot(view, w, h, "musica-$name")
+            asked.clear()
+            // Each button once, and a pull of the bar.
+            fun press(x: Float, y: Float) = touch(view, x * view.scale / 4, y * view.scale / 4)
+            fun press(part: PlayerView.Part) = view.parts.getValue(part).let { press(it.centerX(), it.centerY()) }
+            press(PlayerView.Part.PLAY)
+            press(PlayerView.Part.NEXT)
+            press(PlayerView.Part.PREVIOUS)
+            press(view.bar.centerX(), view.bar.centerY())
+            assertEquals(listOf("hold true", "play ${Track.entries[13].number}", "play ${Track.entries[12].number}"), asked.take(3))
+            assertEquals("seek", asked.last())
+            press(PlayerView.Part.MIX)
+            assertTrue(box.shuffle)
+            press(PlayerView.Part.REPEAT)
+            assertEquals(Repeat.ONE, box.repeat)
+            press(PlayerView.Part.BACK)
+            assertTrue(left)
+            left = false
+        }
+    }
+
     @Test
     fun panel() {
         assumeTrue(moments.isNotEmpty())

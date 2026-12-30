@@ -84,4 +84,68 @@ class DataTest {
         assertArrayEquals(save, files.save("es").readBytes())
         assertArrayEquals(byteArrayOf(9), java.io.File("${files.save("es").path}.before").readBytes())
     }
+
+    /** The player without a console: what goes after what, and how long. */
+    @Test
+    fun theJukebox() {
+        val said = ArrayList<String>()
+        var now = IntArray(20)
+        val sound = object : Sound {
+            override fun play(song: Int, until: Int) { said += "play $song $until"; now = IntArray(20).also { it[0] = song } }
+            override fun hold(on: Boolean) { said += "hold $on" }
+            override fun until(ms: Int) { said += "until $ms" }
+            override fun seek(ms: Int) { said += "seek $ms" }
+            override fun sounding() = now
+        }
+        val songs = Track.entries
+        assertEquals((1..58).toList() - 56, songs.map { it.number }.sorted())
+        // The first ends; the second goes round in 20 s, the third in 90.
+        val lengths = List(59) { "30000\t-1" }.toMutableList()
+        lengths[songs[1].number] = "20000\t0"
+        lengths[songs[2].number] = "100000\t10000"
+        val box = Jukebox(sound, lengths.joinToString("\n") + "\n", kotlin.random.Random(1))
+        assertEquals(listOf(30_000, 65_000, 195_000), songs.take(3).map { box.total(it) })
+
+        box.toggle()
+        fun told(vararg what: String) = assertEquals(what.toList(), said.toList().also { said.clear() })
+        told("play ${songs[0].number} 0")
+        now[1] = 30_000
+        now[2] = 1
+        box.tick()
+        told("play ${songs[1].number} 65000")
+        now[1] = 25_000
+        now[4] = 127
+        box.tick()
+        assertEquals(25_000, box.shown)
+        assertEquals(1f, box.levels[0])
+        box.nextRepeat()  // the same one for ever
+        told("until 0")
+        assertEquals(5_000 to 20_000, box.shown to box.end)
+        box.nextRepeat()
+        told("until 65000")
+        assertEquals(Repeat.NO, box.repeat)
+        box.previous()  // from the beginning, and then the one before
+        box.previous()
+        told("play ${songs[1].number} 65000", "play ${songs[0].number} 0")
+        now[1] = 9_000
+        box.tick()
+        box.rest()
+        box.wake()
+        told("hold true", "play ${songs[0].number} 0", "seek 9000", "hold true")
+        box.toggle()
+        told("hold false")
+
+        box.mix()  // each one once, and with no repeating it stops there
+        val heard = mutableListOf(box.track)
+        while (true) {
+            now[2] = 1
+            box.tick()
+            if (!box.playing) break
+            heard += box.track
+        }
+        assertEquals(songs.toSet() to songs.size, heard.toSet() to heard.size)
+        said.clear()
+        box.choose(songs[7])
+        told("play ${songs[7].number} ${box.total().takeIf { songs[7].number in listOf(songs[1].number, songs[2].number) } ?: 0}")
+    }
 }

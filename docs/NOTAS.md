@@ -88,3 +88,12 @@ y de las esquinas redondas siguen las paredes. `ScreensTest.everyShape` lo prueb
 ## La música del menú
 
 `Core.theme` arranca el juego sin imagen (`playTheme` en `emu.cpp`): pulsa Start hasta la pantalla de partidas, que tiene su propio tema en bucle, y desde ahí solo se oye. El momento en que empieza se guarda en la caché, y las veces siguientes suena enseguida. Mientras tanto `Core.state()` es 0: para lo demás no hay juego. Usa otra carpeta de guardado, así que no toca la partida. `GameActivity.hum()` decide cuándo suena.
+
+## La caja de música
+
+Con el juego ya en su pantalla de partidas (`playTheme`), `SongPlayer` duerme la CPU de la consola y habla con el chip de sonido por sus puertos, como hace el juego: `$F0` (silencio y eco), datos de la canción en su memoria (`ark_song.h`) y `$F4` (empezar). Antes de cada canción se vuelve al estado de partida, porque cuatro de ellas pisan los efectos.
+
+- La duración se lee de la partitura (`Songs::length`) y coincide con la del juego. Lo que da vueltas suena dos, o las que hagan falta para no quedarse corto, y se apaga en los 5 s finales.
+- Para ir hacia atrás se guarda un estado cada 5 s; hacia delante se emula sin sonido, unas quince veces más rápido que lo normal en el ordenador.
+- Los títulos son nuestros, por el sitio o la escena donde suena cada una (`Jukebox.kt`); las carátulas se dibujan de la ROM. Fuera quedan la 0 (silencio) y la 56 (medio segundo).
+- `Jukebox` decide el orden y no sabe nada de Android; `PlayerView` lo pinta. Fuera de la vista se para.

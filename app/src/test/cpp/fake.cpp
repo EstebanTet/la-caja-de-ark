@@ -28,6 +28,16 @@ static void touch(const std::string& path) {
 #define CORE(type, what) extern "C" JNIEXPORT type JNICALL Java_com_lacajadeark_Core_##what
 CORE(jboolean, start)(JNIEnv* e, jclass, jstring rom, jstring, jstring) { note("start " + name(str(e, rom))); g_state = 1; return JNI_TRUE; }
 CORE(jboolean, theme)(JNIEnv* e, jclass, jstring rom, jstring, jstring, jstring) { note("theme " + name(str(e, rom))); return JNI_TRUE; }
+CORE(void, play)(JNIEnv*, jclass, jint song, jint until) { note("play " + std::to_string(song) + " " + std::to_string(until)); }
+CORE(void, hold)(JNIEnv*, jclass, jboolean on) { note(on ? "hold" : "on"); }
+CORE(void, until)(JNIEnv*, jclass, jint ms) { note("until " + std::to_string(ms)); }
+CORE(void, seek)(JNIEnv*, jclass, jint ms) { note("seek " + std::to_string(ms)); }
+CORE(jintArray, sounding)(JNIEnv* e, jclass) { return e->NewIntArray(20); }
+CORE(jstring, songs)(JNIEnv* e, jclass) {
+  std::string all;
+  for (int i = 0; i < 59; ++i) all += "60000\t10000\n";
+  return e->NewStringUTF(all.c_str());
+}
 CORE(void, stop)(JNIEnv*, jclass) { note("stop"); g_state = 0; }
 CORE(void, pause)(JNIEnv*, jclass, jboolean on) { note(on ? "pause" : "go"); if (g_state) g_state = on ? 2 : 1; }
 CORE(void, setSurface)(JNIEnv*, jclass, jobject) {}

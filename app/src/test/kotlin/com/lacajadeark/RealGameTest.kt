@@ -66,6 +66,45 @@ class RealGameTest {
             Core.stop()
         }
 
+        // The player: every song sounds and says how it is, ends where the score says, stands still, and goes on and back.
+        for (language in listOf("en", "es")) {
+            Core.look(files.rom(language).path)
+            val lengths = Core.songs().lines().filter { it.isNotEmpty() }
+            assertEquals(59, lengths.size)
+            assertTrue(Core.theme(files.rom(language).path, activity.cacheDir.path, activity.filesDir.path, File(activity.cacheDir, "theme-$language").path))
+            fun begin(song: Int, until: Int = 0) {
+                Core.play(song, until)
+                until("song $song") { Core.sounding().let { it[0] == song && it[1] > 100 } }
+            }
+            val songs = if (language == "es") Track.entries.map { it.number } else listOf(3, 58)
+            for (song in songs) {
+                begin(song)
+                until("voices of $song") { Core.sounding().let { s -> (4..11).any { s[it] > 8 } } }
+            }
+            begin(58)
+            val whole = lengths[58].split('\t')[0].toInt()
+            Core.seek(whole - 600)
+            until("the end") { Core.sounding()[2] == 1 }
+            assertTrue("${Core.sounding()[1]} of $whole", Core.sounding()[1] in whole - 200..whole + 200)
+            begin(3)
+            val asked = System.nanoTime()
+            Core.seek(30_000)
+            until("forward") { Core.sounding().let { it[1] >= 30_000 && it[3] == 0 } }
+            println("thirty seconds in ${(System.nanoTime() - asked) / 1_000_000} ms")
+            Core.hold(true)
+            Core.seek(12_000)
+            until("back") { Core.sounding().let { it[1] in 12_000..12_100 && it[3] == 0 } }
+            Thread.sleep(200)
+            assertTrue(Core.sounding()[1] <= 12_100)
+            Core.hold(false)
+            until("on again") { Core.sounding()[1] > 12_300 }
+            begin(3, 1500)
+            until("faded") { Core.sounding()[2] == 1 }
+            Core.play(-1, 0)
+            until("the menu's") { Core.sounding()[0] == -1 }
+            Core.stop()
+        }
+
         // Spanish, in the house where the game begins.
         assertEquals("es", Core.look(files.rom("es").path))
         Core.setSurface(Surface(SurfaceTexture(0)))

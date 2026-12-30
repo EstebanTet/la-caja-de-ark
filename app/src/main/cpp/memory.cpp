@@ -36,3 +36,14 @@ extern "C" const unsigned char* dsnes_sram(unsigned* size) {
 
 // Frames that nobody sees or hears: without drawing them they take much less.
 extern "C" void dsnes_blind(bool on) { SuperFamicom::system.runAhead = on; }
+
+// The sound chip alone, for the music player: the game sleeps and nothing is drawn.
+extern "C" void dsnes_doze() {
+  cpu.r.wai = false;
+  cpu.r.stp = true;
+  ppufast.io.displayDisable = true;
+}
+extern "C" unsigned char* dsnes_sound_ram() { return dsp.apuram; }
+extern "C" void dsnes_sound_tell(int port, int value) { smp.portWrite(port, value); }
+extern "C" int dsnes_sound_says(int port) { return smp.portRead(port); }
+extern "C" int dsnes_sound_register(int which) { return dsp.read(which); }
