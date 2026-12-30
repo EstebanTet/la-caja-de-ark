@@ -16,12 +16,12 @@ import java.util.concurrent.Executor
 import kotlin.math.abs
 
 /**
- * The museum: five halls, the pieces of each on its wall, and each piece with its picture and what is told of it. What has
+ * The museum: five halls and the music box, the pieces of each on its wall, and each piece with its picture and what is told of it. What has
  * not been seen while playing is a gap in the wall. In points of the game. [work]: where the pictures are made, one by one.
  */
 @SuppressLint("ViewConstructor")
 class MuseumView(
-    context: Context, private val art: Art, private val game: Game, private val travels: Travels, private val work: Executor, private val onLeave: () -> Unit,
+    context: Context, private val art: Art, private val game: Game, private val travels: Travels, private val work: Executor, private val onMusic: () -> Unit, private val onLeave: () -> Unit,
 ) : View(context) {
     /** Pixels that something else takes at each side. */
     var aside: () -> Float = { 0f }
@@ -38,6 +38,9 @@ class MuseumView(
     private val known = Hall.entries.associateWith { h -> h.pieces.map(travels::knows) }
 
     private fun seen(n: Int) = known.getValue(hall!!)[n]
+
+    /** The last one is that of the music box. */
+    private fun door(n: Int) = if (n < Hall.entries.size) enter(Hall.entries[n]) else onMusic()
 
     private fun enter(which: Hall) {
         hall = which
@@ -83,8 +86,8 @@ class MuseumView(
         when {
             piece != null -> if (y != 0) turn(y) else change(x)
             hall == null -> {
-                val to = on + x + y * (if (square) 2 else 0)
-                on = if (y == 0) to.mod(Hall.entries.size) else if (to in Hall.entries.indices) to else if (y > 0 && on < Hall.entries.lastIndex - 1) Hall.entries.lastIndex else on
+                val to = on + x + y * across
+                on = if (y == 0) to.mod(DOORS) else if (to in 0 until DOORS) to else on
             }
             else -> {
                 val to = on + x + y * columns
@@ -98,7 +101,7 @@ class MuseumView(
     fun activate() {
         when {
             piece != null -> change(1)
-            hall == null -> enter(Hall.entries[on])
+            hall == null -> door(on)
             else -> open(on)
         }
         invalidate()
@@ -125,9 +128,10 @@ class MuseumView(
 
     private val small = HashMap<Piece, Bitmap?>()
     private var scene: Bitmap? = null
-    /** The place behind somebody, out of focus. */
+    /** The place behind somebody. */
     private var behind: Bitmap? = null
     private var plate: Bitmap? = null
+    private var plateSince = 0L
     private var credit = ""
     private var worth = emptyList<String>()
     internal var movements = emptyList<Movement>()
@@ -155,18 +159,19 @@ class MuseumView(
         plate = null
         credit = ""
         val alone = at.sets.isEmpty()
-        later({ if (here()) game.picture(at.picture) else null }) { if (here()) if (alone) scene = it else behind = it?.let(::blurred) }
+        later({ if (here()) game.picture(at.picture) else null }) { if (here()) if (alone) scene = it else behind = it }
         if (at.monster > 0) later({ game.about("monster:${at.monster}").split('\t') }) { if (here() && it.size == 4) worth = it }
         at.plate?.let { name ->
             later({ plateOf(name) }) { (picture, by) ->
                 if (here()) {
                     plate = picture
+                    plateSince = SystemClock.uptimeMillis()
                     credit = by
                 }
             }
         }
-        if (alone) later({ if (here()) game.large(at.picture, 2) else null }) { if (here() && it != null) scene = it }
-        else later({ movementsOf(at) }) {
+        later({ if (here()) game.large(at.picture, 2) else null }) { if (here() && it != null) if (alone) scene = it else behind = it }
+        if (!alone) later({ movementsOf(at) }) {
             if (!here() || it.isEmpty()) return@later
             movements = it
             look(it[0])
@@ -177,9 +182,10 @@ class MuseumView(
         val here = { framesOf === at }
         framesOf = at
         val made = arrayOfNulls<Bitmap>(at.times.size)
-        // First as the game has them, and then drawn again: the finer ones take a while.
+        // First as the game has them, and then drawn again: the finer ones take a while. As large as they are seen, if they are not too much to keep.
+        val times = listOf(16, 8, 4).first { it == 4 || at.times.size * at.width * at.height * it * it <= MOST }
         for (fine in listOf(false, true)) at.times.indices.forEach { i ->
-            later({ if (!here()) null else at.picture(i).let { if (fine) game.large(it) else game.picture(it) } }) {
+            later({ if (!here()) null else at.picture(i).let { if (fine) game.large(it, times) else game.picture(it) } }) {
                 if (!here() || it == null) return@later
                 made[i] = it
                 if (made.all { m -> m != null }) {
@@ -192,10 +198,8 @@ class MuseumView(
 
     private fun plateOf(name: String): Pair<Bitmap?, String> = runCatching {
         val by = context.assets.open("museum/$name.txt").use { it.readBytes().decodeToString().trim() }
-        context.assets.open("museum/$name.webp").use(BitmapFactory::decodeStream) to by
+        context.assets.open("museum/$name.webp").use(BitmapFactory::decodeStream) to by.split('|').let { if (Texts.language == "es") it.first() else it.last() }
     }.getOrDefault(null to "")
-
-    private fun blurred(from: Bitmap) = Bitmap.createScaledBitmap(from, maxOf(2, from.width / 14), maxOf(2, from.height / 14), true)
 
     /** For the wall. It comes back here when it is made. */
     private fun small(of: Piece): Bitmap? {
@@ -223,8 +227,8 @@ class MuseumView(
     private var left = 0f
     private var top = 0f
     private var right = 0f
-    /** The halls two by two, and not all in a row. */
-    private var square = false
+    /** Doors in a row. */
+    private var across = 3
     private var columns = 1
     internal val spots = LinkedHashMap<String, RectF>()
     private val wall = RectF()
@@ -262,7 +266,7 @@ class MuseumView(
             else -> halls(canvas)
         }
         canvas.restore()
-        if (shown != null && frames.size > 1 || !roll.isFinished) postInvalidateOnAnimation()
+        if (shown != null && (frames.size > 1 || plate != null) || !roll.isFinished) postInvalidateOnAnimation()
     }
 
     private fun header(c: Canvas) {
@@ -280,29 +284,38 @@ class MuseumView(
     }
 
     private fun halls(c: Canvas) {
-        square = tall > 300
-        val across = if (square) 2 else Hall.entries.size
-        val rows = (Hall.entries.size + across - 1) / across
+        across = if (tall > 300) 2 else 3
+        val rows = DOORS / across
         val wide = (right - left - 8 * (across - 1)) / across
         val high = minOf((tall - BAR - 24 - 8 * rows) / rows, wide * 1.7f)
         val y0 = top + BAR + 8 + (tall - BAR - 24 - (high + 8) * rows) / 2
-        for (h in Hall.entries) {
-            val alone = across == 2 && h.ordinal == Hall.entries.lastIndex && h.ordinal % 2 == 0
-            val x = left + h.ordinal % across * (wide + 8) + if (alone) (wide + 8) / 2 else 0f
-            val y = y0 + h.ordinal / across * (high + 8)
-            val chosen = h.ordinal == on
+        for (n in 0 until DOORS) {
+            val x = left + n % across * (wide + 8)
+            val y = y0 + n / across * (high + 8)
+            val chosen = n == on
             art.wood(c, x, y, x + wide, y + high, chosen = chosen)
             art.frame(c, x + 8, y + 8, x + wide - 8, y + high - 42, chosen)
+            spot("hall $n", x, y, x + wide, y + high)
+            val ink = if (chosen) Art.Ink.GOLD else Art.Ink.CREAM
+            if (n == Hall.entries.size) {
+                c.within(x + 8, y + 8, x + wide - 8, y + high - 42) {
+                    art.cloth(c, x + 8, y + 8, x + wide - 8, y + high - 42)
+                    art.notes(c, x + wide / 2, y + (high - 34) / 2)
+                }
+                art.centred(c, Texts(Say.MUSIC_BOX), x + wide / 2, y + high - 38, ink)
+                art.centred(c, "${Track.entries.size} ${Texts(Say.SONGS)}", x + wide / 2, y + high - 22, Art.Ink.CREAM)
+                continue
+            }
+            val h = Hall.entries[n]
             val list = known.getValue(h)
             // Not the first monster: a ball.
-            val shown = h.pieces.filterIndexed { n, _ -> list[n] }.let { if (h == Hall.MONSTERS) it.getOrNull(it.size * 2 / 3) else it.firstOrNull() }
+            val shown = h.pieces.filterIndexed { i, _ -> list[i] }.let { if (h == Hall.MONSTERS) it.getOrNull(it.size * 2 / 3) else it.firstOrNull() }
             c.within(x + 8, y + 8, x + wide - 8, y + high - 42) {
                 if (shown == null) art.centred(c, "?", x + wide / 2, y + high / 2 - 25, Art.Ink.GOLD)
                 else hung(c, shown, x + 8, y + 8, x + wide - 8, y + high - 42, 3)
             }
-            art.centred(c, Texts(h.title), x + wide / 2, y + high - 38, if (chosen) Art.Ink.GOLD else Art.Ink.CREAM)
+            art.centred(c, Texts(h.title), x + wide / 2, y + high - 38, ink)
             art.centred(c, "${list.count { it }} ${Texts(Say.OF)} ${list.size}", x + wide / 2, y + high - 22, Art.Ink.CREAM)
-            spot("hall ${h.ordinal}", x, y, x + wide, y + high)
         }
         art.centred(c, Texts(Say.FILLS), (left + right) / 2, y0 + (high + 8) * rows, Art.Ink.CREAM)
     }
@@ -328,6 +341,18 @@ class MuseumView(
         val x = (picture.width - w) / 2
         val y = (picture.height - h) / 2
         art.picture(c, picture, Rect(x, y, x + w, y + h), x0, y0, x1, y1, soft = true)
+    }
+
+    /** As [filling], but what does not fit goes by, there and back: none of it is lost. */
+    private fun drifting(c: Canvas, picture: Bitmap, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val k = maxOf((x1 - x0) / picture.width, (y1 - y0) / picture.height)
+        val over = maxOf(picture.width * k - (x1 - x0), picture.height * k - (y1 - y0))
+        // From the middle, some points a second, resting at the ends.
+        val turn = (SystemClock.uptimeMillis() - plateSince) / 1000f * PACE / maxOf(over, 1f) * 2
+        val at = (.5f - .62f * kotlin.math.sin(turn)).coerceIn(0f, 1f)
+        val x = x0 - (picture.width * k - (x1 - x0)) * at
+        val y = y0 - (picture.height * k - (y1 - y0)) * at
+        c.within(x0, y0, x1, y1) { art.picture(c, picture, null, x, y, x + picture.width * k, y + picture.height * k, soft = true) }
     }
 
     private fun wall(c: Canvas) {
@@ -374,14 +399,15 @@ class MuseumView(
         val x1 = middle - 9
         var under = y1 - 9
         if (plate != null) {
-            under -= 38
+            val lines = art.lines(credit, x1 - x0)
+            under -= 22 + 16 * lines.size
             val half = (x0 + x1) / 2
             for ((picture, from, to, name) in listOf(Seen(plate, x0, half - 4, Say.IN_LIFE), Seen(scene, half + 4, x1, Say.IN_GAME))) {
                 art.frame(c, from, y0 + 9, to, under)
-                picture?.let { filling(c, it, from, y0 + 9, to, under) }
+                picture?.let { if (it === plate) drifting(c, it, from, y0 + 9, to, under) else filling(c, it, from, y0 + 9, to, under) }
                 art.centred(c, Texts(name), (from + to) / 2, under + 4, Art.Ink.GOLD)
             }
-            c.within(x0, under + 20, x1, under + 36) { art.centred(c, credit, half, under + 20, Art.Ink.CREAM) }
+            lines.forEachIndexed { i, line -> art.centred(c, line, half, under + 20 + 16 * i, Art.Ink.CREAM) }
         } else {
             if (movements.size > 1) under -= 24
             art.frame(c, x0, y0 + 9, x1, under)
@@ -400,7 +426,7 @@ class MuseumView(
     private fun moving(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
         behind?.let {
             filling(c, it, x0, y0, x1, y1)
-            art.fill(c, 0x58000000, x0, y0, x1, y1)
+            art.fill(c, 0x90000000.toInt(), x0, y0, x1, y1)
         }
         val now = framesOf ?: return
         if (frames.size != now.times.size) return
@@ -422,7 +448,7 @@ class MuseumView(
         private set
 
     private fun told(c: Canvas, p: Piece, x0: Float, y0: Float, x1: Float, y1: Float) {
-        art.parchment(c, x0, y0, x1, y1)
+        art.parchment(c, x0, y0, x1, y1, clear = true)
         val from = x0 + 27
         val to = x1 - 27
         var y = y0 + 25
@@ -430,7 +456,8 @@ class MuseumView(
             art.centred(c, line, (from + to) / 2, y, Art.Ink.BROWN)
             y += LINE
         }
-        y += 4
+        art.fill(c, Art.rgb(150, 112, 62), from, y + 2, to, y + 3)
+        y += 8
         if (worth.size == 4) {
             val half = (from + to) / 2 + 4
             for ((i, name) in listOf(Say.FULL_LEVEL, Say.LIFE, Say.POINTS, Say.GEMS).withIndex()) {
@@ -442,11 +469,20 @@ class MuseumView(
             }
             y += 4
         }
-        for (line in art.lines(p.text, to - from)) {
-            art.text(c, line, from, y, Art.Ink.BROWN)
-            y += LINE
+        // A paragraph for each sentence, with as much air as there is room for.
+        val said = p.text.split(SENTENCE).map { art.lines(it, to - from) }
+        val count = said.sumOf { it.size }
+        val spare = y1 - 26 - y - LINE * count
+        val gap = if (said.size > 1) (spare / (said.size - 1)).coerceIn(0f, 7f) else 0f
+        val high = LINE + ((spare - gap * (said.size - 1)) / count).coerceIn(0f, 3f)
+        for (lines in said) {
+            for (line in lines) {
+                art.text(c, line, from, Math.round(y).toFloat(), Art.Ink.BROWN)
+                y += high
+            }
+            y += gap
         }
-        fits = y <= y1 - 20
+        fits = y - gap <= y1 - 20 + .01f
     }
 
     // ---- fingers ----
@@ -505,15 +541,21 @@ class MuseumView(
             "after" -> turn(1)
             "less" -> change(-1)
             "more" -> change(1)
-            else -> enter(Hall.entries[name.removePrefix("hall ").toInt()])
+            else -> door(name.removePrefix("hall ").toInt())
         }
     }
 
     private companion object {
+        /** Points of all the pictures of a movement together. */
+        const val MOST = 12_000_000
+        /** Points a second that a plate goes by. */
+        const val PACE = 9f
+        val DOORS = Hall.entries.size + 1
         const val LOW = 250f
         const val LEAST = 472f
         const val BAR = 24f
         const val CELL = 60f
         const val LINE = 15f
+        val SENTENCE = Regex("(?<=[.!?])(?<!Mme\\.)(?<!Mr\\.) (?=[A-ZÁÉÍÓÚÑ¿¡])")
     }
 }

@@ -47,9 +47,9 @@ void main() {
   }
   a.x += 3.;
   float top = max(max(max(a.x, a.y), max(a.z, a.w)), max(max(max(b.x, b.y), max(b.z, b.w)), d.x));
-  a = exp(a - top);
-  b = exp(b - top);
-  d.x = exp(d.x - top);
+  a = exp((a - top) * 3.);  // kChoice in enlarge.h
+  b = exp((b - top) * 3.);
+  d.x = exp((d.x - top) * 3.);
 #define NEAR(x, y, w) c += texelFetch(big, clamp(q + ivec2(x, y), ivec2(0), m), 0).rgb * (w)
   c += e.rgb * a.x;
   NEAR(0, -1, a.y); NEAR(0, 1, a.z); NEAR(-1, 0, a.w); NEAR(1, 0, b.x);
@@ -260,10 +260,10 @@ void main() {
   to = vec4(min(c.rgb * smoothstep(.45, 1.1, top) * lamp, vec3(4.)), c.a);
 })";
 
-/// The end: out of focus above and below like a model, glow, sun rays, dust, colour; and the texts on top as they are.
+/// The end: glow, sun rays, dust, colour; and the texts on top as they are.
 inline const char* const kEnd = R"(
-uniform sampler2D lit, drawn, soft, softer, run, runs;
-uniform float day, open, time, focus, blur;
+uniform sampler2D lit, drawn, softer, run, runs;
+uniform float day, open, time;
 uniform vec2 size, scroll, area;
 out vec4 to;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -280,9 +280,7 @@ void main() {
   // The middle of each point as it is and its edge to the size of the screen.
   vec2 much = size * 4., p = at * much, w = clamp(area / much, 1., 8.), i = floor(p - .5) + .5, f = clamp((p - i - .5) * w + .5, 0., 1.);
   vec2 q = (i + f) / much;
-  float z = pow(clamp((abs(at.y - focus) - .24) / .34, 0., 1.), 1.2) * blur;
-  vec3 a = whole(texture(lit, q)), b = whole(texture(soft, at)), c = whole(texture(softer, at));
-  vec3 o = z < .5 ? mix(a, b, z * 2.) : mix(b, c, z * 2. - 1.);
+  vec3 o = whole(texture(lit, q));
   o += texture(run, at).rgb * .22 + texture(runs, at).rgb * .30;
   vec2 place = at * size;
   float t = (place.x * .8 + place.y * .55 + scroll.x * .25) / size.x;

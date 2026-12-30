@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -11,6 +12,10 @@
 #include "net.h"
 
 namespace ark_light {
+
+/// How much the best of the near points wins over the rest: with 1, as the network learnt it, the edges come out soft.
+/// The same number is in shaders.h.
+constexpr float kChoice = 3;
 
 namespace detail {
 
@@ -96,7 +101,7 @@ inline void piece(const Weights& W, const std::vector<uint32_t>& big, const std:
         const float top = *std::max_element(q, q + kNetNear);
         float sum = 0, c[3] = {};
         for (int n = 0; n < kNetNear; ++n) {
-          const float v = std::exp(q[n] - top);
+          const float v = std::exp((q[n] - top) * kChoice);
           if (v < 1e-3f) continue;
           const uint32_t p = at(bx + kNear[n][0], by + kNear[n][1]);
           sum += v;
@@ -153,6 +158,78 @@ inline std::vector<uint32_t> enlarge(const std::vector<uint32_t>& rgba, int w, i
     if (a > 0) for (int k = 0; k < 24; k += 8) c |= (uint32_t)std::min((int)((out[i] >> k & 255) / a + .5f), 255) << k;
     out[i] = c | (uint32_t)(a * 255 + .5f) << 24;
   }
+  return out;
+}
+
+/// So many times bigger, 2 or 4, with clean edges: over [enlarge], for what is seen very large. Each point is of the colour
+/// most of those around it agree on, and not a mix of them: so the outlines go on as curves instead of melting.
+inline std::vector<uint32_t> crisp(const std::vector<uint32_t>& p, int w, int h, int times) {
+  const int W = w * times, H = h * times;
+  std::vector<uint32_t> out((size_t)W * H);
+  if (out.empty()) return out;
+  std::vector<std::array<float, 4>> much(times);
+  std::vector<int> first(times);
+  for (int i = 0; i < times; ++i) {
+    const float at = (i + .5f) / times - .5f, base = std::floor(at), f = at - base, g = 1 - f;
+    first[i] = (int)base - 1;
+    much[i] = {g * g * g / 6, (3 * f * f * f - 6 * f * f + 4) / 6, (3 * g * g * g - 6 * g * g + 4) / 6, f * f * f / 6};
+  }
+  std::atomic<int> next{0};
+  const auto work = [&] {
+    for (int y; (y = next++) < h;) {
+      for (int x = 0; x < w; ++x) {
+        // Five by five around: all that its small points look at.
+        uint32_t near[25];
+        float c[25][4];
+        bool same = true;
+        for (int n = 0; n < 25; ++n) {
+          near[n] = p[(size_t)std::clamp(y + n / 5 - 2, 0, h - 1) * w + std::clamp(x + n % 5 - 2, 0, w - 1)];
+          same &= near[n] == near[0];
+          const float a = (near[n] >> 24) / 255.f;
+          for (int k = 0; k < 3; ++k) c[n][k] = (near[n] >> (8 * k) & 255) * a;
+          c[n][3] = a * 255;
+        }
+        if (same) {
+          for (int o = 0; o < times * times; ++o) out[(size_t)(y * times + o / times) * W + x * times + o % times] = near[0];
+          continue;
+        }
+        float like[25][25];
+        for (int i = 0; i < 25; ++i) {
+          for (int j = i; j < 25; ++j) {
+            float d = 0;
+            for (int k = 0; k < 4; ++k) d += (c[i][k] - c[j][k]) * (c[i][k] - c[j][k]);
+            like[i][j] = like[j][i] = 1 / (1 + d / 900);
+          }
+        }
+        for (int o = 0; o < times * times; ++o) {
+          const int oy = o / times, ox = o % times;
+          int which[16];
+          float w16[16];
+          for (int n = 0; n < 16; ++n) {
+            which[n] = (first[oy] + n / 4 + 2) * 5 + first[ox] + n % 4 + 2;
+            w16[n] = much[oy][n / 4] * much[ox][n % 4];
+          }
+          float sum = 0, got[4] = {};
+          for (int i = 0; i < 16; ++i) {
+            float agree = 0;
+            for (int j = 0; j < 16; ++j) agree += w16[j] * like[which[i]][which[j]];
+            agree *= agree;
+            agree *= agree;
+            const float v = w16[i] * agree * agree;
+            sum += v;
+            for (int k = 0; k < 4; ++k) got[k] += v * c[which[i]][k];
+          }
+          uint32_t r = (uint32_t)std::clamp((int)(got[3] / sum + .5f), 0, 255) << 24;
+          if (got[3] > 0) for (int k = 0; k < 3; ++k) r |= (uint32_t)std::clamp((int)(got[k] / got[3] * 255 + .5f), 0, 255) << (8 * k);
+          out[(size_t)(y * times + oy) * W + x * times + ox] = r;
+        }
+      }
+    }
+  };
+  std::vector<std::thread> others;
+  for (int i = 1; i < std::min(h, 4); ++i) others.emplace_back(work);
+  work();
+  for (auto& t : others) t.join();
   return out;
 }
 

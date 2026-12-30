@@ -39,6 +39,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private val spells = sheet("spells")
     private val parchment = sheet("parchment")
     private val roll = sheet("roll")
+    private val logo = sheet("logo")
     private val icons = HashMap<Int, Bitmap?>()
     private val sheets = HashMap<Ink, Sheet>()
 
@@ -75,6 +76,8 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         for ((name, sheet) in listOf("box" to box, "spells" to spells, "roll" to roll, "parchment" to parchment)) {
             if (sheet != null) from.large(name)?.let { replace(sheet, it) }
         }
+        // The network does not see letters in it: it has its own way, see cpp/ark_logo.h.
+        if (logo != null) from.picture("big logo")?.let { replace(logo, it) }
         cover = Cover.of(from)
     }
 
@@ -261,8 +264,10 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     fun paper(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, parchment, PAPER, x0, y0, x1, y1, rgb(126, 106, 64))
 
     /** An open parchment with its two rolls. */
-    fun parchment(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+    /** [clear]: lighter, for much to read. */
+    fun parchment(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, clear: Boolean = false) {
         paper(on, x0 + 10, y0 + 12, x1 - 10, y1 - 12)
+        if (clear) fill(on, 0xB0F0DCA8.toInt(), x0 + 10, y0 + 12, x1 - 10, y1 - 12)
         tile(on, parchment, LEFT_EDGE, x0 + 8, y0 + 12, x0 + 22, y1 - 12, rgb(74, 64, 40))
         tile(on, parchment, RIGHT_EDGE, x1 - 22, y0 + 12, x1 - 8, y1 - 12, rgb(74, 64, 40))
         for (y in listOf(y0, y1 - 23)) {
@@ -282,6 +287,17 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             piece(on, r, 0, 0, end, 23f, x0, y)
             piece(on, r, 240 - end.toInt(), 0, end, 23f, x1 - end, y)
         }
+    }
+
+    /** The name of the game as its own title writes it, [size] times as large, from its first point; false without a game. */
+    fun logo(on: Canvas, x: Float, y: Float, size: Float): Boolean {
+        val l = logo ?: return false
+        on.save()
+        on.translate(x - 2 * size, y)
+        on.scale(size, size)
+        piece(on, l, 0, 0, 160f, 72f, 0f, 0f)
+        on.restore()
+        return true
     }
 
     /** A dark hole in the wood for a thing. */
@@ -362,7 +378,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     fun icon(on: Canvas, id: Int, x: Float, y: Float, size: Float) {
-        val picture = icons.getOrPut(id) { game?.large("icon:$id") ?: game?.picture("icon:$id") } ?: return
+        val picture = icons.getOrPut(id) { game?.large("icon:$id", 8) ?: game?.picture("icon:$id") } ?: return
         to.set(x, y, x + size, y + size)
         on.drawBitmap(picture, null, to, if (picture.width > 16) smooth else sharp)
     }
@@ -397,6 +413,23 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             }
             fill(on, color, x + column, y + row, x + column + 1, y + row + 1)
         }
+    }
+
+    /** Two notes of music around a point, 32 by 30. Not the game's: ours. */
+    fun notes(on: Canvas, middle: Float, centre: Float) {
+        fun part(color: Int, by: Float) {
+            fun bar(x0: Float, y0: Float, x1: Float, y1: Float) = fill(on, color, middle + x0 + by, centre + y0 + by, middle + x1 + by, centre + y1 + by)
+            bar(-8f, -13f, -5f, 9f)
+            bar(9f, -16f, 12f, 6f)
+            for (i in 0 until 5) bar(-8f + i * 4, -13f - i * .75f, -4f + i * 4, -8f - i * .75f)
+            for (x in listOf(-11f, 6f)) {
+                val y = if (x < 0) 9f else 6f
+                bar(x - 3, y - 2, x + 5, y + 3)
+                bar(x - 1.5f, y - 3, x + 6, y + 2)
+            }
+        }
+        part(rgb(60, 10, 12), 1.5f)
+        part(GOLDS[1], 0f)
     }
 
     companion object {

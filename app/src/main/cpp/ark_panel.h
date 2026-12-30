@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "ark_logo.h"
 #include "ark_hands.h"
 #include "ark_museum.h"
 
@@ -67,8 +68,9 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
 
 /// "ground:<map>:<column>:<row>:<columns>:<rows>:<points a block>": a part of a map as the story has left it.
 /// "actor:<set>:<movement>:<picture>", see ark_museum.h.
-/// "earth", "under earth": the two whole worlds, for the cover.
-/// "scene:<map>:<column>:<row>:<columns>:<rows>", "icon:<number>", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
+/// "earth:0" to "earth:7", "under earth:0"...: the two whole worlds, 4096x4096, in eight strips from above. For the cover.
+/// "big logo": the logo, eight times as big.
+/// "scene:<map>:<column>:<row>:<columns>:<rows>", "icon:<number>", "logo", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
 inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes& ram, const Bytes& vram) {
   if (!rom.ok()) return {};
   if (name.rfind("icon:", 0) == 0) return rom.icon(std::atoi(name.c_str() + 5));
@@ -79,7 +81,12 @@ inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes
     const Game g(rom, ram.data());
     return rom.scenery(at[0], at[1], at[2], at[3], at[4], at[5], [&](int n) { return n >= 0 && n < 0x800 && g.flag(n); });
   }
-  if (name == "earth" || name == "under earth") return rom.earth(name[0] == 'e', name[0] == 'e' ? 8 : 4);
+  for (const bool above : {true, false}) {
+    const std::string world = above ? "earth:" : "under earth:";
+    if (name.rfind(world, 0) == 0) return rom.earth(above, 16, 32 * std::atoi(name.c_str() + world.size()), 32);
+  }
+  if (name == "logo") return rom.logo();
+  if (name == "big logo") return bigLogo(rom.logo());
   if (name == "font") return rom.font();
   if (name == "box") return rom.box();
   if (name == "spells") return rom.spells();

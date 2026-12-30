@@ -154,6 +154,7 @@ enum class Say(val es: String, val en: String) {
     TRY_AGAIN("No se ha podido. Otra vez", "It failed. Try again"),
     TELL_NEW("Avisar si hay una nueva", "Tell me about new ones"),
     MUSIC_BOX("Caja de música", "Music box"),
+    SONGS("canciones", "songs"),
     MUSEUM("Museo", "Museum"),
     PEOPLE("Personajes", "People"),
     MONSTERS("Bestiario", "Bestiary"),

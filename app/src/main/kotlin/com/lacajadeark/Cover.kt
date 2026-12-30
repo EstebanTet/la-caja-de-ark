@@ -97,11 +97,11 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
         globe(c, r, ms)
         c.restore()
         val step = steps.getOrNull((ms / 160 % maxOf(1, steps.size)).toInt()) ?: return
-        val wide = step.width / 4f * HERO
-        val tall = step.height / 4f * HERO
+        val wide = step.width / FINER.toFloat() * HERO
+        val tall = step.height / FINER.toFloat() * HERO
         c.save()
         c.translate(x - wide / 2, top - tall + 3)
-        c.scale(HERO / 4, HERO / 4)
+        c.scale(HERO / FINER, HERO / FINER)
         c.drawBitmap(step, 0f, 0f, soft)
         c.restore()
     }
@@ -109,11 +109,24 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
     companion object {
         /** Null when the game does not give the pictures. It takes a while. */
         fun of(game: Game): Cover? {
-            val above = game.picture("earth") ?: return null
-            val below = game.picture("under earth") ?: return null
-            return Cover(above, below, (0 until 6).mapNotNull { game.large("actor:-2:2:$it") })
+            val above = world(game, "earth") ?: return null
+            val below = world(game, "under earth") ?: return null
+            return Cover(above, below, (0 until 6).mapNotNull { game.large("actor:-2:2:$it", FINER) })
         }
 
+        /** All the points the game has of a world, in strips. Its colours have five bits each: so many are kept, and it is half as big. */
+        private fun world(game: Game, name: String): Bitmap? {
+            var whole: Bitmap? = null
+            for (n in 0 until STRIPS) {
+                val strip = game.picture("$name:$n") ?: return null
+                val all = whole ?: Bitmap.createBitmap(strip.width, strip.height * STRIPS, Bitmap.Config.RGB_565).also { whole = it }
+                Canvas(all).drawBitmap(strip, 0f, (n * strip.height).toFloat(), null)
+                strip.recycle()
+            }
+            return whole
+        }
+
+        private const val STRIPS = 8
         private val STARS = Random(1995).let { r -> List(170) { floatArrayOf(r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextFloat()) } }
         private val dot = Paint()
 
@@ -136,6 +149,8 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
         /** Milliseconds to see the whole map go by. */
         private const val TURN = 60_000L
         private const val HERO = 1.35f
+        /** How many times as big Ark is drawn again. */
+        private const val FINER = 8
         private val TRIANGLES = ShortArray(RINGS * RAYS * 6).also { all ->
             var n = 0
             for (ring in 0 until RINGS) for (ray in 0 until RAYS) {

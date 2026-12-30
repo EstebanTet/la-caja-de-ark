@@ -76,8 +76,13 @@ void real(const char* path) {
   for (const bool above : {true, false}) {
     const Picture e = r.earth(above, 4);
     assert(e.w == 1024 && e.h == 1024 && e.rgba[0] != e.rgba[(size_t)460 * 1024 + 150]);
+    // In strips it is the same world; and out of it there is none.
+    const std::string world = above ? "earth:" : "under earth:";
+    const Picture strip = panelPicture(r, world + "3", {}, {}), whole = r.earth(above, 16);
+    assert(strip.w == 4096 && strip.h == 512 && std::equal(strip.rgba.begin(), strip.rgba.end(), whole.rgba.begin() + (size_t)4096 * 512 * 3));
+    assert(panelPicture(r, world + "8", {}, {}).rgba.empty() && panelPicture(r, world + "-1", {}, {}).rgba.empty());
   }
-  for (const char* name : {"icon:16", "font", "box", "spells", "parchment", "roll"}) {
+  for (const char* name : {"icon:16", "logo", "big logo", "font", "box", "spells", "parchment", "roll"}) {
     const Picture p = panelPicture(r, name, {}, {});
     assert(p.w > 0 && p.rgba.size() == (size_t)p.w * p.h);
     assert(std::set<uint32_t>(p.rgba.begin(), p.rgba.end()).size() > 2);

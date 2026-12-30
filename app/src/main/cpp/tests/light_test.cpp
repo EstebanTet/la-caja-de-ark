@@ -75,11 +75,20 @@ static void larger() {
   for (bool figure : {false, true}) {
     const auto b = enlarge(ball, 16, 16, figure);
     assert(!(b[0] >> 24) && b[32 * 64 + 32] >> 24 > 240 && (b[32 * 64 + 32] & 255) > 200);
+    // Larger still, and nearly all of it either is there or is not.
+    for (int times : {2, 4}) {
+      const auto c = crisp(b, 64, 64, times);
+      const size_t side = 64 * times;
+      assert(c.size() == side * side && !(c[0] >> 24) && c[side * side / 2 + side / 2] >> 24 > 240);
+      size_t between = 0;
+      for (uint32_t v : c) between += v >> 24 > 25 && v >> 24 < 230;
+      assert(between < side * side / 40);
+    }
     const auto half = halve(b, 64, 64);
     assert(half.size() == 32 * 32 && !(half[0] >> 24) && half[16 * 32 + 16] >> 24 > 240);
   }
   assert(enlarge({0xFFFFFFFFu}, 1, 1).size() == 16);
-  assert(enlarge({}, 0, 0).empty());
+  assert(enlarge({}, 0, 0).empty() && crisp({}, 0, 0, 4).empty());
 }
 
 int main() {

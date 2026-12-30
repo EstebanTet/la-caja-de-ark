@@ -50,6 +50,7 @@ class RealGameTest {
         val all = Travels(File(activity.cacheDir, "all").apply { writeText("f".repeat(288)) })
         val some = Travels(File(activity.cacheDir, "some")).apply { note(0x115, "2".repeat(8) + "f".repeat(30)) }
         var fine = false
+        var music = 0
         val game = object : Game by Core {
             override fun large(name: String, times: Int) = if (fine) Core.large(name, times) else null
         }
@@ -89,7 +90,7 @@ class RealGameTest {
                 }
                 for (seen in listOf(all, some)) {
                     if (name == "mando" || name == "4x3" || seen === some) if (language == "en") continue
-                    val view = MuseumView(activity, art, game, seen, { it.run() }, {})
+                    val view = MuseumView(activity, art, game, seen, { it.run() }, { music++ }, {})
                     if (name == "mando") view.aside = { 500f * view.width / w }
                     activity.setContentView(view)
                     val how = if (seen === all) "todo" else "algo"
@@ -102,13 +103,14 @@ class RealGameTest {
                         view.back()
                         view.move(1, 0)
                     }
+                    view.move(1, 0)  // by the door of the music
                     if (seen !== all) continue
                     for (hall in Hall.entries) {
                         view.activate()
                         view.activate()
                         for (p in hall.pieces) {
                             assertEquals(p, view.piece)
-                            val shown = language == "es" && name == "thor" && p.name in listOf("Ark", "Caballero del escudo", "Perry", "Lhasa", "Loira")
+                            val shown = language == "es" && name == "thor" && p.name in listOf("Ark", "Caballero del escudo", "Perry", "Lhasa", "El Gran Cañón", "El nombre")
                             fine = shown
                             if (shown) {
                                 view.turn(1)
@@ -123,6 +125,11 @@ class RealGameTest {
                         assertTrue(view.back())
                         view.move(1, 0)
                     }
+                    // The last door is that of the music, and after it the first one again.
+                    assertEquals(0, music)
+                    view.activate()
+                    assertEquals(1, music)
+                    music = 0
                     assertTrue(!view.back())
                 }
             }
@@ -141,8 +148,8 @@ class RealGameTest {
             assertNotNull(art.cover)
             for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("movil", 2400, 1080), Triple("4x3", 1440, 1080), Triple("cuadrado", 1240, 1080))) {
                 val pad = TouchPad(activity, { _, _ -> }, {}).apply { this.art = art; inMenu = true }
-                val view = MenuView(activity).apply { this.art = art; start = true; version = "v0.10.0"; if (name == "movil") aside = { pad.layout.side } }
-                view.open(MenuView.Page("") { listOf(Say.NEW_VERSION, Say.CONTINUE, Say.START, Say.LOAD, Say.MUSIC_BOX, Say.MUSEUM, Say.OPTIONS, Say.EXIT).map { MenuView.Row(Texts(it)) } })
+                val view = MenuView(activity).apply { this.art = art; start = true; version = "v0.11.0"; if (name == "movil") aside = { pad.layout.side } }
+                view.open(MenuView.Page("") { listOf(Say.CONTINUE, Say.START, Say.LOAD, Say.MUSEUM, Say.OPTIONS, Say.EXIT).map { MenuView.Row(Texts(it)) } + MenuView.Row("${Texts(Say.NEW_VERSION)}: 0.12.0", foot = true) })
                 view.move(1)
                 val all = android.widget.FrameLayout(activity).apply { addView(view); if (name == "movil") addView(pad) }
                 fun draw() = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
@@ -152,7 +159,7 @@ class RealGameTest {
                 }
                 draw()
                 save(draw(), "portada-$language-$name.png")
-                view.open(MenuView.Page(Texts(Say.UPDATES), "${Texts(Say.INSTALLED)}: 0.10.0") { listOf(MenuView.Row(Texts(Say.LOOK_NOW)), MenuView.Row(Texts(Say.TELL_NEW), Texts(Say.ON))) })
+                view.open(MenuView.Page(Texts(Say.UPDATES), "${Texts(Say.INSTALLED)}: 0.11.0") { listOf(MenuView.Row(Texts(Say.LOOK_NOW)), MenuView.Row(Texts(Say.TELL_NEW), Texts(Say.ON))) })
                 save(draw(), "portada-$language-$name-versiones.png")
             }
         }

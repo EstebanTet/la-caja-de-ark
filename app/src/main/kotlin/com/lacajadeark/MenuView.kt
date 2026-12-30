@@ -18,7 +18,8 @@ import android.view.View
  */
 class MenuView(context: Context) : View(context) {
     /** [value]: what is chosen now, which [change] moves to the next (1) or the one before (-1). [picture]: beside the list. */
-    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val act: () -> Unit = {})
+    /** [foot]: on the cover it goes below, small, by the number of the version. */
+    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val act: () -> Unit = {})
 
     /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. */
     class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
@@ -178,18 +179,21 @@ class MenuView(context: Context) : View(context) {
     /** The name and the first list, straight on the cover. */
     private fun titles(c: Canvas, art: Art, page: Page, w: Float) {
         val left = Math.round(maxOf(aside() / scale + 14, w * .07f)).toFloat()
-        val wide = rows.maxOf { art.width(it.label) } + 44
+        val listed = rows.filter { !it.foot }  // the one below is the last
+        val wide = listed.maxOf { art.width(it.label) } + 60
         shade.shader = LinearGradient(left + wide * .7f, 0f, left + wide * 1.35f, 0f, 0xB0090610.toInt(), 0x00090610, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, left + wide * 1.35f, H, shade)
-        c.save()
-        c.translate(left, 14f)
-        c.scale(2f, 2f)
-        art.text(c, PanelView.TITLE, 0f, 0f, Art.Ink.GOLD)
-        c.restore()
-        most = 9
-        val first = (page.index - most / 2).coerceIn(0, maxOf(0, rows.size - most))
-        val y0 = Math.round(62 + (178 - minOf(rows.size, most) * ROW) / 2)
-        for (n in 0 until minOf(rows.size, most)) {
+        if (!art.logo(c, left, 10f, 1.4f)) {
+            c.save()
+            c.translate(left, 14f)
+            c.scale(2f, 2f)
+            art.text(c, PanelView.TITLE, 0f, 0f, Art.Ink.GOLD)
+            c.restore()
+        }
+        most = 8
+        val first = (page.index - most / 2).coerceIn(0, maxOf(0, listed.size - most))
+        val y0 = Math.round(80 + (164 - minOf(listed.size, most) * ROW) / 2)
+        for (n in 0 until minOf(listed.size, most)) {
             val i = first + n
             val y = y0 + n * ROW
             val on = i == page.index
@@ -197,7 +201,25 @@ class MenuView(context: Context) : View(context) {
             art.text(c, rows[i].label, left + 18, y + 1, if (on) Art.Ink.GOLD else Art.Ink.CREAM)
             places += RectF(left - 6, y, left + wide, y + ROW) to i
         }
-        if (version.isNotEmpty()) art.text(c, version, left, H - 22, Art.Ink.FAINT)
+        val y = H - 20
+        var x = left
+        fun small(text: String, ink: Art.Ink) {
+            c.save()
+            c.translate(x, y)
+            c.scale(SMALL, SMALL)
+            art.text(c, text, 0f, 0f, ink)
+            c.restore()
+            x += art.width(text) * SMALL
+        }
+        if (version.isNotEmpty()) small(version, Art.Ink.FAINT)
+        rows.forEachIndexed { i, row ->
+            if (!row.foot) return@forEachIndexed
+            x += 16
+            val from = x
+            if (i == page.index) art.gem(c, x - 12, y + 1)
+            small(row.label, if (i == page.index) Art.Ink.GOLD else Art.Ink.CREAM)
+            places += RectF(from - 14, y - 6, x + 8, H) to i
+        }
     }
 
     private fun list(c: Canvas, art: Art, page: Page, w: Float) {
@@ -308,6 +330,7 @@ class MenuView(context: Context) : View(context) {
     companion object {
         const val H = 270f
         private const val ROW = 19f
+        private const val SMALL = .75f
     }
 }
 

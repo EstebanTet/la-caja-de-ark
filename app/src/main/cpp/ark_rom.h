@@ -6,6 +6,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -38,18 +39,19 @@ struct Tables {
   uint32_t equipment, bonus;   // 4 bytes for each weapon and armour, and for each set of what they add
   uint32_t chests;             // a word for each map, in bank D9
   uint32_t castScript;         // where the game's menu sends who casts a spell
+  uint32_t logo, logoPalette;  // the name of the game on its title
 };
 
 inline const Tables kSpanishTables = {
     0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
     0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
     0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0,
-    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938};
+    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA};
 inline const Tables kEnglishTables = {
     0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
     0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
     0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71,
-    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A};
+    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5};
 
 class Rom {
  public:
@@ -258,11 +260,32 @@ class Rom {
   /// A part of any map as it is before anyone comes in, from column [x] and row [y] on, in blocks of 16.
   Picture scenery(int map, int x, int y, int w, int h, int size = 16, const std::function<bool(int)>& flag = nullptr) const;
 
+  /// The name of the game as its title writes it, 160x72: pieces of 32x32, the last two a little lower.
+  Picture logo() const {
+    const Bytes tiles = unpack(tables().logo);
+    if (tiles.size() < 0x2000) return {};
+    std::vector<uint32_t> c(16, 0);
+    colors(c, tables().logoPalette, 0, 16);
+    Picture out{160, 72, std::vector<uint32_t>(160 * 72, 0)};
+    for (int n = 0; n < 10; ++n) {
+      const bool last = n > 7;
+      const int left = last ? 128 : n % 4 * 32, top = last ? 8 + (n - 8) * 32 : n / 4 * 32, first = last ? 0x80 + (n - 8) * 0x40 : n % 4 * 4 + n / 4 * 0x40;
+      for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+          const int at = (first + y / 8 * 16 + x / 8) * 32;
+          const int p = pixel4([&](int k) { return tiles[at + k]; }, x % 8, y % 8);
+          if (p) out.rgba[(top + y) * 160 + left + x] = c[p];
+        }
+      }
+    }
+    return out;
+  }
+
   /// The whole world above, alive, or the one below, with its lava and its crystal, that has the same shape: 256 blocks each way, [size] points each (4 or 8).
-  Picture earth(bool above, int size) const {
+  Picture earth(bool above, int size, int first = 0, int rows = 256) const {
     const int map = above ? 5 : 3, side = 256;
     const Loaded m = load(map);
-    if (m.floor.size() < 0x4000 || m.ground.size() < 0x400 || (size != 4 && size != 8)) return {};
+    if (m.floor.size() < 0x4000 || m.ground.size() < 0x400 || (size != 4 && size != 8 && size != 16) || first < 0 || rows < 1 || first + rows > side) return {};
     Bytes cells((size_t)side * side);
     for (int i = 0; i < side * side; ++i) cells[i] = at((i < 0x8000 ? 0xD90000 : 0xDB0000) | i);
     // What the story lays over it, all at once. See Game::pieces.
@@ -289,12 +312,51 @@ class Rom {
         small[t * half * half + o] = 0xFF000000u | sum[2] / n << 16 | sum[1] / n << 8 | sum[0] / n;
       }
     }
-    const int wide = side * size;
-    Picture out{wide, wide, std::vector<uint32_t>((size_t)wide * wide)};
-    for (int y = 0; y < wide; ++y) {
+    // At full size the fine dots of the sea and the lava would swirl on a globe that turns: each point takes the mean of
+    // those like it around it, in its own block as if that went on. The coasts, of another colour, stay. And the open sea,
+    // which is the same few blocks all over, becomes one colour.
+    std::vector<uint32_t> calm;
+    if (size == 16) {
+      calm.resize(256 * 256);
+      std::array<int, 256> often{};
+      for (uint8_t c : cells) ++often[c];
+      for (int b = 0; b < 256; ++b) {
+        const int alike = often[b] > 600 ? 766 : 60;
+        const auto of = [&](int x, int y) {
+          x &= 15, y &= 15;
+          return small[(m.ground[b * 4 + y / 8 * 2 + x / 8] * 8 + y % 8) * 8 + x % 8];
+        };
+        for (int y = 0; y < 16; ++y) {
+          for (int x = 0; x < 16; ++x) {
+            const uint32_t c = of(x, y);
+            int sum[3] = {}, n = 0;
+            for (int dy = -4; dy <= 4; ++dy) {
+              for (int dx = -4; dx <= 4; ++dx) {
+                const uint32_t o = of(x + dx, y + dy);
+                int far = 0;
+                for (int k = 0; k < 24; k += 8) far += std::abs((int)(o >> k & 255) - (int)(c >> k & 255));
+                if (far > alike) continue;
+                for (int k = 0; k < 3; ++k) sum[k] += o >> (8 * k) & 255;
+                ++n;
+              }
+            }
+            uint32_t& to = calm[(b * 16 + y) * 16 + x] = 0xFF000000u;
+            for (int k = 0; k < 3; ++k) to |= (uint32_t)(sum[k] / n) << (8 * k);
+          }
+        }
+      }
+    }
+    const int wide = side * size, tall = rows * size;
+    Picture out{wide, tall, std::vector<uint32_t>((size_t)wide * tall)};
+    for (int y = 0; y < tall; ++y) {
       for (int x = 0; x < wide; ++x) {
         const int in = y % size, ix = x % size;
-        const int t = m.ground[cells[(size_t)(y / size) * side + x / size] * 4 + in / half * 2 + ix / half];
+        const int block = cells[(size_t)(first + y / size) * side + x / size];
+        if (size == 16) {
+          out.rgba[(size_t)y * wide + x] = calm[(block * 16 + in) * 16 + ix];
+          continue;
+        }
+        const int t = m.ground[block * 4 + in / half * 2 + ix / half];
         out.rgba[(size_t)y * wide + x] = small[t * half * half + in % half * half + ix % half];
       }
     }

@@ -13,7 +13,7 @@ interface Game {
     /** By its name in cpp/ark_panel.h. Not from the main thread while playing: it may take some milliseconds. */
     fun picture(name: String): Bitmap?
 
-    /** The same drawn again [times] as big, 4 or 2; null when it cannot be. It takes a while. */
+    /** The same drawn again [times] as big, 2, 4, 8 or 16; null when it cannot be. It takes a while. */
     fun large(name: String, times: Int = 4): Bitmap? = picture("x$times:$name")
 
     /** What it is, by its number: see [Tale]. */

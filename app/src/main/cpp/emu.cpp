@@ -1582,9 +1582,10 @@ Java_com_lacajadeark_Core_pixels(JNIEnv* env, jclass, jstring name) {
     ram = g_shotRam;
     vram = g_shotVram;
   }
-  // "x4:" or "x2:" before the name: so many times as big, by the network of light/.
-  const int times = what.rfind("x4:", 0) == 0 ? 4 : what.rfind("x2:", 0) == 0 ? 2 : 1;
-  const std::string plain = times > 1 ? what.substr(3) : what;
+  // "x2:", "x4:", "x8:" or "x16:" before the name: so many times as big, by the network of light/ and what follows it.
+  int times = 1;
+  for (int n : {2, 4, 8, 16}) if (what.rfind("x" + std::to_string(n) + ":", 0) == 0) times = n;
+  const std::string plain = times > 1 ? what.substr(what.find(':') + 1) : what;
   ark::Picture p = plain.rfind("shot:", 0) == 0 ? savedPicture(plain.substr(5)) : ark::panelPicture(art->rom, plain, ram, vram);
   if (p.rgba.empty()) return nullptr;
   if (times > 1) {
@@ -1595,6 +1596,10 @@ Java_com_lacajadeark_Core_pixels(JNIEnv* env, jclass, jstring name) {
       p.rgba = ark_light::halve(p.rgba, p.w, p.h);
       p.w /= 2;
       p.h /= 2;
+    } else if (times > 4) {
+      p.rgba = ark_light::crisp(p.rgba, p.w, p.h, times / 4);
+      p.w *= times / 4;
+      p.h *= times / 4;
     }
   }
   const int32_t head[2] = {p.w, p.h};

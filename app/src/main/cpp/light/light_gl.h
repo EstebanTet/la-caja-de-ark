@@ -1,5 +1,5 @@
 // The picture of the game drawn again: four times bigger, by a small neural network that has learnt how its art is
-// enlarged with a thin line (net.h, tools/taller/red.py), and with light: shadows, lamps, glow, focus.
+// enlarged with a thin line (net.h, tools/taller/red.py), and with light: shadows, lamps, glow.
 // Plain OpenGL ES 3, all on the render thread: whoever uses it has the context and the framebuffer.
 #pragma once
 
@@ -180,7 +180,6 @@ class Light {
     }
     pass(less_[0], kLessAt, {&lit_});
     pass(less_[1], kLessAt, {&less_[0]});
-    softly(less_[0], soft_, softB_, 1);
     softly(less_[1], softer_, softerB_, 1.2f);
     use(program_[kRunsAt], run_[0]);
     bind(0, softer_.tex[0], program_[kRunsAt], "from");
@@ -191,19 +190,14 @@ class Light {
     softly(run_[0], bloom_, bloomB_, 1.2f);
     softly(run_[2], wide_, wideB_, 1.6f);
     {
-      const float to = m.heroY < 0 ? .52f : std::min(std::max(m.heroY, .35f), .68f);
-      focus_ = moment_.cut ? to : focus_ + (to - focus_) * .05f;
       const GLuint p = program_[kEndAt];
       use(p, out);
       bind(0, lit_.tex[0], p, "lit");
       bind(1, see->tex[0], p, "drawn");
-      bind(2, soft_.tex[0], p, "soft");
       bind(3, softer_.tex[0], p, "softer");
       bind(4, bloom_.tex[0], p, "run");
       bind(5, wide_.tex[0], p, "runs");
       common(p);
-      glUniform1f(where(p, "focus"), focus_);
-      glUniform1f(where(p, "blur"), 1);
       glUniform2f(where(p, "area"), outW, outH);
       triangle();
     }
@@ -221,7 +215,7 @@ class Light {
 
   std::vector<Target*> all() {
     return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
-            &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &soft_, &softB_, &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
+            &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_};
   }
 
@@ -312,8 +306,6 @@ class Light {
     const unsigned W = cw * 4, H = ch * 4;
     make(lit_, W, H, true, true);
     for (int i = 0; i < 2; ++i) make(less_[i], W >> (i + 1), H >> (i + 1), true, true);
-    make(soft_, W >> 1, H >> 1, true, true);
-    make(softB_, W >> 1, H >> 1, true, true);
     make(softer_, W >> 2, H >> 2, true, true);
     make(softerB_, W >> 2, H >> 2, true, true);
     for (int i = 0; i < 3; ++i) make(run_[i], W >> (i + 2), H >> (i + 2), true, true);
@@ -525,12 +517,11 @@ class Light {
   GLuint layerProgram_[kNetLayers] = {};
   GLuint numbers_ = 0;
   unsigned w_ = 0, h_ = 0, times_ = 0;
-  float focus_ = .52f;
   Scene scene_;
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target lit_, less_[2], soft_, softB_, softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
+  Target lit_, less_[2], softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };
 
 }  // namespace ark_light

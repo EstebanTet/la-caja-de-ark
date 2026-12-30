@@ -24,11 +24,14 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 
 `app/src/main/cpp/light/`, en GLES 3.0. Son dos formas de la opción «Imagen»: `@light` (HD-2D) y `@big` (solo aumento).
 
-- Las copias de `wide/` ponen en el byte alto de cada punto qué se ve ahí: fondo, personaje, telón o texto (`wide.h`). De eso salen las sombras y que los textos no se iluminen ni se desenfoquen.
+- Las copias de `wide/` ponen en el byte alto de cada punto qué se ve ahí: fondo, personaje, telón o texto (`wide.h`). De eso salen las sombras y que los textos no se iluminen.
 - `net.h` es una red pequeña (cuatro capas de 3×3): mira cada punto y sus vecinos y decide sus 16 puntos. Solo lleva números. La hacen `tools/taller/red/maestro.py` y `entrena.py`, con recortes de la ROM que no van en el repositorio.
-- Orden: red, luz (`scene.h` dice dónde hay sombra, si es de día y si es al aire libre), brillo, desenfoque, y los textos encima.
+- Orden: red, luz (`scene.h` dice dónde hay sombra, si es de día y si es al aire libre), brillo, y los textos encima. Hubo un desenfoque de lejanía, como de maqueta; se quitó porque emborronaba.
 - Si la consola tarda más de 17 ms seis veces seguidas, primero se quita la luz y luego el aumento (`tooMuch`).
-- `enlarge.h` es la misma red en el procesador, para los dibujos del menú: basta pedir `x4:<nombre>` o `x2:<nombre>`.
+- `enlarge.h` es la misma red en el procesador, para los dibujos del menú: basta pedir `x4:<nombre>` o `x2:<nombre>`. Con `x8:` y `x16:` sigue `crisp`: cada punto toma el color en que más coinciden los de alrededor, sin mezclarlos. Es para lo que se ve muy grande: Android, al estirar, difumina.
+- `kChoice` (en `enlarge.h`, y el mismo número en `shaders.h`) dice cuánto gana el mejor de los puntos que la red propone. Con 1 los bordes salen blandos.
+- El logotipo (`Rom::logo`) no pasa por la red, que ahí no distingue letras: `ark_logo.h` separa cada punto en nada, gris, azul y blanco, y redondea cada parte.
+- El globo de la portada usa los 4096×4096 puntos de cada mundo, en tiras y con 16 bits por punto (los colores del juego caben justos). El puntillado del mar abierto se alisa, porque al girar hacía aguas.
 - Qué es una luz lo dice la forma del dibujo, no el color: `ark_lamps.inc` guarda la huella de los bloques de 16×16 que son llamas, lámparas, cosas que brillan solas y ventanas. Lo hace `tools/taller/lamparas.cpp` con la lista `lamparas.txt`, y vale igual para las dos ROM. En cada imagen `Lamps::near` busca los que se ven, y solo ellos tienen halo.
 - La luz de cada lámpara en el suelo y las sombras que echa se calculan en pequeño (`kPools`); las ventanas se proyectan en el suelo de día.
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.

@@ -232,12 +232,11 @@ class GameActivity : Activity(), PanelView.Actions {
                     if (files.canContinue(now)) add(MenuView.Row(Texts(Say.CONTINUE)) { play(Slot.LAST) })
                     add(MenuView.Row(Texts(Say.START)) { play(null) })
                     if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { listLoad() })
-                    add(MenuView.Row(Texts(Say.MUSIC_BOX)) { openPlayer() })
                     add(MenuView.Row(Texts(Say.MUSEUM)) { openMuseum() })
                     add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
                 }
-                Updates.release?.let { add(MenuView.Row("${Texts(Say.NEW_VERSION)}: ${it.version}") { openUpdates() }) }
                 add(MenuView.Row(Texts(Say.EXIT)) { finish() })
+                Updates.release?.let { add(MenuView.Row("${Texts(Say.NEW_VERSION)}: ${it.version}", foot = true) { openUpdates() }) }
             }
         })
     }
@@ -303,6 +302,7 @@ class GameActivity : Activity(), PanelView.Actions {
         }, ::closePlayer)
         view.aside = menu.aside
         player = view
+        museum?.visibility = View.GONE
         hum()  // the chip has to be on, also for whoever wants no music in the menu
         root.addView(view, root.indexOfChild(pad), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         menu.visibility = View.GONE
@@ -313,7 +313,7 @@ class GameActivity : Activity(), PanelView.Actions {
         val view = player ?: return
         player = null
         root.removeView(view)
-        menu.visibility = View.VISIBLE
+        museum.let { if (it != null) it.visibility = View.VISIBLE else menu.visibility = View.VISIBLE }
         if (music) Core.play(-1, 0)
         hum()
     }
@@ -333,7 +333,7 @@ class GameActivity : Activity(), PanelView.Actions {
         if (museum != null || busy) return
         // What is asked after leaving is no longer wanted.
         val maker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(), java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
-        val view = MuseumView(this, pictures, Core, travelsOf(now), maker, ::closeMuseum)
+        val view = MuseumView(this, pictures, Core, travelsOf(now), maker, ::openPlayer, ::closeMuseum)
         view.aside = menu.aside
         museum = view
         curator = maker
