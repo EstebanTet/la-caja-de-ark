@@ -65,6 +65,7 @@ class Game {
       for (size_t i = 0; i < n; i += step) h = (h ^ p[i]) * 16777619u;
     };
     mix(w_ + 0x47E, 2, 1);
+    h = (h ^ (w_[0x468] & 3)) * 16777619u;
     if (world()) return h;
     mix(w_ + 0xA000, std::min<size_t>(0x4000, (size_t)width() * height() * 2), 1);
     mix(w_ + 0x2000, 0x1800, 7);
@@ -83,7 +84,7 @@ class Game {
     for (int i = 0; i < 128; ++i) colors[i] = Rom::rgb(word(0x10600 + 2 * i));
     const int w2 = word(0x828) / 16, h2 = word(0x82C) / 16;
     const bool two = w2 > 0 && h2 > 0 && w2 * h2 * 2 <= 0x2000;
-    return drawLayers({vram, {w_ + 0x2000, w_ + 0x3000}, {w_ + 0xA000, w_ + 0xE000}, w, h, two ? w2 : 0, two ? h2 : 0, colors.data()}, 0, 0, w, h, scale());
+    return drawLayers({vram, {w_ + 0x2000, w_ + 0x3000}, {w_ + 0xA000, w_ + 0xE000}, w, h, two ? w2 : 0, two ? h2 : 0, colors.data(), (w_[0x468] & 3) == 3}, 0, 0, w, h, scale());
   }
   /// Points of the picture for each block of 16.
   int scale() const { return width() * height() > 80 * 80 ? 4 : 8; }

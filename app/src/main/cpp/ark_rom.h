@@ -40,18 +40,19 @@ struct Tables {
   uint32_t chests;             // a word for each map, in bank D9
   uint32_t castScript;         // where the game's menu sends who casts a spell
   uint32_t logo, logoPalette;  // the name of the game on its title
+  uint32_t mixes;              // a word for each way of putting the layers together, in its bank: the four registers of each
 };
 
 inline const Tables kSpanishTables = {
     0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
     0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
     0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0,
-    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA};
+    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA, 0x99C2D4};
 inline const Tables kEnglishTables = {
     0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
     0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
     0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71,
-    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5};
+    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5, 0x99C2AE};
 
 class Rom {
  public:
@@ -470,6 +471,14 @@ class Rom {
   /// There are fights in it.
   bool fights(int map) const { return at(people(map)) & 0x80 && people(map); }
 
+  /// Both layers are solid and stand among each other, as the crowns of a wood do. In the other places one of them is seen
+  /// through (mist, clouds, a beam of light) or not at all.
+  bool among(int map) const {
+    const uint32_t a = people(map);
+    if (!a) return false;
+    return (at((tables().mixes & 0xFF0000) | word(tables().mixes + 2 * (at(a + 1) & 63))) & 3) == 3;
+  }
+
   /// The name that is shown on coming in: it stands behind the list of who is there. Most have none.
   std::string mapName(int map) const {
     uint32_t a = people(map);
@@ -622,6 +631,7 @@ struct Layers {
   int w, h;                  // in blocks
   int w2, h2;                // of the second layer; 0: there is none
   const uint32_t* colors;
+  bool among = false;        // tiles of the second marked to go in front do so
 };
 
 /// Draws the blocks from (x0, y0) on, [w]x[h] of them, each in [size] pixels: 16, 8 or 4.
@@ -632,13 +642,16 @@ inline Picture drawLayers(const Layers& m, int x0, int y0, int w, int h, int siz
   for (int by = 0; by < h; ++by) {
     for (int bx = 0; bx < w; ++bx) {
       std::fill(block, block + 256, m.colors[0]);
-      for (int l = 1; l >= 0; --l) {
+      // As the console does: a tile marked to go in front is over any that is not, whatever its layer.
+      for (int turn = m.among ? 0 : 2; turn < 4; ++turn) {
+        const int l = ~turn & 1, front = turn >> 1;
         const int lw = l ? m.w2 : m.w, lh = l ? m.h2 : m.h;
         if (x0 + bx >= lw || y0 + by >= lh) continue;
         const uint8_t* at = m.words[l] + 2 * ((y0 + by) * lw + x0 + bx);
         const uint8_t* four = m.blocks[l] + 8 * ((at[0] | at[1] << 8) & 0x1FF);
         for (int q = 0; q < 4; ++q) {
           const int tile = four[2 * q] | four[2 * q + 1] << 8;
+          if (m.among && (tile >> 13 & 1) != front) continue;
           const uint8_t* bits = m.vram + (tile & 0x3FF) * 32;
           const uint32_t* row = m.colors + (tile >> 10 & 7) * 16;
           for (int y = 0; y < 8; ++y) {
@@ -695,7 +708,7 @@ inline Picture Rom::scenery(int map, int x, int y, int w, int h, int size, const
   m.colors[0] = 0xFF000000;  // what is behind everything: the lists leave a pink there that is never seen
   if (x + w > m.w[0] || y + h > m.h[0]) return {};
   for (int l = 0; l < 2; ++l) m.words[l].resize((size_t)m.w[l] * m.h[l] * 2);
-  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data()}, x, y, w, h, size);
+  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data(), among(map)}, x, y, w, h, size);
 }
 
 }  // namespace ark

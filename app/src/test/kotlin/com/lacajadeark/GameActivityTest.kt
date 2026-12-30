@@ -553,7 +553,8 @@ class GameActivityTest {
         // Out of sight it is silent, and stays so until asked.
         control.pause().stop()
         settle()
-        said().let { assertTrue("$it", "hold" in it && it.last() == "stop") }
+        // (The panel lets go of its rewind key meanwhile, sooner or later than that.)
+        said().filter { it != "forward" }.let { assertTrue("$it", "hold" in it && it.last() == "stop") }
         control.start().resume()
         settle()
         assertTrue("theme terranigma-es.sfc" in said())

@@ -131,6 +131,12 @@ void real(const char* path) {
   }
   assert((int)songs.length(3).once == 105 && songs.length(3).loops && !songs.length(58).loops);
   std::printf("%d plans, %d of towns\n", plans, towns);
+  // In the woods the crowns stand before the snow. The mist of a town in ruins and its light do not.
+  assert(r.among(0x172) && r.among(0x189) && !r.among(0x1A5) && !r.among(0x47) && !r.among(0x87));
+  {
+    const Picture wood = r.scenery(0x172, 29, 11, 2, 1);
+    assert(wood.rgba[15 * 32 + 16] != r.scenery(0x172, 27, 11, 2, 1).rgba[15 * 32 + 16]);
+  }
   std::printf("%s: %s\n", path, es ? "Spanish" : "English");
 }
 
