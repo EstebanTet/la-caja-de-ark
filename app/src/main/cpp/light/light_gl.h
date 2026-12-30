@@ -38,22 +38,11 @@ class Light {
     std::swap(drawn_, before_);
     load(source_, w, h, picture);
     if (t == 1) {
-      pass(twice_[0], kTwiceAt, {&source_});
-      pass(twice_[1], kTwiceAt, {&twice_[0]});
-      for (int l = 0; l < kNetLayers; ++l) {
-        use(layerProgram_[l], layer_[l & 1]);
-        if (l) for (int i = 0; i < 4; ++i) bind(i, layer_[~l & 1].tex[i], layerProgram_[l], kInputs[i]);
-        else bind(0, twice_[1].tex[0], layerProgram_[0], kInputs[0]);
-        triangle();
-      }
-      use(program_[kDrawnAt], drawn_);
-      for (int i = 0; i < 4; ++i) bind(i, layer_[(kNetLayers - 1) & 1].tex[i], program_[kDrawnAt], kInputs[i]);
-      bind(4, twice_[1].tex[0], program_[kDrawnAt], "big");
-      glBindBufferBase(GL_UNIFORM_BUFFER, 0, numbers_);
-      triangle();
+      enlarge(source_, twice_, layer_, drawn_);
     } else {
       pass(drawn_, kAsItIsAt, {&source_});
     }
+    take(m.words);
     scene_.look(picture, w, h, t, m.cut);
     if (!light || m.flat) return;
     load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
@@ -78,6 +67,37 @@ class Light {
   /// The last picture, or, [part] of the way from the one before to it (0-1), onto [target], which is [outW] x [outH] and
   /// keeps the first line at 0.
   void draw(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
+    picture(part, light, seconds, target, outW, outH);
+    const Words& s = moment_.words;
+    if (state_ < 1 || !w_ || !s.w) return;
+    const GLuint p = program_[kSaidAt];
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    const float wide = s.wide * outW, high = s.high * outH;
+    glViewport((GLint)(s.x * outW + .5f), (GLint)(s.y * outH + .5f), (GLsizei)(wide + .5f), (GLsizei)(high + .5f));
+    glUseProgram(p);
+    bind(0, saidDrawn_.tex[0], p, "drawn");
+    glUniform2f(where(p, "area"), wide, high);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    triangle();
+    glDisable(GL_BLEND);
+  }
+
+  void release() {
+    if (state_ == 0) return;
+    for (GLuint& p : program_) if (p) glDeleteProgram(p), p = 0;
+    for (GLuint& p : layerProgram_) if (p) glDeleteProgram(p), p = 0;
+    for (Target* t : all()) drop(*t);
+    if (vao_) glDeleteVertexArrays(1, &vao_);
+    if (numbers_) glDeleteBuffers(1, &numbers_);
+    vao_ = numbers_ = 0;
+    w_ = h_ = times_ = 0;
+    said_ = Words();
+    state_ = 0;
+  }
+
+ private:
+  void picture(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
     if (!ready() || !w_) return;
     begin();
     const Moment& m = moment_;
@@ -157,20 +177,7 @@ class Light {
     moment_.cut = false;
   }
 
-  void release() {
-    if (state_ == 0) return;
-    for (GLuint& p : program_) if (p) glDeleteProgram(p), p = 0;
-    for (GLuint& p : layerProgram_) if (p) glDeleteProgram(p), p = 0;
-    for (Target* t : all()) drop(*t);
-    if (vao_) glDeleteVertexArrays(1, &vao_);
-    if (numbers_) glDeleteBuffers(1, &numbers_);
-    vao_ = numbers_ = 0;
-    w_ = h_ = times_ = 0;
-    state_ = 0;
-  }
-
- private:
-  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kPrograms };
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kPrograms };
   static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
 
   struct Target {
@@ -182,7 +189,39 @@ class Light {
   std::vector<Target*> all() {
     return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &soft_, &softB_, &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
-            &bloom_, &bloomB_, &wide_, &wideB_};
+            &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_};
+  }
+
+  /// Four times as big: twice by its neighbours, and the network over that.
+  void enlarge(const Target& from, Target* twice, Target* layer, const Target& to) {
+    pass(twice[0], kTwiceAt, {&from});
+    pass(twice[1], kTwiceAt, {&twice[0]});
+    for (int l = 0; l < kNetLayers; ++l) {
+      use(layerProgram_[l], layer[l & 1]);
+      if (l) for (int i = 0; i < 4; ++i) bind(i, layer[~l & 1].tex[i], layerProgram_[l], kInputs[i]);
+      else bind(0, twice[1].tex[0], layerProgram_[0], kInputs[0]);
+      triangle();
+    }
+    use(program_[kDrawnAt], to);
+    for (int i = 0; i < 4; ++i) bind(i, layer[(kNetLayers - 1) & 1].tex[i], program_[kDrawnAt], kInputs[i]);
+    bind(4, twice[1].tex[0], program_[kDrawnAt], "big");
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, numbers_);
+    triangle();
+  }
+
+  // The words change only now and then: a letter more, another page.
+  void take(const Words& s) {
+    if (!s.w || s == said_) return;
+    if (s.w != said_.w || s.h != said_.h) {
+      make(saidSource_, s.w, s.h, false, false);
+      make(saidTwice_[0], s.w * 2, s.h * 2, false, false);
+      make(saidTwice_[1], s.w * 4, s.h * 4, false, false);
+      for (Target& l : saidLayer_) make(l, s.w, s.h, true, false, 4);
+      make(saidDrawn_, s.w * 4, s.h * 4, false, true);
+    }
+    said_ = s;
+    load(saidSource_, s.w, s.h, s.points.data());
+    enlarge(saidSource_, saidTwice_, saidLayer_, saidDrawn_);
   }
 
   static void drop(Target& t) {
@@ -419,7 +458,7 @@ class Light {
   }
 
   bool build() {
-    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain};
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain, kSaid};
     glGenVertexArrays(1, &vao_);
     for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
     const Net net;
@@ -454,6 +493,8 @@ class Light {
   unsigned w_ = 0, h_ = 0, times_ = 0;
   float focus_ = .52f;
   Scene scene_;
+  Words said_;
+  Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
   Target lit_, less_[2], soft_, softB_, softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };

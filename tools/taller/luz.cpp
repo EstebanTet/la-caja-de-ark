@@ -23,7 +23,7 @@ int main(int n, char** v) {
   EGLint some;
   eglChooseConfig(display, want, &config, 1, &some);
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
-  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain}) {
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain, kSaid}) {
     const std::string s = std::string(kHead) + t;
     const char* c = s.c_str();
     const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -53,6 +53,14 @@ int main(int n, char** v) {
     m.cut = true;
     m.heroX = .5f;
     m.heroY = .57f;
+    std::ifstream said(std::string(v[i]) + ".letras", std::ios::binary);  // ancho, alto, x, y, ancho y alto en partes de la imagen, y los puntos
+    if (said) {
+      Words& s = m.words;
+      said.read(reinterpret_cast<char*>(&s.w), 8);
+      said.read(reinterpret_cast<char*>(&s.x), 16);
+      s.points.resize((size_t)s.w * s.h);
+      said.read(reinterpret_cast<char*>(s.points.data()), s.points.size() * 4);
+    }
     light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);
     light.draw(1, lit, 12.5, buffer, w, h);
     std::vector<uint32_t> out((size_t)w * h);

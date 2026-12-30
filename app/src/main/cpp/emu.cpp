@@ -40,6 +40,7 @@
 #include <utility>
 #include <vector>
 
+#include "ark_balance.h"
 #include "ark_panel.h"
 #include "light/enlarge.h"
 #include "ark_song.h"
@@ -141,6 +142,8 @@ void recordHistory() {
   g_history.push(g_historyState.data(), g_historyState.size());
 }
 
+ark::Balance g_balance;  // emulation thread only
+
 // Shows one earlier frame. At the oldest state the picture stays there.
 void rewindFrame() {
   if (g_historyWait > 0) {
@@ -150,6 +153,7 @@ void rewindFrame() {
   g_historyWait = kRewindShow - 1;
   const std::vector<uint8_t>* state = g_history.current();
   if (!state || !retro_unserialize(state->data(), state->size())) return;
+  g_balance.forget();
   ark_wide_again();
   g_cut = true;
   g_mute = true;
@@ -256,6 +260,12 @@ StateOp g_stateOp = StateOp::None;
 std::string g_statePath;
 bool g_stateOk = false;
 ark::Hands g_hands;  // emulation thread only
+std::atomic<int> g_climb{0};
+void forgetGame() {
+  g_hands.forget();
+  g_balance.forget();
+}
+void balance() { g_balance.after(g_rom, dsnes_wram_mut(), (ark::Climb)g_climb.load()); }
 bool handsBusy() { return g_hands.busy(); }
 ark::Deed g_deed;
 int g_deedOn = 0, g_answer = 0;
@@ -341,13 +351,13 @@ void serviceStateRequest() {
   if (g_stateOp == StateOp::Reset) {
     retro_reset();  // like the console's reset button
     g_stateOk = true;
-    g_hands.forget();
+    forgetGame();
     LOGI("reset");
   } else if (g_stateOp == StateOp::Act) {
     g_answer = g_hands.act(g_rom, dsnes_wram_mut(), g_deed, g_deedOn);
     g_stateOk = true;
   } else {
-    if (g_stateOp == StateOp::Load) g_hands.forget();
+    if (g_stateOp == StateOp::Load) forgetGame();
     g_stateOk = g_stateOp == StateOp::Save ? saveState(g_statePath) : loadState(g_statePath);
     LOGI("%s state %s: %s", g_stateOp == StateOp::Save ? "save" : "load", g_statePath.c_str(),
          g_stateOk ? "ok" : "failed");
@@ -732,6 +742,48 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
 }
 #endif
 
+/// Who draws the picture will not draw the letters: they go where the console had them.
+void putBack(uint32_t* picture, unsigned line, unsigned side, unsigned times) {
+  const ark_wide::Letters& l = ark_wide::letters;
+  const int first = (int)(side / times) + l.left + (g_wideSeen ? ark_wide::kSide : 0);
+  for (int y = 0; y < l.rows * 8 && l.top + y < 224; ++y) {
+    for (int x = 0; x < l.columns * 8; ++x) {
+      const uint32_t p = l.point[y * ark_wide::Letters::kW + x];
+      if (!p) continue;
+      for (unsigned i = 0; i < times * times; ++i) {
+        picture[((size_t)(l.top + y) * times + i / times) * line + (size_t)(first + x) * times + i % times] = 0xff000000u | (p & 0xff) << 16 | (p & 0xff00) | (p >> 16 & 0xff);
+      }
+    }
+  }
+}
+
+std::atomic<float> g_letters{1};  // how big is what somebody says, of what the console did; 1: as it was, in the picture
+
+#ifdef DSNES_SHADERS
+/// The window with what somebody says, over a picture of [columns] with the 256 of the console from [side] on.
+ark_light::Words words(unsigned columns, unsigned side) {
+  const ark_wide::Letters& l = ark_wide::letters;
+  ark_light::Words s;
+  s.w = l.columns * 8;
+  s.h = l.rows * 8;
+  s.points.resize((size_t)s.w * s.h);
+  for (unsigned y = 0; y < s.h; ++y) {
+    for (unsigned x = 0; x < s.w; ++x) {
+      const uint32_t p = l.point[y * ark_wide::Letters::kW + x];
+      s.points[(size_t)y * s.w + x] = p ? 3u << 24 | (p & 0xff) << 16 | (p & 0xff00) | (p >> 16 & 0xff) : 1u << 24;
+    }
+  }
+  // It gets small towards the edge of the picture it is near.
+  const float k = g_letters, w = s.w * k, h = s.h * k, middle = side + l.left + s.w / 2.f;
+  const bool below = l.top + s.h / 2 >= 112;
+  s.x = (middle - w / 2) / columns;
+  s.y = (below ? std::min(l.top + s.h, 220u) - h : std::max(l.top, 4)) / 224;
+  s.wide = w / columns;
+  s.high = h / 224;
+  return s;
+}
+#endif
+
 void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch) {
   if (g_theme) return;
   if (!data || g_skipOutput) return;  // duplicate or fast-forward frame: keep the last one
@@ -752,16 +804,21 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
   for (unsigned y = 0; y < height; ++y) {
     convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * line + side, width, tags);
   }
+  const ark_wide::Letters& said = ark_wide::letters;
 #ifdef DSNES_SHADERS
   {
     std::lock_guard<std::mutex> lock(g_windowMutex);
     if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
-      dsnes_shader::tell(moment(times, line / times, side / times));
+      ark_light::Moment m = moment(times, line / times, side / times);
+      if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
+      else if (said.on) putBack(picture.data(), line, side, times);
+      dsnes_shader::tell(m);
       dsnes_shader::submit(picture.data(), line, height, line);
       return;
     }
   }
 #endif
+  if (said.on) putBack(picture.data(), line, side, times);
   g_presenter.submit(line, height);
 }
 
@@ -797,6 +854,7 @@ void hiddenFrame() {
   retro_run();
   dsnes_blind(false);
   g_skipOutput = false;
+  balance();
   recordHistory();
 }
 
@@ -1027,7 +1085,7 @@ void emuThread(std::string romPath) {
   bool wasRewinding = false;
   g_history.clear();
   g_historyWait = 0;
-  g_hands.forget();
+  forgetGame();
   g_fineNow = 1;
   g_newVariables = false;
   g_signs = 0;
@@ -1083,6 +1141,7 @@ void emuThread(std::string romPath) {
       applyCheats();
       minePicture();
       retro_run();
+      balance();
       autosave();
       recordHistory();
     }
@@ -1339,6 +1398,9 @@ JNIEXPORT jint JNICALL
 Java_com_lacajadeark_Core_signs(JNIEnv*, jclass) { return g_state.load() == 1 ? g_signs.load() : 0; }
 
 JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setClimb(JNIEnv*, jclass, jint how) { g_climb = std::clamp((int)how, 0, 2); }
+
+JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {
   g_fine = std::clamp((int)times, 1, 4);
   g_fineMost = 4;
@@ -1348,6 +1410,13 @@ JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setWide(JNIEnv*, jclass, jboolean on) {
   g_wideAllowed = on;
   ark_wide_allow(on);
+}
+
+/// How big is what somebody says, in hundredths of what the console did. Only the pictures drawn bigger know how.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setLetters(JNIEnv*, jclass, jint size) {
+  g_letters = std::clamp((int)size, 50, 100) / 100.f;
+  ark_wide_letters(size < 100);
 }
 
 JNIEXPORT jboolean JNICALL

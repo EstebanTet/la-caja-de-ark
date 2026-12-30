@@ -11,7 +11,7 @@ Frame now;
 namespace {
 
 Frame next;
-std::atomic<bool> allowed{false};
+std::atomic<bool> allowed{false}, apart{false};
 bool wide = false;
 int waited = 0;  // pictures that wait for another shape
 int hurry = 0;   // pictures that do not wait: what is seen is new
@@ -201,7 +201,51 @@ void prepare(bool dark, int mode) {
   next = f;
 }
 
-void begin() { now = next; }
+Letters letters;
+
+namespace {
+
+// Only what is said while playing: the windows of the menus and the shops have their things at their sides.
+void window() {
+  Letters& l = letters;
+  l.on = false;
+  const uint8_t* w = SuperFamicom::cpu.wram;
+  const auto& io = SuperFamicom::ppufast.io;
+  const int map = word16(0x47E);
+  if (!apart || io.bgMode != 1 || w[0x656] < 1 || w[0x656] > 60 || !word16(0x657) || map <= 1 || map == 4) return;
+  const int width = word16(0xDAE), lines = word16(0xDB2), offset = word16(0xDB6) / 2;
+  if (width < 20 || width > 28 || lines < 1 || lines > 6 || offset >= 0x400) return;
+  const int column = offset & 31, row = offset >> 5;
+  if (column < 1 || column + width > 31 || row < 1 || row + 2 * lines > 31) return;
+  const auto tile = [&](int x, int y) { return SuperFamicom::ppufast.vram[(io.bg3.screenAddress + y * 32 + x) & 0x7FFF] & 0x3FF; };
+  l.plain = tile(column - 1, row - 1) != 0x10 || tile(column + width, row + 2 * lines) != 0x17;
+  if (l.plain) {
+    if (!(w[0xDA4] & 4)) return;
+    bool some = false;
+    for (int y = 0; y < 2 * lines && !some; ++y) for (int x = 0; x < width && !some; ++x) some = letter(tile(column + x, row + y));
+    if (!some) return;
+  }
+  l.column = column - 1;
+  l.row = row - 1;
+  l.columns = width + 2;
+  l.rows = 2 * lines + 2;
+  l.left = (l.column * 8 - (int)(io.bg3.hoffset & 255) + 256) % 256;
+  l.top = (l.row * 8 - 1 - (int)(io.bg3.voffset & 255) + 256) % 256;
+  l.on = l.left + l.columns * 8 <= 256 && l.top + l.rows * 8 <= 232;
+  if (l.on) memset(l.point, 0, sizeof l.point);
+}
+
+}  // namespace
+
+bool letter(unsigned tile) {
+  tile &= 0x3FF;
+  return (tile >= 0x60 && tile <= 0x1C7) || tile == 0x2B || tile == 0x2C || tile == 0x3B || tile == 0x3C;
+}
+
+void begin() {
+  now = next;
+  window();
+}
 
 Motion motion;
 
@@ -306,5 +350,6 @@ void again() {
 }  // namespace ark_wide
 
 extern "C" void ark_wide_allow(bool on) { ark_wide::allowed = on; }
+extern "C" void ark_wide_letters(bool on) { ark_wide::apart = on; }
 extern "C" void ark_wide_again() { ark_wide::again(); }
 extern "C" bool ark_wide_on() { return ark_wide::now.margin > 0; }

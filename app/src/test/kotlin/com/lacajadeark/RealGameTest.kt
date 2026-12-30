@@ -59,6 +59,9 @@ class RealGameTest {
             val art = Art(Core, null, language == "es")
             val began = System.nanoTime()
             val took = HashMap<String, Long>()
+            for (text in Guide.all + Say.entries.filter { it.name.startsWith("LETTERS") || it.name.startsWith("CLIMB") }.map { Texts(it) }) for (c in text) assertTrue("$c in $text", c == ' ' || art.has(c))
+            for (step in Guide.steps) assertTrue(step.more, art.lines(step.hint, 250f).size <= 3 && art.lines(step.more, 250f).size <= 8)
+            for (warning in Guide.allWarnings) assertTrue(warning.text, art.lines(warning.text, 236f).size <= 5)
             for (hall in Hall.entries) for (p in hall.pieces) {
                 for (c in p.name + p.text) assertTrue("$c in ${p.name}", c == ' ' || art.has(c))
                 assertNotNull(p.name, Core.picture(p.picture))
@@ -259,6 +262,7 @@ class RealGameTest {
             override fun nextSpeed() = Unit
             override fun rewind(on: Boolean) = Unit
             override val speed = 1
+            override var spell = 0
             override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = Unit
             override fun openSave() = Unit
             override fun openLoad() = Unit

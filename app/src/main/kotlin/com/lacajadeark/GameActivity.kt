@@ -107,6 +107,8 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setFastForwardVolume(if (fastSound) 100 else 0)
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
+        Core.setLetters(letters.size)
+        Core.setClimb(climb.ordinal)
         Core.setFine(fine)
         val ready = files.languages()
         val before = prefs.getString("language", null)
@@ -460,12 +462,35 @@ class GameActivity : Activity(), PanelView.Actions {
         inBackground({ Core.act(deed.ordinal, thing) }) {
             val answer = Answer.entries.getOrElse(it) { Answer.NOT_NOW }
             then(answer)
+            if (answer == Answer.DONE && deed == Deed.CAST) spell = thing
             // To see it happen the game must go on.
             if (answer == Answer.DONE && (deed == Deed.USE || deed == Deed.CAST) && stopped) closeMenu()
             if (answer == Answer.DONE && deed == Deed.USE) menu.postDelayed({
                 if (Core.signs() and IN_VAIN != 0) menu.say(Texts(Say.USELESS))
             }, 600)
         }
+    }
+
+    /** The spell of the button: the last one, or the one put there. */
+    override var spell: Int
+        get() = prefs.getInt("spell_$language", 0)
+        set(value) = prefs.edit().putInt("spell_$language", value).apply()
+
+    private fun castNow() {
+        if (busy) return
+        val have = State.of(Core.text()).page(3)
+        val one = have.firstOrNull { it.id == spell } ?: have.firstOrNull() ?: return menu.say(Texts(Say.NO_MAGIC))
+        act(Deed.CAST, one.id) { it.words?.let { why -> menu.say(Texts(why)) } }
+    }
+
+    private fun nextWeapon() {
+        if (busy) return
+        val now = State.of(Core.text())
+        val have = now.page(1)
+        if (have.isEmpty()) return menu.say(Texts(Say.NO_THINGS))
+        val one = have[(have.indexOfFirst { it.id == now.weapon } + 1) % have.size]
+        if (one.id == now.weapon) return menu.say(one.name)  // to put it on again would be to take it off
+        act(Deed.WEAR, one.id) { menu.say(it.words?.let { why -> Texts(why) } ?: one.name) }
     }
 
     private fun askSure(what: Say, yes: () -> Unit): Unit = menu.open(MenuView.Page(Texts(what)) {
@@ -567,6 +592,12 @@ class GameActivity : Activity(), PanelView.Actions {
     private var smooth: Boolean
         get() = prefs.getBoolean("smooth", true)
         set(value) = prefs.edit().putBoolean("smooth", value).apply()
+    private var letters: Letters
+        get() = Letters.entries.firstOrNull { it.name == prefs.getString("letters", null) } ?: Letters.SMALL
+        set(value) = prefs.edit().putString("letters", value.name).apply()
+    private var climb: Climb
+        get() = Climb.entries.firstOrNull { it.name == prefs.getString("climb", null) } ?: Climb.EVEN
+        set(value) = prefs.edit().putString("climb", value.name).apply()
     private var music: Boolean
         get() = prefs.getBoolean("music", true)
         set(value) = prefs.edit().putBoolean("music", value).apply()
@@ -615,6 +646,10 @@ class GameActivity : Activity(), PanelView.Actions {
                 padSize = next(PadSize.entries, padSize, it)
                 pad.size = padSize
             }))
+            add(MenuView.Row(Texts(Say.CLIMB), Texts(climb.title), change = {
+                climb = next(Climb.entries, climb, it)
+                Core.setClimb(climb.ordinal)
+            }))
             if (!playing) add(MenuView.Row(Texts(Say.MUSIC), onOff(music), change = {
                 music = !music
                 hum()
@@ -624,6 +659,10 @@ class GameActivity : Activity(), PanelView.Actions {
                 smooth = !smooth
                 Core.setSmooth(smooth)
                 surface.holder.surface?.takeIf { s -> s.isValid }?.let(::paceScreen)
+            }))
+            if (filter.own) add(MenuView.Row(Texts(Say.LETTERS), Texts(letters.title), change = {
+                letters = next(Letters.entries, letters, it)
+                Core.setLetters(letters.size)
             }))
             add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
@@ -859,6 +898,8 @@ class GameActivity : Activity(), PanelView.Actions {
                 fast = down
                 applySpeed()
             }
+            Button.SPELL -> if (down) castNow()
+            Button.WEAPON -> if (down) nextWeapon()
             else -> push()
         }
     }
@@ -1005,6 +1046,8 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             Button.MENU -> openMenu(PanelView.Page.MORE)
             Button.SELECT -> if (Core.signs() and (HAS_BOX or IN_OLD_BOX) == HAS_BOX) openMenu() else push()
+            Button.SPELL -> castNow()
+            Button.WEAPON -> nextWeapon()
             Button.QUICK_SAVE -> quickSave()
             Button.QUICK_LOAD -> quickLoad()
             else -> push()

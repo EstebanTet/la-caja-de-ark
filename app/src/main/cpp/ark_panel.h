@@ -12,13 +12,14 @@ namespace ark {
 /// Lines of fields split by tabs:
 ///   "l", es or en
 ///   "s", 1 playing, 1 in the world, 1 the player has the control, 1 the box is there, level, life, its most,
-///        experience, what is missing for the next level, gems, number of the map
+///        experience, what is missing for the next level, gems, number of the map, 1 in the world below
 ///   "m", number that changes with the picture of the place, its width and height in blocks of 16 pixels,
 ///        column and row of the player in pixels, left, right, top and bottom of the room in pixels
 ///   "n", name of the place as the game gives it, if it does
 ///   "a", thing, weapon and armour in use
 ///   "v", attack of the weapon, defence of the armour, strength, defence and luck of who wears them
 ///   "k", the maps from $100 to $47F where one has been: a digit for each four, the first map in the lowest bit
+///   "f", the flags of the story up to $5FF, those of the chests among them: as in "k"
 ///   "i", page (0 things, 1 weapons, 2 armour, 3 spells), place in it, number, how many, name
 inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light) {
   const Game g(rom, ram);
@@ -30,7 +31,7 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
     out += '\n';
   };
   const bool playing = g.playing();
-  line('s', {playing, g.world(), g.free(), g.flag(0xFE), g.level(), g.life(), g.maxLife(), (long)g.experience(), (long)g.toNext(), (long)g.gems(), g.map()});
+  line('s', {playing, g.world(), g.free(), g.flag(0xFE), g.level(), g.life(), g.maxLife(), (long)g.experience(), (long)g.toNext(), (long)g.gems(), g.map(), g.under()});
   if (!playing) return out;
   const int p = g.player();
   if (light > 11) {  // halfway from one place to another nothing of this goes together
@@ -40,6 +41,12 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
   for (int map = 0x100; map < 0x480; map += 4) {
     int four = 0;
     for (int i = 0; i < 4; ++i) four |= g.visited(map + i) << i;
+    out += "0123456789ABCDEF"[four];
+  }
+  out += "\nf\t";
+  for (int n = 0; n < 0x600; n += 4) {
+    int four = 0;
+    for (int i = 0; i < 4; ++i) four |= g.flag(n + i) << i;
     out += "0123456789ABCDEF"[four];
   }
   out += '\n';

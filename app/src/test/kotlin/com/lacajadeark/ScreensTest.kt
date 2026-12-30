@@ -42,6 +42,7 @@ class ScreensTest {
         override fun nextSpeed() = Unit
         override fun rewind(on: Boolean) = Unit
         override val speed = 1
+        override var spell = 1
         override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = then(Answer.DONE)
         override fun openSave() = Unit
         override fun openLoad() = Unit
@@ -130,10 +131,10 @@ class ScreensTest {
             view.start()
             Thread.sleep(700)  // the plan is painted meanwhile
             shadowOf(Looper.getMainLooper()).idle()
-            val pages = if (moment.name.startsWith("full")) listOf("mapa", "objetos", "equipo", "magia", "mas") else listOf("mapa")
+            val pages = if (moment.name.startsWith("full")) listOf("mapa", "objetos", "equipo", "magia", "guia", "mas") else listOf("mapa")
             pages.forEachIndexed { i, page ->
                 shoot(view, 1240, 1080, "${moment.name}-$page")
-                touch(view, 62f * (i + 1) + 31, 240f)
+                touch(view, 310f / 6 * (i + 1.5f), 240f)
             }
             if (pages.size == 1) {
                 touch(view, 31f, 240f)
@@ -156,6 +157,35 @@ class ScreensTest {
                 }
             }
             view.stop()
+        }
+    }
+
+    /** Every hint of the guide is read whole, also the longest, with what it warns of. */
+    @Test
+    fun guide() {
+        val moment = moments.firstOrNull { it.name.startsWith("full") }
+        assumeTrue(moment != null)
+        val told = moment!!.resolve("text").readText().lines().filterNot { it.startsWith("f\t") }.joinToString("\n")
+        for (language in listOf("es", "en")) {
+            Texts.language = language
+            for ((name, flags) in listOf("lana" to listOf(0x26), "agujero" to listOf(0x74), "selva" to listOf(0x15E), "norfesta" to listOf(0x72, 0x202), "piedras" to listOf(0xB8, 0x17F))) {
+                val digits = IntArray(384)
+                for (n in flags) digits[n / 4] = digits[n / 4] or (1 shl n % 4)
+                val game = object : Game by Saved(moment) {
+                    override fun text() = told.replace("l\tes", "l\t$language").replace("l\ten", "l\t$language") + "\nf\t" + digits.joinToString("") { it.toString(16) } + "\n"
+                }
+                val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
+                view.art = Art(game, null, language == "es").apply { refine() }
+                activity.setContentView(view)
+                view.start()
+                Thread.sleep(300)
+                shadowOf(Looper.getMainLooper()).idle()
+                view.show(PanelView.Page.GUIDE)
+                shoot(view, 1240, 1080, "guia-$language-$name")
+                view.activate()
+                shoot(view, 1240, 1080, "guia-$language-$name-mas")
+                view.stop()
+            }
         }
     }
 

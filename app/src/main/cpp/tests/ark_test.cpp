@@ -1,5 +1,6 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
+#include "../ark_balance.h"
 #include "../ark_panel.h"
 #include "../ark_song.h"
 #include "../ark_plan.h"
@@ -123,7 +124,37 @@ void real(const char* path) {
   std::printf("%s: %s\n", path, es ? "Spanish" : "English");
 }
 
+// Somebody of level 5 beats a monster of level 8, and is hit.
+void climbing() {
+  assert(Balance::more(100, 8, 8) == 50 && Balance::more(100, 5, 8) == 200 && Balance::more(100, 1, 40) == 200);
+  assert(Balance::more(100, 9, 8) == 0 && Balance::more(100, 1, 0) == 0);
+  assert(Balance::back(30, 10) == 10 && Balance::back(30, 0) == 0);
+  Bytes d = blank("TERRANIGMA S");
+  d[0xDBC00 + 8] = 8;
+  const Rom r(d.data(), d.size());
+  for (const Climb climb : {Climb::kAsMade, Climb::kEven, Climb::kGentle}) {
+    Bytes ram(0x20000, 0);
+    const auto put = [&](int a, int v) { ram[a] = (uint8_t)v, ram[a + 1] = (uint8_t)(v >> 8); };
+    put(0x656, 5), put(0x657, 90), put(0x65D, 60), put(0xDEA, 0x1000), put(0x47E, 0x101);
+    put(0xC24, 0x1000), put(0xC26, 0x1040), put(0x11022 + 0x1040, 0xBC00), put(0x1102A + 0x1040, 20);
+    Balance b;
+    b.after(r, ram.data(), climb);
+    put(0x1102A + 0x1040, 0), put(0x690, 0x9990), put(0x65D, 30);  // 9990 at once: the carry too
+    b.after(r, ram.data(), climb);
+    const Game g(r, ram.data());
+    assert((int)g.experience() == (climb == Climb::kAsMade ? 9990 : 29970));
+    assert(g.life() == (climb == Climb::kGentle ? 40 : 30));
+    put(0x690, 0x9999), ram[0x692] = 9;  // of something that nobody has beaten
+    b.after(r, ram.data(), climb);
+    assert(g.experience() == 99999);
+    put(0x65D, 0);
+    b.after(r, ram.data(), climb);
+    assert(g.life() == 0);
+  }
+}
+
 int main(int n, char** a) {
+  climbing();
   unpacking();
   unknown();
   nothingPlayed();

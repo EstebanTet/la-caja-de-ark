@@ -64,6 +64,11 @@ object Core : Game, Sound {
     @JvmStatic external fun act(what: Int, thing: Int): Int
     /** 1 playing, 2 the box is there, 4 inside the game's own box, 8 the last thing used did nothing. */
     @JvmStatic external fun signs(): Int
+    /** The place of a [Climb]. */
+    @JvmStatic external fun setClimb(how: Int)
+
+    /** How big are the windows where somebody speaks, in hundredths of what they were. */
+    @JvmStatic external fun setLetters(size: Int)
     /** Points of the world, 1 to 4, for each one that the console draws. */
     @JvmStatic external fun setFine(times: Int)
 

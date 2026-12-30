@@ -250,4 +250,20 @@ void main() {
   to = vec4(texture(drawn, (i + f) / much).rgb, 1.);
 })";
 
+/// The window with letters, over the picture: 4 points of it are about one of the screen.
+inline const char* const kSaid = R"(
+uniform sampler2D drawn;
+uniform vec2 area;
+out vec4 to;
+void main() {
+  vec2 d = vec2(textureSize(drawn, 0)) / area * .25 / vec2(textureSize(drawn, 0));
+  // Nothing (black, and said to be ground) lets the picture through; the edge of a letter, half.
+  to = vec4(0.);
+  for (int i = 0; i < 4; ++i) {
+    vec4 e = texture(drawn, at + d * vec2(i & 1, i >> 1) * 2. - d);
+    float a = smoothstep(.3, .7, e.a);
+    to += vec4(e.rgb * a, a) * .25;
+  }
+})";
+
 }  // namespace ark_light

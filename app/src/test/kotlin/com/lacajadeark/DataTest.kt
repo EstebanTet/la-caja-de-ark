@@ -29,6 +29,31 @@ class DataTest {
         assertFalse(State.of("").playing)
     }
 
+    /** The story as it goes: what is next, what can wait, and what will be lost. */
+    @Test
+    fun whatNow() {
+        fun after(vararg flags: Int): State {
+            val digits = IntArray(384)
+            for (n in flags) digits[n / 4] = digits[n / 4] or (1 shl n % 4)
+            return State(flags = digits.joinToString("") { it.toString(16) })
+        }
+        fun next(vararg flags: Int) = Guide.now(after(*flags))!!.done.single()
+        assertEquals(0x26, next())
+        // The towers in any order; a later step that is over takes with it the ones before.
+        assertEquals(0x101, next(0x21))
+        assertEquals(0x101, next(0x21, 0x103))
+        assertEquals(0x105, next(0x21, 0x103, 0x101))
+        assertEquals(0x2D, next(0x29))
+        // The five stones: what is left of them.
+        assertEquals(0x5FE, next(0xB8, 0x180, 0x178, 0x172, 0xE0))
+        assertEquals(0x186, next(0xB8, 0x180, 0x178, 0x172, 0xE0, 0x5FE))
+        assertNull(Guide.now(after(0x1B4)))
+        assertEquals(1, Guide.warnings(after(0x74)).size)
+        assertTrue(Guide.warnings(after(0x74, 0x15D)).isEmpty() && Guide.warnings(after()).isEmpty())
+        assertEquals(Guide.steps.size, Guide.steps.map { it.done }.distinct().size)
+        for (step in Guide.steps) step.at?.let { assertTrue(it.x in 0..255 && it.y in 0..255) }
+    }
+
     @Test
     fun romAsItComes() {
         assertArrayEquals(rom, Files.romIn(rom.inputStream()))

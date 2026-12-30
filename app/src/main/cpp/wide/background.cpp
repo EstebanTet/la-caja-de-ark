@@ -52,6 +52,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   uint8 mosaicPriority = 0;
   uint16 mosaicColor = 0;
 
+  ark_wide::Letters* const said = source == Source::BG3 && ark_wide::letters.on ? &ark_wide::letters : nullptr;  //ark_wide
   auto luma = ppu.lightTable[io.displayBrightness];
   //ark_wide: one point for each one of the console needs none of the rest that plotAbove does
   const bool simple = ppufast.hd() && ppufast.hdScale() == 1 && !hires && !ppufast.hires() && !ppufast.interlace();
@@ -89,6 +90,13 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
 
     uint tileNumber = placed && (x < 8 || x >= 240)
       ? ark_wide::word(source == Source::BG2, self.hoffset, self.voffset, x, (int)y) : getTile(self, hoffset, voffset);
+    uint32_t* apart = nullptr;  //ark_wide: the window with what somebody says goes to its own picture
+    if(said) {
+      const int c = (int)(hoffset >> 3 & 31) - said->column, r = (int)(voffset >> 3 & 31) - said->row;
+      if(c >= 0 && r >= 0 && c < said->columns && r < said->rows && (!said->plain || ark_wide::letter(tileNumber))) {
+        apart = said->point + (r * 8 + (voffset & 7)) * ark_wide::Letters::kW + c * 8;
+      }
+    }
     uint mirrorY = tileNumber & 0x8000 ? 7 : 0;
     uint mirrorX = tileNumber & 0x4000 ? 7 : 0;
     uint8 tilePriority = self.priority[bool(tileNumber & 0x2000)];
@@ -137,6 +145,10 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
         }
       }
       if(!mosaicPalette) continue;
+      if(apart) {
+        if(!windowAbove[ppufast.winXad(x, false)]) apart[tileX] = luma[mosaicColor] & 0xffffff | 0xff000000;
+        continue;
+      }
       if(!ground && ppufast.widescreen() && (x < 8 || x >= 248 || this->y >= 224)) continue;  //the black edge of the 4:3 picture
 
       uint32 mctc = luma[mosaicColor];

@@ -49,10 +49,25 @@ struct Motion {
 };
 extern Motion motion;
 
+/// The window with what somebody says, apart from the picture so that it can be written smaller over it.
+struct Letters {
+  static constexpr int kW = 240, kH = 224;
+  bool on = false;       // there is one, and it is kept here and not in the picture
+  bool plain = false;    // without a frame: only letters
+  int column = 0, row = 0, columns = 0, rows = 0;  // on the map of the third background, in tiles of 8, with the frame
+  int left = 0, top = 0; // where the console shows it, in points
+  uint32_t point[kW * kH];  // as in the picture, and the top byte 255 where there is something
+};
+extern Letters letters;
+/// A tile of the third background with a letter, or with the hand that chooses.
+bool letter(unsigned tile);
+
 }  // namespace ark_wide
 
 /// Wide where it can be; false: always the picture of the console.
 extern "C" void ark_wide_allow(bool on);
+/// The windows of dialogue go to ark_wide::letters.
+extern "C" void ark_wide_letters(bool apart);
 /// Another moment of the game has been loaded: its shape is to be seen from the first picture on.
 extern "C" void ark_wide_again();
 /// The place that is seen is wide, by the last picture.

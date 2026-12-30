@@ -188,7 +188,7 @@ class GameActivityTest {
         withGame()
         down(3)
         key(a)
-        down(9)
+        down(11)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -267,6 +267,40 @@ class GameActivityTest {
         assertEquals("buttons 0", said().last())
     }
 
+    /** The right stick casts without any menu; the weapon has no key until it is given one, but it has a finger. */
+    @Test
+    fun spellAndWeaponAtOnce() {
+        withGame()
+        key(a)
+        panelReads()
+        said()
+        key(KeyEvent.KEYCODE_BUTTON_THUMBR)
+        assertEquals(listOf("act 3 1"), said().filter { it.startsWith("act") })
+        // Only one weapon, and in the hand: to ask for it again would take it off.
+        game.runOnUiThread { game.javaClass.getDeclaredMethod("touched", Button::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(game, Button.WEAPON, true) }
+        settle()
+        assertTrue(said().none { it.startsWith("act") })
+    }
+
+    @Test
+    fun howHardAndHowBigTheLetters() {
+        assertTrue(said().containsAll(listOf("letters 74", "climb 1")))
+        withGame()
+        key(a)
+        panelReads()
+        key(l2)
+        down(2)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(a)
+        down(2)
+        said()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("climb 2"), said())
+        down(3)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("letters 60"), said())
+    }
+
     @Test
     fun leavingTheAppKeepsTheMoment() {
         withGame()
@@ -309,7 +343,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(6)
+        down(8)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -339,7 +373,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(2)
+        down(3)
         said()
         // The app's own drawing, with light and without; the moments in between only with it.
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -363,7 +397,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(5)
+        down(7)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -445,7 +479,7 @@ class GameActivityTest {
         }
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(7) { pull(h * .1f) }
+        repeat(9) { pull(h * .1f) }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.
@@ -492,7 +526,7 @@ class GameActivityTest {
         assertTrue("theme terranigma-es.sfc" in said())
         down(3)
         key(a)
-        down(3)
+        down(4)
         key(a)
         assertEquals(listOf("stop"), said())
         key(a)
@@ -529,7 +563,7 @@ class GameActivityTest {
         // Whoever wants no music in the menu has it here all the same, and only here.
         down(2)
         key(a)
-        down(3)
+        down(4)
         key(a)
         key(b)
         said()

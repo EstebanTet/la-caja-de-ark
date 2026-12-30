@@ -67,6 +67,8 @@ class PadLayout(val w: Float, val h: Float, size: Float, private val inMenu: Boo
         add(Key(Button.R, w - 1.35f * u, .75f * u, 1.05f * u, .45f * u))
         add(Key(Button.REWIND, .8f * u, 2.1f * u, .5f * u, .42f * u))
         add(Key(Button.FAST, w - .8f * u, 2.1f * u, .5f * u, .42f * u))
+        add(Key(Button.SPELL, w - 2f * u, 2.1f * u, .5f * u, .42f * u))
+        add(Key(Button.WEAPON, w - 3.2f * u, 2.1f * u, .5f * u, .42f * u))
         add(Key(Button.MENU, w / 2 - 3f * u, .5f * u, .95f * u, .36f * u))
         add(Key(Button.START, w / 2 + 3f * u, .5f * u, .95f * u, .36f * u))
     }
@@ -331,6 +333,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
                         canvas.drawPath(path, paint)
                     }
                 }
+                Button.SPELL, Button.WEAPON -> art.icon(canvas, if (k.button == Button.SPELL) PanelView.SPELL_SIGN else PanelView.WEAPON_SIGN, k.x - .3f * u, k.y - .3f * u, .6f * u)
                 Button.MENU -> word(canvas, art, Texts(Say.ONE_MENU), k.x, k.y, u / 30, on)
                 Button.START -> word(canvas, art, "Start", k.x, k.y, u / 30, on)
                 else -> letter(canvas, k.button, k.x, k.y, u * .085f, on)
