@@ -1,0 +1,677 @@
+package com.lacajadeark
+
+import android.app.Activity
+import android.app.Presentation
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.Display
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.FrameLayout
+import java.nio.ByteBuffer
+import java.text.DateFormat
+import java.util.Date
+import java.util.concurrent.Executors
+
+/** The upper screen: the game, its menus and its buttons. It also puts the panel on the lower one. */
+class GameActivity : Activity(), PanelView.Actions {
+    private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    private val files by lazy { Files(filesDir, noBackupFilesDir.resolve("roms")) }
+    private val keys by lazy { Keys(prefs) }
+
+    /** What waits for the game or for the disk, one thing after another. */
+    private val work = Executors.newSingleThreadExecutor()
+    private var busy = false
+
+    private lateinit var surface: SurfaceView
+    private lateinit var border: BorderView
+    private lateinit var menu: MenuView
+    private var panel: Panel? = null
+
+    /** "es" or "en"; null while there is no game. */
+    private var language: String? = null
+    private var art: Art? = null
+
+    /** The emulator is on. */
+    private var playing = false
+    private var visible = false
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        surface = SurfaceView(this)
+        border = BorderView(this)
+        menu = MenuView(this).apply { onClose = ::closeMenu }
+        surface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                // 50 a second: the screen may go at a rate that divides well, if it changes without a blink.
+                holder.surface.setFrameRate(50.007f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                Core.setSurface(holder.surface)
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Core.setSurface(holder.surface)
+            override fun surfaceDestroyed(holder: SurfaceHolder) = Core.setSurface(null)
+        })
+        setContentView(FrameLayout(this).apply {
+            addView(border)
+            addView(Picture(this@GameActivity, surface))
+            addView(menu)
+        })
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
+        }
+        Core.setFastForwardVolume(if (fastSound) 100 else 0)
+        Core.setShader(filter.path(this))
+        val ready = files.languages()
+        val before = prefs.getString("language", null)
+        take(before?.takeIf { it in ready } ?: ready.firstOrNull())
+        showStart()
+    }
+
+    /** Four by three, as tall as the screen allows. */
+    private class Picture(context: Context, inside: View) : ViewGroup(context) {
+        init {
+            addView(inside)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = minOf(r - l, (b - t) * 4 / 3)
+            val h = w * 3 / 4
+            val x = (r - l - w) / 2
+            val y = (b - t - h) / 2
+            getChildAt(0).run {
+                measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                layout(x, y, x + w, y + h)
+            }
+        }
+    }
+
+    // ---- which game ----
+
+    /** The version of the game to play and to take the pictures and the language of the menus from. */
+    private fun take(which: String?) {
+        val ok = which != null && Core.look(files.rom(which).path) == which
+        language = which.takeIf { ok }
+        val spoken = language ?: if (resources.configuration.locales[0].language == "es") "es" else "en"
+        Texts.language = spoken
+        language?.let { prefs.edit().putString("language", it).apply() }
+        val letters = Typeface.createFromAsset(assets, "PixelifySans.ttf")
+        art = Art(Core.takeIf { ok }, letters, spoken == "es").also {
+            menu.art = it
+            border.art = it
+            panel?.view?.art = it
+        }
+        border.border = side
+    }
+
+    private fun pickGame() = ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_GAME)
+
+    private fun bring(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        menu.say(Texts(Say.LOOKING))
+        inBackground({
+            uris.map { uri -> runCatching { contentResolver.openInputStream(uri)?.use { files.take(it, Core::look) } }.getOrNull() }
+        }) { found ->
+            val games = found.filterNotNull()
+            if (games.isEmpty()) {
+                language?.let { Core.look(files.rom(it).path) }
+                return@inBackground menu.say(Texts(Say.NOT_IT))
+            }
+            // The Spanish one if it comes with the other; if there was one already, it goes on.
+            take(language ?: games.map { it.first }.let { if ("es" in it) "es" else it[0] })
+            showStart()
+            menu.say(Texts(if (games.any { !it.second }) Say.CHANGED else Say.ADDED))
+        }
+    }
+
+    // ---- before playing ----
+
+    private fun showStart() {
+        menu.start = true
+        menu.visibility = View.VISIBLE
+        menu.only(MenuView.Page("", language.let { if (it == null) "${Texts(Say.WELCOME)} ${Texts(Say.WELCOME_2)}" else "" }, leave = ::finish) {
+            val now = language
+            buildList {
+                if (now == null) {
+                    add(MenuView.Row(Texts(Say.PICK)) { pickGame() })
+                } else {
+                    if (files.canContinue(now)) add(MenuView.Row(Texts(Say.CONTINUE)) { play(Slot.LAST) })
+                    add(MenuView.Row(Texts(Say.START)) { play(null) })
+                    if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { openLoad() })
+                    add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
+                }
+                add(MenuView.Row(Texts(Say.EXIT)) { finish() })
+            }
+        })
+    }
+
+    /** Turns the game on, at its beginning or at a moment kept in [from]. */
+    private fun play(from: Slot?) {
+        val now = language ?: return
+        Core.setAutosavePrefix(files.autosavePrefix(now))
+        Core.setAutosave(autosave)
+        inBackground({
+            Core.start(files.rom(now).path, files.saves.path, filesDir.path)
+            val end = SystemClock.uptimeMillis() + 8000
+            while (Core.state() == 0 && Core.stats()[0] >= 0 && SystemClock.uptimeMillis() < end) Thread.sleep(10)
+            val on = Core.state() != 0
+            if (!on) Core.stop()
+            on to (from == null || on && Core.loadState(files.state(now, from).path))
+        }) { (on, loaded) ->
+            if (!on) return@inBackground menu.say(Texts(Say.FAILED))
+            playing = true
+            menu.start = false
+            closeMenu()
+            if (!loaded) menu.say(Texts(Say.FAILED))
+            if (!visible) Core.pause(true)
+        }
+    }
+
+    /** Off, keeping the moment or not. */
+    private fun leave(keep: Boolean, then: () -> Unit) {
+        val now = language ?: return
+        inBackground({
+            val ok = !keep || Core.saveState(files.state(now, Slot.LAST).path)
+            if (ok) Core.stop()
+            ok
+        }) { ok ->
+            if (!ok) return@inBackground menu.say(Texts(Say.FAILED))
+            playing = false
+            then()
+        }
+    }
+
+    // ---- the pause menu ----
+
+    override fun openMenu() {
+        if (!playing || busy) return
+        val now = SystemClock.uptimeMillis()
+        if (now - menuAt < 250) return  // the same press, told twice
+        menuAt = now
+        if (menu.isOpen) return closeMenu()
+        stopKeys()
+        Core.pause(true)
+        menu.only(MenuView.Page(Texts(Say.PAUSE)) {
+            listOf(
+                MenuView.Row(Texts(Say.CONTINUE)) { closeMenu() },
+                MenuView.Row(Texts(Say.SAVE)) { openSlots(save = true) },
+                MenuView.Row(Texts(Say.LOAD_NOW)) { openSlots(save = false) },
+                MenuView.Row(Texts(Say.SPEED), "x$speed", change = { setSpeed((speed - 1 + it + MOST_SPEED) % MOST_SPEED + 1) }),
+                MenuView.Row(Texts(Say.OPTIONS)) { openOptions() },
+                MenuView.Row(Texts(Say.RESTART)) {
+                    askSure(Say.SURE_RESTART) { inBackground({ Core.reset() }) { closeMenu() } }
+                },
+                MenuView.Row(Texts(Say.SAVE_EXIT)) { leave(true, ::showStart) },
+                MenuView.Row(Texts(Say.EXIT_ONLY)) { leave(false, ::showStart) },
+            )
+        })
+    }
+
+    private var menuAt = 0L
+
+    private fun closeMenu() {
+        if (!playing || busy) return
+        menu.closeAll()
+        stopKeys()
+        Core.setSpeed(speed)
+        if (visible) Core.pause(false)
+    }
+
+    private fun askSure(what: Say, yes: () -> Unit): Unit = menu.open(MenuView.Page(Texts(what)) {
+        listOf(MenuView.Row(Texts(Say.NO)) { menu.back() }, MenuView.Row(Texts(Say.YES)) { yes() })
+    })
+
+    private fun goBack() {
+        when {
+            busy -> Unit
+            waitingKey != null -> endWait()
+            menu.isOpen -> menu.back()
+            else -> openMenu()
+        }
+    }
+
+    // ---- moments of the game ----
+
+    private fun slotRow(slot: Slot, act: () -> Unit): MenuView.Row {
+        val file = files.state(language ?: "es", slot)
+        val day = if (file.exists()) DATE.format(Date(file.lastModified())) else Texts(Say.EMPTY)
+        var read = false
+        var picture: Bitmap? = null
+        return MenuView.Row(slot.title, day, picture = {
+            if (!read) picture = pictureOf(files.picture(file))
+            read = true
+            picture
+        }, act = act)
+    }
+
+    private fun pictureOf(file: java.io.File): Bitmap? {
+        if (file.length() != 256 * 224 * 2L) return null
+        return Bitmap.createBitmap(256, 224, Bitmap.Config.RGB_565).apply { copyPixelsFromBuffer(ByteBuffer.wrap(file.readBytes())) }
+    }
+
+    private fun openSlots(save: Boolean) {
+        val now = language ?: return
+        val used = files.used(now)
+        val slots = if (save) Slot.entries.filter { !it.automatic } else used
+        if (slots.isEmpty()) return menu.say(Texts(Say.NONE_SAVED))
+        val page = slots.map { slot ->
+            slotRow(slot) {
+                when {
+                    !save -> keep(false, slot)
+                    slot in used && slot != Slot.QUICK -> askSure(Say.SURE_REPLACE) { keep(true, slot) }
+                    else -> keep(true, slot)
+                }
+            }
+        }
+        menu.open(MenuView.Page(Texts(if (save) Say.SAVE else Say.LOAD_NOW)) { page })
+    }
+
+    private fun openLoad() {
+        val rows = files.used(language ?: return).map { slot -> slotRow(slot) { play(slot) } }
+        menu.open(MenuView.Page(Texts(Say.LOAD)) { rows })
+    }
+
+    private fun keep(save: Boolean, slot: Slot) {
+        if (!playing) return
+        val path = files.state(language ?: return, slot).path
+        if (!save && !java.io.File(path).exists()) return menu.say(Texts(Say.NONE_SAVED))
+        inBackground({ if (save) Core.saveState(path) else Core.loadState(path) }) { ok ->
+            if (ok && menu.isOpen) closeMenu()
+            menu.say(if (ok) "${Texts(if (save) Say.SAVED else Say.LOADED)}: ${slot.title}" else Texts(Say.FAILED))
+        }
+    }
+
+    override fun quickSave() = keep(true, Slot.QUICK)
+    override fun quickLoad() = keep(false, Slot.QUICK)
+
+    // ---- options ----
+
+    private var filter: Filter
+        get() = Filter.entries.firstOrNull { it.name == prefs.getString("filter", null) } ?: Filter.PIXEL
+        set(value) = prefs.edit().putString("filter", value.name).apply()
+    private var side: Border
+        get() = Border.entries.firstOrNull { it.name == prefs.getString("border", null) } ?: Border.HALL
+        set(value) = prefs.edit().putString("border", value.name).apply()
+    private var autosave: Boolean
+        get() = prefs.getBoolean("autosave", true)
+        set(value) = prefs.edit().putBoolean("autosave", value).apply()
+    private var fastSound: Boolean
+        get() = prefs.getBoolean("fast_sound", true)
+        set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
+
+    private fun onOff(on: Boolean) = Texts(if (on) Say.ON else Say.OFF)
+
+    private fun <T> next(all: List<T>, now: T, by: Int) = all[(all.indexOf(now) + by + all.size) % all.size]
+
+    private fun openOptions(): Unit = menu.open(MenuView.Page(Texts(Say.OPTIONS)) {
+        buildList {
+            if (!playing) {
+                val ready = files.languages()
+                if (ready.size > 1) {
+                    add(MenuView.Row(Texts(Say.LANGUAGE), NAMES[language], change = {
+                        take(next(ready, language ?: ready[0], it))
+                        showStart()
+                        openOptions()
+                    }))
+                } else {
+                    add(MenuView.Row(Texts(Say.ADD_VERSION)) { pickGame() })
+                }
+            }
+            if (Core.shadersAvailable()) add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title), change = { applyFilter(next(Filter.entries, filter, it)) }))
+            add(MenuView.Row(Texts(Say.BORDER), Texts(side.title), change = {
+                side = next(Border.entries, side, it)
+                border.border = side
+            }))
+            add(MenuView.Row(Texts(Say.BUTTONS)) { openButtons() })
+            add(MenuView.Row(Texts(Say.AUTOSAVE), onOff(autosave), change = {
+                autosave = !autosave
+                Core.setAutosave(autosave)
+            }))
+            add(MenuView.Row(Texts(Say.FAST_SOUND), onOff(fastSound), change = {
+                fastSound = !fastSound
+                Core.setFastForwardVolume(if (fastSound) 100 else 0)
+            }))
+            if (!playing) add(MenuView.Row(Texts(Say.SAVE_FILE)) { openSaveFile() })
+            add(MenuView.Row(Texts(Say.ABOUT)) { openCredits() })
+        }
+    })
+
+    private fun applyFilter(new: Filter) {
+        filter = new
+        Core.setShader(new.path(this))
+        // Another one draws the window: it needs a new surface.
+        surface.visibility = View.GONE
+        surface.post { surface.visibility = View.VISIBLE }
+    }
+
+    private fun openCredits() = menu.open(MenuView.Page(Texts(Say.ABOUT)) {
+        CREDITS.map { MenuView.Row(it) }
+    })
+
+    // ---- buttons ----
+
+    private var waitingKey: Button? = null
+
+    private fun openButtons(): Unit = menu.open(MenuView.Page(Texts(Say.BUTTONS)) {
+        Button.entries.map { b ->
+            MenuView.Row(b.title, if (b == waitingKey) "..." else Keys.name(keys.key(b))) {
+                waitingKey = b
+                menu.say(Texts(Say.PRESS))
+                menu.update()
+            }
+        } + MenuView.Row(Texts(Say.DEFAULTS)) {
+            keys.reset()
+            menu.update()
+        }
+    })
+
+    private fun endWait() {
+        waitingKey = null
+        menu.update()
+    }
+
+    // ---- the cartridge's save, in and out ----
+
+    private fun openSaveFile(): Unit = menu.open(MenuView.Page(Texts(Say.SAVE_FILE)) {
+        listOf(
+            MenuView.Row(Texts(Say.EXPORT)) {
+                val save = files.save(language ?: return@Row)
+                if (!save.exists()) menu.say(Texts(Say.NO_SAVE))
+                else ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, save.name), EXPORT)
+            },
+            MenuView.Row(Texts(Say.IMPORT)) { ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT) },
+        )
+    })
+
+    private fun export(to: Uri) = inBackground({
+        runCatching { contentResolver.openOutputStream(to, "wt")!!.use { it.write(files.save(language!!).readBytes()) } }.isSuccess
+    }) { menu.say(Texts(if (it) Say.SAVED else Say.FAILED)) }
+
+    private fun import(from: Uri) = inBackground({
+        runCatching { contentResolver.openInputStream(from)?.use { Files.saveIn(Files.read(it, 1 shl 20)) } }.getOrNull()
+    }) { save ->
+        if (save == null) return@inBackground menu.say(Texts(Say.NOT_A_SAVE))
+        askSure(Say.IMPORT_SURE) {
+            val ok = runCatching { files.replaceSave(language!!, save) }.isSuccess
+            showStart()
+            menu.say(Texts(if (ok) Say.LOADED else Say.FAILED))
+        }
+    }
+
+    private fun ask(intent: Intent, request: Int) {
+        if (intent.action != Intent.ACTION_OPEN_DOCUMENT_TREE) intent.addCategory(Intent.CATEGORY_OPENABLE)
+        runCatching { startActivityForResult(intent, request) }.onFailure { menu.say(Texts(Say.FAILED)) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        if (result != RESULT_OK || data == null) return
+        when (request) {
+            PICK_GAME -> bring(data.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data))
+            EXPORT -> data.data?.let(::export)
+            IMPORT -> data.data?.let(::import)
+        }
+    }
+
+    // ---- speed ----
+
+    override var speed = 1
+        private set
+    private var fast = false
+
+    private fun setSpeed(new: Int) {
+        speed = new
+        applySpeed()
+        panel?.view?.invalidate()
+    }
+
+    private fun applySpeed() = Core.setSpeed(if (fast) minOf(speed + 1, MOST_SPEED) else speed)
+    override fun nextSpeed() = setSpeed(speed % MOST_SPEED + 1)
+
+    override fun rewind(on: Boolean) = Core.setRewind(on && playing && !menu.isOpen)
+
+    // ---- keys and sticks ----
+
+    private val held = HashSet<Int>()
+    private var stick = emptySet<Int>()
+
+    private fun stopKeys() {
+        held.clear()
+        fast = false
+        rewind(false)
+        Core.setButtons(0)
+    }
+
+    @android.annotation.SuppressLint("GestureBackNavigation")  // the pad may have that key too
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (key == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) goBack()
+            return true
+        }
+        val ours = keys.of(key) != null || waitingKey != null || key in MENU_KEYS || event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+        if (!ours || !Keys.canBe(key)) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) pressed(key, event.repeatCount > 0) else if (event.action == KeyEvent.ACTION_UP) released(key)
+        return true
+    }
+
+    /** The cross told as axes, the left stick and the triggers, as if they were keys. */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return super.onGenericMotionEvent(event)
+        fun axis(vararg which: Int) = which.map { event.getAxisValue(it) }.maxByOrNull { Math.abs(it) } ?: 0f
+        val x = axis(MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_X)
+        val y = axis(MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_Y)
+        val now = buildSet {
+            if (x < -.5f) add(KeyEvent.KEYCODE_DPAD_LEFT)
+            if (x > .5f) add(KeyEvent.KEYCODE_DPAD_RIGHT)
+            if (y < -.5f) add(KeyEvent.KEYCODE_DPAD_UP)
+            if (y > .5f) add(KeyEvent.KEYCODE_DPAD_DOWN)
+            if (axis(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE) > .5f) add(KeyEvent.KEYCODE_BUTTON_L2)
+            if (axis(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS) > .5f) add(KeyEvent.KEYCODE_BUTTON_R2)
+        }
+        val before = stick
+        stick = now
+        (before - now).forEach(::released)
+        (now - before).forEach { pressed(it, false) }
+        return true
+    }
+
+    private fun pressed(key: Int, again: Boolean) {
+        waitingKey?.let {
+            if (again) return
+            keys.set(it, key)
+            return endWait()
+        }
+        val button = keys.of(key)
+        if (menu.isOpen) {
+            if (busy) return
+            when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> menu.move(-1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> menu.move(1)
+                KeyEvent.KEYCODE_DPAD_LEFT -> menu.change(-1)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> menu.change(1)
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (!again) menu.activate()
+                KeyEvent.KEYCODE_BUTTON_B -> if (!again) menu.back()
+                else -> if (!again && button == Button.MENU) openMenu()
+            }
+            return
+        }
+        if (again || button == null || !playing) return
+        held += key
+        when (button) {
+            Button.REWIND -> rewind(true)
+            Button.FAST -> {
+                fast = true
+                applySpeed()
+            }
+            Button.MENU -> openMenu()
+            Button.QUICK_SAVE -> quickSave()
+            Button.QUICK_LOAD -> quickLoad()
+            else -> push()
+        }
+    }
+
+    private fun released(key: Int) {
+        // The same thing may come from the key and from the axis, or from the cross and the stick.
+        if (key !in held || key in stick) return
+        held -= key
+        when (keys.of(key)) {
+            Button.REWIND -> rewind(false)
+            Button.FAST -> {
+                fast = false
+                applySpeed()
+            }
+            else -> push()
+        }
+    }
+
+    private fun push() = Core.setButtons(held.mapNotNull { keys.of(it) }.filter { it.bit >= 0 }.fold(0) { all, b -> all or (1 shl b.bit) })
+
+    // ---- the lower screen ----
+
+    private class Panel(host: GameActivity, display: Display) : Presentation(host, display) {
+        val view = PanelView(context, Core, { host.filesDir.resolve("world-$it.png") }, host)
+
+        init {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            // The buttons go on being the game's.
+            window?.addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            )
+            setCancelable(false)
+        }
+
+        override fun onCreate(state: Bundle?) {
+            super.onCreate(state)
+            setContentView(view)
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            window?.let(::hideBars)
+        }
+
+        override fun onStart() {
+            super.onStart()
+            view.start()
+        }
+
+        override fun onStop() {
+            view.stop()
+            super.onStop()
+        }
+    }
+
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val displayNews = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = showPanel()
+        override fun onDisplayChanged(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) {
+            if (panel?.display?.displayId == id) hidePanel()
+        }
+    }
+
+    private fun showPanel() {
+        if (panel != null || !visible) return
+        @Suppress("DEPRECATION") val here = windowManager.defaultDisplay.displayId
+        val other = displays.displays.firstOrNull { it.displayId != here && it.flags and Display.FLAG_PRIVATE == 0 } ?: return
+        panel = runCatching { Panel(this, other).also { it.view.art = art; it.show() } }.getOrNull()
+    }
+
+    private fun hidePanel() {
+        rewind(false)
+        panel?.dismiss()
+        panel = null
+    }
+
+    // ---- Android ----
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        displays.registerDisplayListener(displayNews, null)
+        showPanel()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideBars(window)
+        if (playing && !menu.isOpen) Core.pause(false)
+    }
+
+    override fun onPause() {
+        stopKeys()
+        stick = emptySet()
+        if (playing) Core.pause(true)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        visible = false
+        displays.unregisterDisplayListener(displayNews)
+        hidePanel()
+        // Android may close the app from here on: this very moment stays for "Continue".
+        val now = language
+        if (playing && now != null) work.execute { Core.saveState(files.state(now, Slot.LAST).path) }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        val on = playing
+        playing = false
+        work.execute { if (on) Core.stop() }
+        work.shutdown()
+        super.onDestroy()
+        runCatching { work.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS) }
+    }
+
+    private fun <T> inBackground(what: () -> T, then: (T) -> Unit) {
+        if (busy) return
+        busy = true
+        work.execute {
+            val made = runCatching(what)
+            runOnUiThread {
+                busy = false
+                if (isDestroyed) return@runOnUiThread
+                made.onSuccess(then).onFailure { menu.say(Texts(Say.FAILED)) }
+            }
+        }
+    }
+
+    private companion object {
+        const val PICK_GAME = 1
+        const val EXPORT = 2
+        const val IMPORT = 3
+        const val MOST_SPEED = 3
+        val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        val NAMES = mapOf("es" to "Español", "en" to "English")
+        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "terranigma-disasm", "GPLv3")
+        val MENU_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER,
+        )
+
+        fun hideBars(window: Window) {
+            window.insetsController?.run {
+                hide(WindowInsets.Type.systemBars())
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+    }
+}

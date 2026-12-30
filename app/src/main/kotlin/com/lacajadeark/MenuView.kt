@@ -1,0 +1,260 @@
+package com.lacajadeark
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+
+/**
+ * The menus, over the game or before it: a parchment with a list, moved with the pad or with a finger. Lists open
+ * over other lists and go back to them. Drawn in points of the game, 270 from top to bottom.
+ */
+class MenuView(context: Context) : View(context) {
+    /** [value]: what is chosen now, which [change] moves to the next (1) or the one before (-1). [picture]: beside the list. */
+    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val act: () -> Unit = {})
+
+    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val rows: () -> List<Row>) {
+        var index = 0
+    }
+
+    var art: Art? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** The hall of the Box behind, instead of the game. */
+    var start = false
+
+    private val pages = ArrayList<Page>()
+    private var rows = emptyList<Row>()
+    val isOpen get() = pages.isNotEmpty()
+
+    /** B on the first page, when it does not say itself what to do. */
+    var onClose: () -> Unit = {}
+
+    fun open(page: Page) {
+        pages += page
+        update()
+    }
+
+    /** Closes all there is and opens [page] alone. */
+    fun only(page: Page) {
+        pages.clear()
+        open(page)
+    }
+
+    fun closeAll() {
+        pages.clear()
+        update()
+    }
+
+    fun back() {
+        val page = pages.lastOrNull() ?: return
+        page.leave?.let { return it() }
+        if (pages.size == 1) return onClose()
+        pages.removeAt(pages.lastIndex)
+        update()
+    }
+
+    /** What the rows say has changed. */
+    fun update() {
+        val page = pages.lastOrNull()
+        rows = page?.rows?.invoke().orEmpty()
+        if (page != null) page.index = page.index.coerceIn(0, maxOf(0, rows.size - 1))
+        invalidate()
+    }
+
+    fun move(by: Int) {
+        val page = pages.lastOrNull() ?: return
+        if (rows.isEmpty()) return
+        page.index = (page.index + by + rows.size) % rows.size
+        invalidate()
+    }
+
+    fun change(by: Int) {
+        val row = rows.getOrNull(pages.lastOrNull()?.index ?: return) ?: return
+        row.change?.invoke(by) ?: return
+        update()
+    }
+
+    fun activate() {
+        val row = rows.getOrNull(pages.lastOrNull()?.index ?: return) ?: return
+        if (row.change != null) change(1) else row.act()
+    }
+
+    // ---- a word that goes away by itself ----
+
+    private var word = ""
+    private val forget = Runnable {
+        word = ""
+        invalidate()
+    }
+
+    fun say(text: String) {
+        word = text
+        removeCallbacks(forget)
+        postDelayed(forget, 2200)
+        invalidate()
+    }
+
+    // ---- drawing ----
+
+    private var scale = 1f
+    private val places = ArrayList<Pair<RectF, Int>>()
+
+    override fun onDraw(canvas: Canvas) {
+        places.clear()
+        val art = art ?: return
+        scale = height / H
+        val w = width / scale
+        canvas.save()
+        canvas.scale(scale, scale)
+        if (start) {
+            canvas.drawColor(Art.rgb(16, 16, 22))
+            canvas.save()
+            canvas.scale(1.5f, 1.5f)  // six pixels of the Thor for each one
+            art.hall(canvas, w / 1.5f, 0f, true, 216f)
+            canvas.restore()
+            art.fill(canvas, 0x60000000, 0f, 0f, w, H)
+        } else if (isOpen) {
+            art.fill(canvas, 0xA0000000.toInt(), 0f, 0f, w, H)
+        }
+        pages.lastOrNull()?.let { list(canvas, art, it, w) }
+        if (word.isNotEmpty()) {
+            val half = art.width(word) / 2 + 12
+            val middle = Math.round(w / 2).toFloat()
+            art.wood(canvas, middle - half, 238f, middle + half, 262f)
+            art.centred(canvas, word, middle, 242f)
+        }
+        canvas.restore()
+    }
+
+    private fun list(c: Canvas, art: Art, page: Page, w: Float) {
+        val pictured = rows.any { it.picture != null }
+        val title = start && pages.size == 1
+        val wide = if (pictured) 430f else 300f
+        val note = if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
+        val named = if (page.title.isEmpty()) 0f else 18f
+        val head = 26f + named + note.size * 16 + if (note.isEmpty()) 0 else 4
+        val room = if (title) 188f else 232f
+        val most = ((room - head - 26) / ROW).toInt()
+        val shown = minOf(rows.size, most)
+        val tall = maxOf(head + shown * ROW + 28, if (pictured) 160f else 0f)
+        val x0 = Math.round((w - wide) / 2).toFloat()
+        val y0 = Math.round(if (title) 66 + (188 - tall) / 2 else (H - tall) / 2).toFloat()
+        if (title) {
+            c.save()
+            c.translate(Math.round(w / 2 - art.width(PanelView.TITLE)).toFloat(), 16f)
+            c.scale(2f, 2f)
+            art.text(c, PanelView.TITLE, 0f, 0f, Art.Ink.GOLD)
+            c.restore()
+        }
+        art.parchment(c, x0, y0, x0 + wide, y0 + tall)
+        val listed = if (pictured) wide - 128 else wide
+        art.centred(c, page.title, x0 + wide / 2, y0 + 25, Art.Ink.BROWN)
+        note.forEachIndexed { i, line -> art.centred(c, line, x0 + wide / 2, y0 + 26 + named + 16 * i, Art.Ink.PALE) }
+        val first = (page.index - most / 2).coerceIn(0, maxOf(0, rows.size - most))
+        for (n in 0 until shown) {
+            val i = first + n
+            val row = rows[i]
+            val y = y0 + head + n * ROW
+            val left = x0 + 30
+            val right = x0 + listed - 30
+            val on = i == page.index
+            if (on) art.wood(c, left, y, right, y + ROW - 1, chosen = true)
+            val ink = if (on) Art.Ink.CREAM else Art.Ink.BROWN
+            art.text(c, row.label, left + 8, y + 1, ink)
+            if (row.value != null) {
+                val end = right - 8
+                art.text(c, row.value, end - art.width(row.value), y + 1, if (on) Art.Ink.GOLD else Art.Ink.PALE)
+            }
+            places += RectF(left, y, right, y + ROW) to i
+        }
+        // There are more, above or below.
+        if (first > 0) arrow(c, art, x0 + listed - 22, y0 + head + 2, up = true)
+        if (first + shown < rows.size) arrow(c, art, x0 + listed - 22, y0 + head + shown * ROW - 9, up = false)
+        if (!pictured) return
+        val x = x0 + wide - 30 - 112
+        val y = y0 + head
+        art.edge(c, Art.rgb(62, 38, 20), x - 2, y - 2, x + 114, y + 86)
+        art.edge(c, Art.rgb(214, 168, 84), x - 1, y - 1, x + 113, y + 85)
+        art.fill(c, Art.rgb(20, 14, 14), x, y, x + 112, y + 84)
+        val row = rows.getOrNull(page.index) ?: return
+        row.picture?.invoke()?.let { art.picture(c, it, null, x, y, x + 112, y + 84, soft = true) }
+    }
+
+    private fun arrow(c: Canvas, art: Art, x: Float, y: Float, up: Boolean) {
+        for (i in 0 until 4) {
+            val row = if (up) i else 3 - i
+            art.fill(c, Art.rgb(62, 38, 20), x - row, y + i, x + 1 + row, y + i + 1)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val page = pages.lastOrNull() ?: return false
+        if (event.actionMasked != MotionEvent.ACTION_DOWN && event.actionMasked != MotionEvent.ACTION_UP) return true
+        val i = places.firstOrNull { it.first.contains(event.x / scale, event.y / scale) }?.second ?: return true
+        if (event.actionMasked == MotionEvent.ACTION_UP && page.index == i) return true.also { activate() }
+        page.index = i
+        invalidate()
+        return true
+    }
+
+    companion object {
+        const val H = 270f
+        private const val ROW = 19f
+    }
+}
+
+/** What is at both sides of the picture. */
+enum class Border(val title: Say) { HALL(Say.HALL), WOOD(Say.WOOD), PARCHMENT(Say.PARCHMENT), VELVET(Say.VELVET), BLACK(Say.BLACK) }
+
+class BorderView(context: Context) : View(context) {
+    var art: Art? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var border = Border.HALL
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(Art.rgb(0, 0, 0))
+        val art = art ?: return
+        val scale = height / MenuView.H
+        val w = width / scale
+        val side = (w - 360) / 2  // the picture is 4:3
+        if (side < 8 || border == Border.BLACK) return
+        canvas.scale(scale, scale)
+        for ((x0, x1) in listOf(0f to side, w - side to w)) {
+            canvas.save()
+            canvas.clipRect(x0, 0f, x1, MenuView.H)
+            when (border) {
+                Border.WOOD -> art.planks(canvas, x0, 0f, x1, MenuView.H)
+                Border.PARCHMENT -> art.paper(canvas, x0, 0f, x1, MenuView.H)
+                Border.VELVET -> art.cloth(canvas, x0, 0f, x1, MenuView.H)
+                else -> {
+                    canvas.scale(2f, 2f)
+                    val middle = (x0 + x1) / 4
+                    art.fill(canvas, Art.rgb(16, 16, 22), x0 / 2, 0f, x1 / 2, MenuView.H)
+                    art.column(canvas, middle - 10, MenuView.H / 2 - 178)
+                }
+            }
+            canvas.restore()
+            val inner = if (x0 == 0f) x1 else x0
+            val out = if (x0 == 0f) -1 else 1
+            listOf(Art.rgb(40, 20, 16), Art.GOLDS[3], Art.GOLDS[1], Art.rgb(40, 20, 16)).forEachIndexed { i, color ->
+                val x = if (out < 0) inner - i - 1 else inner + i
+                art.fill(canvas, color, x, 0f, x + 1, MenuView.H)
+            }
+        }
+    }
+}

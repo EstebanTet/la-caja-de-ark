@@ -1,0 +1,1039 @@
+// The emulator of the app.
+//
+// Drives the bsnes libretro core (linked statically) on one emulation thread:
+// load the ROM, run frames and convert each frame to RGBA. A second thread
+// draws the latest one into an ANativeWindow (the top-screen SurfaceView), so
+// waiting for the display never delays the sound. Audio goes through a ring buffer
+// to an AAudio stream, and the emulation is paced by that buffer (it waits
+// while the buffer is full), so sound does not crackle from clock drift. If
+// AAudio cannot be opened, frames are paced by the clock instead. Input is a
+// button bitmask set from Kotlin. A copy of its memory is left for
+// the bottom screen. Save states are taken and restored on the emulation
+// thread too, between frames, on request from Kotlin.
+//
+// The core keeps all of its state, including libco cothreads, on the thread
+// that created it, so init, load, run and unload all happen on that thread.
+
+#include <aaudio/AAudio.h>
+#include <android/log.h>
+#include <android/native_window_jni.h>
+#include <jni.h>
+
+#include <algorithm>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "ark_panel.h"
+#include "play_tools.h"
+#include "sound_queue.h"
+#include "target-libretro/libretro.h"
+#ifdef DSNES_SHADERS
+#include "shaders/shader_output.h"
+#endif
+
+extern "C" const unsigned char* dsnes_wram();
+extern "C" unsigned dsnes_wram_size();
+extern "C" unsigned char* dsnes_wram_mut();
+extern "C" const unsigned char* dsnes_vram();
+extern "C" int dsnes_screen_light();
+extern "C" unsigned char* dsnes_rom_mut();
+extern "C" unsigned dsnes_rom_size();
+extern "C" const unsigned char* dsnes_sram(unsigned* size);
+extern "C" void dsnes_blind(bool on);
+
+#define LOG_TAG "ArkEmu"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+namespace {
+
+std::string g_saveDir;
+std::string g_batteryPath;  // the .srm file the core loads and, on closing, saves
+std::string g_systemDir;
+std::map<std::string, std::string> g_variables;  // core option defaults
+
+std::atomic<uint32_t> g_buttons{0};  // bit = RETRO_DEVICE_ID_JOYPAD_*
+std::atomic<bool> g_running{false};
+std::atomic<bool> g_paused{false};
+std::thread g_thread;
+
+std::mutex g_windowMutex;
+ANativeWindow* g_window = nullptr;
+int g_windowW = 0, g_windowH = 0;
+
+// Stats, read from Kotlin.
+std::atomic<float> g_fps{0};          // frames presented per second
+std::atomic<float> g_coreMs{0};
+std::atomic<int> g_fastVolume{100};  // percent while fast-forwarding (Settings)
+std::atomic<int> g_speed{1};          // frames run per paced frame: 1 normal, 2 or 3 fast
+std::atomic<bool> g_rewind{false};    // held: play backwards
+bool g_skipOutput = false;            // emulation thread only: extra fast-forward frame       // average retro_run time, ms
+std::atomic<int> g_frameW{0}, g_frameH{0};
+std::atomic<int> g_state{0};          // 0 idle, 1 running, -1 load failed
+
+retro_pixel_format g_pixelFormat = RETRO_PIXEL_FORMAT_0RGB1555;
+
+// ---- rewind and cheats ----
+
+constexpr int kRewindEvery = 6;                 // frames between states (0.1 s)
+constexpr int kRewindShow = 2;                  // frames each one stays up: 3x speed back
+constexpr size_t kRewindBytes = 96u << 20;
+dsnes_play::RewindBuffer g_history(kRewindBytes);  // emulation thread only
+std::vector<uint8_t> g_historyState;               // emulation thread only
+int g_historyWait = 0;
+bool g_mute = false;  // emulation thread only: no sound while rewinding
+
+std::mutex g_cheatMutex;
+std::vector<dsnes_play::Cheat> g_cheats;
+dsnes_play::RomPatches g_romPatches;  // emulation thread only
+
+
+void applyCheats() {
+  std::lock_guard<std::mutex> lock(g_cheatMutex);
+  if (!g_cheats.empty()) dsnes_play::applyCheats(g_cheats, dsnes_wram_mut(), dsnes_wram_size());
+  g_romPatches.apply(g_cheats, dsnes_rom_mut(), dsnes_rom_size());
+}
+
+
+// Call after each frame of normal play.
+void recordHistory() {
+  if (++g_historyWait < kRewindEvery) return;
+  g_historyWait = 0;
+  g_historyState.resize(retro_serialize_size());
+  if (g_historyState.empty() ||
+      !retro_serialize(g_historyState.data(), g_historyState.size())) return;
+  g_history.push(g_historyState.data(), g_historyState.size());
+}
+
+// Shows one earlier frame. At the oldest state the picture stays there.
+void rewindFrame() {
+  if (g_historyWait > 0) {
+    --g_historyWait;
+    return;
+  }
+  g_historyWait = kRewindShow - 1;
+  const std::vector<uint8_t>* state = g_history.current();
+  if (!state || !retro_unserialize(state->data(), state->size())) return;
+  g_mute = true;
+  retro_run();  // draws it; the next step loads an older state anyway
+  g_mute = false;
+  // retro_run moved one frame on: leave the console exactly at the state.
+  retro_unserialize(state->data(), state->size());
+  g_history.back();
+}
+
+// ---- the bottom screen ----
+//
+// While it looks, the emulation thread leaves here a copy of the memory a few times a second. What it shows is read
+// and drawn from the copy, in the thread that asks: the game never waits for a drawing.
+
+ark::Bytes g_romCopy;  // as it was read: the cheats change the other one
+ark::Rom g_rom;        // both change only with the emulator stopped
+std::atomic<int> g_asked{0};
+std::mutex g_shotMutex;
+ark::Bytes g_shotRam, g_shotVram;
+int g_shotLight = 0;
+
+constexpr int kShotEvery = 6;
+
+void followGame() {
+  static int wait = 0;
+  if (g_asked <= 0 || --wait > 0) return;
+  wait = kShotEvery;
+  --g_asked;
+  std::lock_guard<std::mutex> lock(g_shotMutex);
+  g_shotRam.assign(dsnes_wram(), dsnes_wram() + dsnes_wram_size());
+  g_shotVram.assign(dsnes_vram(), dsnes_vram() + 0x10000);
+  g_shotLight = dsnes_screen_light();
+}
+
+bool saveState(const std::string& path);
+void saveBattery();
+
+// ---- states saved by themselves ----
+
+std::atomic<bool> g_autosave{false};
+std::string g_autosavePrefix;  // files "<prefix>0" to "<prefix>2"; set before starting
+
+// After each frame. On coming to another place, once a minute at most, or after four in the same one; only when
+// the player has the control, over the oldest of the three files.
+void autosave() {
+  static int ticks = 0, saved = -1;
+  constexpr int kMinute = 50 * 60;
+  ++ticks;
+  if (!g_autosave || g_autosavePrefix.empty() || ticks % 10 || ticks < kMinute) return;
+  const ark::Game game(g_rom, dsnes_wram());
+  if (!game.playing() || dsnes_screen_light() < 15 || !game.free()) return;
+  if (game.map() == saved && ticks < 4 * kMinute) return;
+  std::string path;
+  time_t oldest = 0;
+  for (int i = 0; i < 3; ++i) {
+    const std::string p = g_autosavePrefix + std::to_string(i);
+    struct stat info;
+    const time_t when = ::stat(p.c_str(), &info) ? 0 : info.st_mtime;
+    if (path.empty() || when < oldest) path = p, oldest = when;
+  }
+  ticks = 0;
+  saved = game.map();
+  saveState(path);
+  saveBattery();
+}
+
+// ---- save states ----
+
+// The game's own save, which the core writes only on closing: Android may not give it the chance.
+void saveBattery() {
+  if (g_batteryPath.empty()) return;
+  unsigned size = 0;
+  const unsigned char* data = dsnes_sram(&size);
+  if (!data || !size) return;
+  const std::vector<unsigned char> now(data, data + size);
+  static std::vector<unsigned char> last;
+  static std::string lastPath;
+  if (now == last && lastPath == g_batteryPath) return;
+  const std::string temp = g_batteryPath + ".tmp";
+  FILE* f = std::fopen(temp.c_str(), "wb");
+  if (!f) return;
+  bool ok = std::fwrite(now.data(), 1, now.size(), f) == now.size();
+  ok = !std::fclose(f) && ok;
+  if (!ok || std::rename(temp.c_str(), g_batteryPath.c_str())) {
+    std::remove(temp.c_str());
+    return;
+  }
+  last = now;
+  lastPath = g_batteryPath;
+}
+
+enum class StateOp { None, Save, Load, Reset };
+std::mutex g_stateMutex;
+std::condition_variable g_stateCv;
+StateOp g_stateOp = StateOp::None;
+std::string g_statePath;
+bool g_stateOk = false;
+
+// The last picture of the game, 256x224 in RGB565: goes beside each state, in "<state>.pic".
+std::vector<uint16_t> g_lastPicture;  // emulation thread only
+
+void savePicture(const std::string& statePath) {
+  const std::string path = statePath + ".pic";
+  FILE* f = g_lastPicture.empty() ? nullptr : std::fopen(path.c_str(), "wb");
+  if (!f) {
+    std::remove(path.c_str());  // an old one would be of another moment
+    return;
+  }
+  std::fwrite(g_lastPicture.data(), 2, g_lastPicture.size(), f);
+  std::fclose(f);
+}
+
+void keepPicture(const uint8_t* data, unsigned width, unsigned height, size_t pitch) {
+  static int wait = 0;
+  if (--wait > 0 || width < 256 || height < 224 || g_pixelFormat != RETRO_PIXEL_FORMAT_XRGB8888) return;
+  wait = 10;
+  g_lastPicture.resize(256 * 224);
+  const unsigned sx = width / 256, sy = height / 224;
+  for (unsigned y = 0; y < 224; ++y) {
+    const auto* row = reinterpret_cast<const uint32_t*>(data + y * sy * pitch);
+    for (unsigned x = 0; x < 256; ++x) {
+      const uint32_t p = row[x * sx];
+      g_lastPicture[y * 256 + x] = (uint16_t)((p >> 8 & 0xf800) | (p >> 5 & 0x7e0) | (p >> 3 & 0x1f));
+    }
+  }
+}
+
+// The game's own saves at that moment, in "<state>.sram": loading a state puts them back, so
+// the app only offers to go on from it while they are still the same (GameActivity.kt).
+void saveSram(const std::string& statePath) {
+  unsigned size = 0;
+  const unsigned char* data = dsnes_sram(&size);
+  FILE* f = data && size ? std::fopen((statePath + ".sram").c_str(), "wb") : nullptr;
+  if (!f) return;
+  std::fwrite(data, 1, size, f);
+  std::fclose(f);
+}
+
+bool saveState(const std::string& path) {
+  size_t size = retro_serialize_size();
+  if (size == 0) return false;
+  std::vector<uint8_t> buf(size);
+  if (!retro_serialize(buf.data(), size)) return false;
+  std::string tmp = path + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (!f) return false;
+  bool ok = std::fwrite(buf.data(), 1, size, f) == size;
+  ok = std::fclose(f) == 0 && ok;
+  if (!ok || std::rename(tmp.c_str(), path.c_str()) != 0) {
+    std::remove(tmp.c_str());
+    return false;
+  }
+  savePicture(path);
+  saveSram(path);
+  return true;
+}
+
+bool loadState(const std::string& path) {
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (!f) return false;
+  std::vector<uint8_t> buf;
+  uint8_t chunk[64 * 1024];
+  size_t n;
+  while ((n = std::fread(chunk, 1, sizeof chunk, f)) > 0) buf.insert(buf.end(), chunk, chunk + n);
+  std::fclose(f);
+  if (buf.empty() || !retro_unserialize(buf.data(), buf.size())) return false;
+  return true;
+}
+
+// Runs a pending save / load request. Emulation thread only.
+void serviceStateRequest() {
+  std::lock_guard<std::mutex> lock(g_stateMutex);
+  if (g_stateOp == StateOp::None) return;
+  if (g_stateOp == StateOp::Reset) {
+    retro_reset();  // like the console's reset button
+    g_stateOk = true;
+    LOGI("reset");
+  } else {
+    g_stateOk = g_stateOp == StateOp::Save ? saveState(g_statePath) : loadState(g_statePath);
+    LOGI("%s state %s: %s", g_stateOp == StateOp::Save ? "save" : "load", g_statePath.c_str(),
+         g_stateOk ? "ok" : "failed");
+  }
+  g_stateOp = StateOp::None;
+  g_stateCv.notify_all();
+}
+
+// Asks the emulation thread to save or load, and waits (at most 5 s).
+bool requestState(StateOp op, std::string path) {
+  std::unique_lock<std::mutex> lock(g_stateMutex);
+  if (g_state.load() != 1 || g_stateOp != StateOp::None) return false;
+  g_stateOp = op;
+  g_statePath = std::move(path);
+  g_stateOk = false;
+  bool done = g_stateCv.wait_for(lock, std::chrono::seconds(5), [] { return g_stateOp == StateOp::None; });
+  if (!done) {
+    g_stateOp = StateOp::None;
+    return false;
+  }
+  return g_stateOk;
+}
+
+// ---- audio (sound_queue.h) ----
+
+constexpr int kSampleRate = dsnes_sound::SoundQueue::kRate;  // bsnes libretro SAMPLERATE
+dsnes_sound::SoundQueue g_sound;
+AAudioStream* g_stream = nullptr;      // emulation thread only
+int g_streamXruns = 0;                 // emulation thread only
+std::atomic<bool> g_audioOk{false};
+std::atomic<bool> g_audioLost{false};  // the output device changed or vanished: open it again
+
+aaudio_data_callback_result_t audioCallback(AAudioStream*, void*, void* audioData, int32_t numFrames) {
+  g_sound.read(static_cast<int16_t*>(audioData), (uint32_t)numFrames);
+  return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+void audioError(AAudioStream*, void*, aaudio_result_t error) {
+  // Paced by the clock until there is another stream; it cannot be closed from here.
+  LOGE("AAudio error %d", error);
+  g_audioOk = false;
+  g_audioLost = true;
+}
+
+void openAudio() {
+  AAudioStreamBuilder* b = nullptr;
+  if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return;
+  AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
+  AAudioStreamBuilder_setChannelCount(b, 2);
+  AAudioStreamBuilder_setSampleRate(b, kSampleRate);
+  AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+  AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
+  AAudioStreamBuilder_setDataCallback(b, audioCallback, nullptr);
+  AAudioStreamBuilder_setErrorCallback(b, audioError, nullptr);
+  aaudio_result_t res = AAudioStreamBuilder_openStream(b, &g_stream);
+  AAudioStreamBuilder_delete(b);
+  if (res != AAUDIO_OK) {
+    LOGE("AAudio open failed: %s", AAudio_convertResultToText(res));
+    g_stream = nullptr;
+    return;
+  }
+  if (AAudioStream_getSampleRate(g_stream) != kSampleRate) {
+    // No resampler yet: without 48 kHz the pitch would be wrong.
+    LOGE("AAudio gave %d Hz, not %d", AAudioStream_getSampleRate(g_stream), kSampleRate);
+    AAudioStream_close(g_stream);
+    g_stream = nullptr;
+    return;
+  }
+  const int burst = std::max(AAudioStream_getFramesPerBurst(g_stream), 1);
+  AAudioStream_setBufferSizeInFrames(g_stream, burst * 2);
+  g_streamXruns = 0;
+  g_sound.open((uint32_t)burst);
+  if (AAudioStream_requestStart(g_stream) == AAUDIO_OK) g_audioOk = true;
+}
+
+void closeAudio() {
+  g_audioOk = false;
+  g_audioLost = false;
+  if (g_stream) {
+    AAudioStream_requestStop(g_stream);
+    AAudioStream_close(g_stream);
+    g_stream = nullptr;
+  }
+}
+
+// Once per second of play.
+void tendAudio() {
+  if (g_audioLost) {
+    closeAudio();
+    openAudio();
+    g_audioLost = !g_audioOk;  // later again
+    return;
+  }
+  if (!g_audioOk) return;
+  g_sound.everySecond();
+  const int xruns = AAudioStream_getXRunCount(g_stream);  // the callback itself came late
+  if (xruns > g_streamXruns) {
+    AAudioStream_setBufferSizeInFrames(
+        g_stream, AAudioStream_getBufferSizeInFrames(g_stream) + AAudioStream_getFramesPerBurst(g_stream));
+  }
+  g_streamXruns = xruns;
+}
+
+void logPrintf(enum retro_log_level level, const char* fmt, ...) {
+  va_list args;
+  va_start(args, fmt);
+  int prio = level >= RETRO_LOG_ERROR ? ANDROID_LOG_ERROR
+             : level >= RETRO_LOG_WARN ? ANDROID_LOG_WARN
+                                        : ANDROID_LOG_INFO;
+  __android_log_vprint(prio, "bsnes", fmt, args);
+  va_end(args);
+}
+
+bool environment(unsigned cmd, void* data) {
+  switch (cmd) {
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+      static_cast<retro_log_callback*>(data)->log = logPrintf;
+      return true;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: {
+      auto fmt = *static_cast<const retro_pixel_format*>(data);
+      if (fmt > RETRO_PIXEL_FORMAT_RGB565) return false;
+      g_pixelFormat = fmt;
+      return true;
+    }
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+      *static_cast<const char**>(data) = g_saveDir.c_str();
+      return true;
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+      *static_cast<const char**>(data) = g_systemDir.c_str();
+      return true;
+    case RETRO_ENVIRONMENT_SET_VARIABLES: {
+      // "Description; default|other|..." -> keep the default.
+      for (auto* v = static_cast<const retro_variable*>(data); v && v->key; ++v) {
+        std::string value = v->value ? v->value : "";
+        auto semi = value.find("; ");
+        if (semi != std::string::npos) value = value.substr(semi + 2);
+        auto bar = value.find('|');
+        if (bar != std::string::npos) value = value.substr(0, bar);
+        g_variables[v->key] = value;
+      }
+#ifdef DSNES_BSNES_HD
+      // bsnes-hd defaults to HD Mode 7 at 2x with widescreen: keep the original
+      // picture.
+      g_variables["bsnes_mode7_scale"] = "disable";
+      g_variables["bsnes_mode7_widescreen"] = "none";
+      g_variables["bsnes_mode7_wsMode"] = "Mode 7";
+      g_variables["bsnes_video_aspectcorrection"] = "ON";
+      // bsnes-hd's "off" crops 12 lines (216 left, from line 12); "ON" keeps
+      // bsnes's 224 lines from line 8.
+      g_variables["bsnes_ppu_show_overscan"] = "ON";
+      // No HD smoothing of each line's colors with its neighbours (bsnes has
+      // none).
+      g_variables["bsnes_mode7_bgGrad"] = "0";
+      g_variables["bsnes_mode7_windRad"] = "0";
+      // "Ignore window" (default "outside") is a widescreen hack. With HD Mode 7
+      // disabled its column is multiplied by a scale of 0, so every line takes
+      // the window state of its first pixel, and can go all black.
+      g_variables["bsnes_mode7_igwin"] = "none";
+#endif
+      return true;
+    }
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+      auto* v = static_cast<retro_variable*>(data);
+      auto it = g_variables.find(v->key ? v->key : "");
+      if (it == g_variables.end()) return false;
+      v->value = it->second.c_str();
+      return true;
+    }
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+      *static_cast<bool*>(data) = false;
+      return true;
+    case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
+      *static_cast<bool*>(data) = false;
+      return true;
+    case RETRO_ENVIRONMENT_SET_GEOMETRY:
+    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::vector<uint32_t> g_rgba;
+
+inline uint32_t toRgba(uint16_t p) {
+  uint32_t r, g, b;
+  if (g_pixelFormat == RETRO_PIXEL_FORMAT_RGB565) {
+    r = (p >> 11) & 0x1f; g = (p >> 5) & 0x3f; b = p & 0x1f;
+    r = (r << 3) | (r >> 2); g = (g << 2) | (g >> 4); b = (b << 3) | (b >> 2);
+  } else {  // 0RGB1555
+    r = (p >> 10) & 0x1f; g = (p >> 5) & 0x1f; b = p & 0x1f;
+    r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
+  }
+  return 0xff000000u | (b << 16) | (g << 8) | r;  // RGBA_8888 in memory order
+}
+
+// One row of the core's picture as RGBA (memory order).
+void convertRow(const uint8_t* row, uint32_t* dst, unsigned width) {
+  if (g_pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888) {
+    auto* src = reinterpret_cast<const uint32_t*>(row);
+    for (unsigned x = 0; x < width; ++x) {
+      uint32_t p = src[x];
+      dst[x] = 0xff000000u | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+    }
+  } else {
+    auto* src = reinterpret_cast<const uint16_t*>(row);
+    for (unsigned x = 0; x < width; ++x) dst[x] = toRgba(src[x]);
+  }
+}
+
+// Draws the top screen on its own thread. ANativeWindow_lock waits for the
+// display when its buffers are full, and a 60 Hz display does not keep step
+// with the console: on the emulation thread that wait held the
+// sound back too, until its buffer ran dry about once a second. Here a
+// picture the display has no time for is replaced by the next one.
+class Presenter {
+ public:
+  void start() {
+    stop_ = false;
+    thread_ = std::thread([this] { loop(); });
+  }
+
+  void stop() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      stop_ = true;
+    }
+    wake_.notify_one();
+    if (thread_.joinable()) thread_.join();
+    pending_ = false;
+  }
+
+  // Emulation thread: the picture to fill, then handed over by submit().
+  std::vector<uint32_t>& buffer() { return back_; }
+
+  void submit(unsigned width, unsigned height) {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      back_.swap(ready_);
+      readyW_ = width;
+      readyH_ = height;
+      pending_ = true;
+    }
+    wake_.notify_one();
+  }
+
+  // Runs change() while nothing is being drawn. The thread lets it go first:
+  // with a picture always waiting, it could keep the mutex for a long time.
+  template <typename F>
+  void exclusive(F change) {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      ++waiters_;
+    }
+    {
+      std::lock_guard<std::mutex> lock(drawMutex_);
+      change();
+    }
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      --waiters_;
+    }
+    wake_.notify_one();
+  }
+
+ private:
+  void loop() {
+    std::vector<uint32_t> front;
+    for (;;) {
+      unsigned w, h;
+      {
+        std::unique_lock<std::mutex> lock(mutex_);
+        wake_.wait(lock, [this] { return stop_ || (pending_ && waiters_ == 0); });
+        if (stop_) return;
+        front.swap(ready_);
+        w = readyW_;
+        h = readyH_;
+        pending_ = false;
+      }
+      std::lock_guard<std::mutex> lock(drawMutex_);
+      draw(front, w, h);
+    }
+  }
+
+  // g_window only changes inside exclusive(), so it is safe to use here.
+  static void draw(const std::vector<uint32_t>& rgba, unsigned width, unsigned height) {
+    if (!g_window) return;
+#ifdef DSNES_SHADERS
+    if (dsnes_shader::ownsWindow()) return;
+#endif
+    if ((int)width != g_windowW || (int)height != g_windowH) {
+      ANativeWindow_setBuffersGeometry(g_window, (int32_t)width, (int32_t)height,
+                                       WINDOW_FORMAT_RGBX_8888);
+      g_windowW = (int)width;
+      g_windowH = (int)height;
+    }
+    ANativeWindow_Buffer buf;
+    if (ANativeWindow_lock(g_window, &buf, nullptr) != 0) return;
+    const size_t columns = std::min<size_t>(width, (size_t)buf.stride);
+    for (unsigned y = 0; y < height && (int)y < buf.height; ++y) {
+      std::memcpy(static_cast<uint32_t*>(buf.bits) + (size_t)y * buf.stride,
+                  rgba.data() + (size_t)y * width, columns * sizeof(uint32_t));
+    }
+    ANativeWindow_unlockAndPost(g_window);
+  }
+
+  std::thread thread_;
+  std::mutex mutex_;      // the fields below
+  std::mutex drawMutex_;  // held while drawing, and to change the window
+  std::condition_variable wake_;
+  std::vector<uint32_t> back_;  // emulation thread only
+  std::vector<uint32_t> ready_;
+  unsigned readyW_ = 0, readyH_ = 0;
+  int waiters_ = 0;
+  bool pending_ = false;
+  bool stop_ = false;
+};
+
+Presenter g_presenter;
+
+void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch) {
+  if (!data || g_skipOutput) return;  // duplicate or fast-forward frame: keep the last one
+  keepPicture(static_cast<const uint8_t*>(data), width, height, pitch);
+  g_frameW = (int)width;
+  g_frameH = (int)height;
+  std::vector<uint32_t>& picture = g_presenter.buffer();
+  picture.resize((size_t)width * height);
+  for (unsigned y = 0; y < height; ++y) {
+    convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * width, width);
+  }
+#ifdef DSNES_SHADERS
+  {
+    std::lock_guard<std::mutex> lock(g_windowMutex);
+    if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
+      dsnes_shader::submit(picture.data(), width, height, width);
+      return;
+    }
+  }
+#endif
+  g_presenter.submit(width, height);
+}
+
+void audioSample(int16_t, int16_t) {}
+
+size_t audioSampleBatch(const int16_t* data, size_t frames) {
+  if (!g_audioOk || g_skipOutput || g_mute) return frames;
+  // Fast-forward: the game's sound speeds up with it, so it can be made
+  // quieter or silent. Silence is still written, it paces the frames.
+  const int vol = g_speed > 1 ? g_fastVolume.load(std::memory_order_relaxed) : 100;
+  g_sound.write(data, (uint32_t)frames, vol);
+  return frames;
+}
+void inputPoll() {}
+
+int16_t inputState(unsigned port, unsigned device, unsigned, unsigned id) {
+  if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
+  const uint32_t b = g_buttons.load(std::memory_order_relaxed);
+  if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)(b & 0xffff);
+  return id < 16 && (b & (1u << id)) ? 1 : 0;
+}
+
+// Before the frames that are only there to go faster: the sound comes first.
+bool soundLow() { return g_audioOk && g_sound.low(); }
+
+// A frame of the game that is neither seen nor heard.
+void hiddenFrame() {
+  applyCheats();
+  g_skipOutput = true;
+  dsnes_blind(true);
+  retro_run();
+  dsnes_blind(false);
+  g_skipOutput = false;
+  recordHistory();
+}
+
+void emuThread(std::string romPath) {
+  retro_set_environment(environment);
+  retro_set_video_refresh(videoRefresh);
+  retro_set_audio_sample(audioSample);
+  retro_set_audio_sample_batch(audioSampleBatch);
+  retro_set_input_poll(inputPoll);
+  retro_set_input_state(inputState);
+  retro_init();
+
+  retro_game_info game{};
+  game.path = romPath.c_str();
+  if (!retro_load_game(&game)) {
+    LOGE("retro_load_game failed: %s", romPath.c_str());
+    g_state = -1;
+    retro_deinit();
+    g_running = false;
+    return;
+  }
+  retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+
+  retro_system_av_info av{};
+  retro_get_system_av_info(&av);
+  double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
+  LOGI("loaded %s, %.4f fps", romPath.c_str(), fps);
+  g_presenter.start();
+  setpriority(PRIO_PROCESS, gettid(), -10);  // the sound waits for this thread, and only for it
+  g_sound.forget();
+  openAudio();
+  bool wasPaused = false;
+  bool wasRewinding = false;
+  g_history.clear();
+  g_historyWait = 0;
+  g_romPatches.forget();
+  g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
+  g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
+  g_lastPicture.clear();
+  g_state = 1;
+
+  using clock = std::chrono::steady_clock;
+  const auto frameTime = std::chrono::duration_cast<clock::duration>(
+      std::chrono::duration<double>(1.0 / fps));
+  auto next = clock::now();
+  auto statStart = clock::now();
+  int frames = 0;
+  double coreTotal = 0;
+
+  while (g_running) {
+    serviceStateRequest();
+    if (g_paused) {
+      if (!wasPaused) closeAudio();  // some phones do not go on well with a stream left waiting
+      if (!wasPaused) saveBattery();  // the system may close the app from here on
+      wasPaused = true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(16));
+      next = clock::now();
+      continue;
+    }
+    if (wasPaused) {
+      wasPaused = false;
+      openAudio();
+    }
+    auto t0 = clock::now();
+    const bool rewinding = g_rewind;
+    if (rewinding != wasRewinding) {
+      wasRewinding = rewinding;
+      g_historyWait = 0;
+      g_sound.drop();
+    }
+    if (rewinding) {
+      rewindFrame();
+    } else {
+      // Fast-forward x2 / x3: extra frames neither drawn nor heard, so the audio clock
+      // still paces one shown frame. A phone that cannot keep up runs fewer of them.
+      for (int extra = g_speed - 1; extra > 0 && !soundLow(); --extra) {
+        hiddenFrame();
+        ++frames;
+      }
+      applyCheats();
+      retro_run();
+      autosave();
+      recordHistory();
+    }
+    followGame();
+    coreTotal += std::chrono::duration<double, std::milli>(clock::now() - t0).count();
+    ++frames;
+
+    auto now = clock::now();
+    double elapsed = std::chrono::duration<double>(now - statStart).count();
+    if (elapsed >= 1.0) {
+      g_fps = (float)(frames / elapsed);
+      g_coreMs = (float)(coreTotal / frames);
+      frames = 0;
+      coreTotal = 0;
+      statStart = now;
+      tendAudio();
+    }
+
+    if (g_audioOk && !rewinding) {
+      // Audio pacing: the sound card's clock decides the speed.
+      const auto silent = clock::now() + std::chrono::seconds(1);
+      while (g_running && !g_paused && g_audioOk && g_sound.full()) {
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
+        if (clock::now() > silent) audioError(g_stream, nullptr, AAUDIO_ERROR_TIMEOUT);  // it asks for nothing
+      }
+      next = clock::now();
+    } else {
+      next += frameTime;
+      if (next < now - frameTime * 4) next = now;  // too far behind: resync
+      std::this_thread::sleep_until(next);
+    }
+  }
+
+  closeAudio();
+  g_presenter.stop();
+  {
+    // Wake a request that came in while stopping.
+    std::lock_guard<std::mutex> lock(g_stateMutex);
+    g_state = 0;
+    g_stateOp = StateOp::None;
+    g_stateOk = false;
+    g_stateCv.notify_all();
+  }
+  g_history.clear();
+  retro_unload_game();  // writes battery saves (.srm)
+  retro_deinit();
+  g_state = 0;
+}
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_start(JNIEnv* env, jclass, jstring rom,
+                                                    jstring saveDir, jstring systemDir) {
+  if (g_running || g_thread.joinable()) return JNI_FALSE;
+  auto str = [env](jstring s) {
+    const char* c = env->GetStringUTFChars(s, nullptr);
+    std::string out(c);
+    env->ReleaseStringUTFChars(s, c);
+    return out;
+  };
+  g_saveDir = str(saveDir);
+  g_systemDir = str(systemDir);
+  g_variables.clear();
+  g_state = 0;
+  g_fps = 0;
+  g_coreMs = 0;
+  g_paused = false;
+  g_speed = 1;
+  g_rewind = false;
+  {
+    std::lock_guard<std::mutex> lock(g_cheatMutex);
+    g_cheats.clear();
+  }
+  g_running = true;
+  const std::string path = str(rom), file = path.substr(path.rfind('/') + 1);
+  g_batteryPath = g_saveDir + '/' + file.substr(0, file.rfind('.')) + ".srm";
+  g_thread = std::thread(emuThread, path);
+  return JNI_TRUE;
+}
+// Where the states saved by themselves go: "<prefix>0" to "<prefix>2". Before nativeStart.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setAutosavePrefix(JNIEnv* env, jclass, jstring prefix) {
+  const char* c = env->GetStringUTFChars(prefix, nullptr);
+  g_autosavePrefix = c;
+  env->ReleaseStringUTFChars(prefix, c);
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setAutosave(JNIEnv*, jclass, jboolean on) { g_autosave = on == JNI_TRUE; }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_stop(JNIEnv*, jclass) {
+  g_running = false;
+  if (g_thread.joinable()) g_thread.join();
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_pause(JNIEnv*, jclass, jboolean paused) {
+  g_paused = paused == JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setSurface(JNIEnv* env, jclass, jobject surface) {
+  g_presenter.exclusive([&] {
+    std::lock_guard<std::mutex> lock(g_windowMutex);
+    /* surfaceChanged hands over the window surfaceCreated already gave: restarting the shader
+       output for it would rebuild the whole filter chain for nothing. */
+    if (surface && g_window) {
+      ANativeWindow* same = ANativeWindow_fromSurface(env, surface);
+      const bool unchanged = same == g_window;
+      ANativeWindow_release(same);
+      if (unchanged) {
+        g_windowW = g_windowH = 0;
+        return;
+      }
+    }
+#ifdef DSNES_SHADERS
+    dsnes_shader::setWindow(nullptr);
+#endif
+    if (g_window) {
+      ANativeWindow_release(g_window);
+      g_window = nullptr;
+    }
+    g_windowW = g_windowH = 0;
+    if (surface) g_window = ANativeWindow_fromSurface(env, surface);
+#ifdef DSNES_SHADERS
+    if (g_window) dsnes_shader::setWindow(g_window);  // takes it over only with a preset set
+#endif
+  });
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setSpeed(JNIEnv*, jclass, jint speed) {
+  g_speed = std::clamp((int)speed, 1, 3);
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setRewind(JNIEnv*, jclass, jboolean on) {
+  g_rewind = on == JNI_TRUE;
+}
+
+// [codes]: offset and value of each byte, in pairs (see dsnes_play::Cheat). Replaces the list.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setCheats(JNIEnv* env, jclass, jintArray codes) {
+  std::vector<jint> raw((size_t)env->GetArrayLength(codes));
+  env->GetIntArrayRegion(codes, 0, (jsize)raw.size(), raw.data());
+  std::vector<dsnes_play::Cheat> cheats;
+  for (size_t i = 0; i + 1 < raw.size(); i += 2) {
+    cheats.push_back({(uint32_t)raw[i], (uint16_t)raw[i + 1]});
+  }
+  std::lock_guard<std::mutex> lock(g_cheatMutex);
+  g_cheats.swap(cheats);
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setFastForwardVolume(JNIEnv*, jclass, jint percent) {
+  g_fastVolume = std::clamp((int)percent, 0, 100);
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setButtons(JNIEnv*, jclass, jint mask) {
+  g_buttons = (uint32_t)mask;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_saveState(JNIEnv* env, jclass, jstring path) {
+  const char* c = env->GetStringUTFChars(path, nullptr);
+  std::string p(c);
+  env->ReleaseStringUTFChars(path, c);
+  return requestState(StateOp::Save, p) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_loadState(JNIEnv* env, jclass, jstring path) {
+  const char* c = env->GetStringUTFChars(path, nullptr);
+  std::string p(c);
+  env->ReleaseStringUTFChars(path, c);
+  return requestState(StateOp::Load, p) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_reset(JNIEnv*, jclass) {
+  return requestState(StateOp::Reset, std::string()) ? JNI_TRUE : JNI_FALSE;
+}
+
+// [state, fps, coreMs, frameWidth, frameHeight, audioOk, underruns]
+JNIEXPORT jfloatArray JNICALL
+Java_com_lacajadeark_Core_stats(JNIEnv* env, jclass) {
+  jfloat v[7] = {(float)g_state.load(), g_fps.load(), g_coreMs.load(),
+                 (float)g_frameW.load(), (float)g_frameH.load(),
+                 g_audioOk ? 1.f : 0.f, (float)g_sound.shorts()};
+  jfloatArray arr = env->NewFloatArray(7);
+  env->SetFloatArrayRegion(arr, 0, 7, v);
+  return arr;
+}
+
+// ---- for the panel ----
+
+// 0 idle, 1 playing, 2 paused.
+JNIEXPORT jint JNICALL
+Java_com_lacajadeark_Core_state(JNIEnv*, jclass) {
+  if (g_state.load() != 1) return 0;
+  return g_paused ? 2 : 1;
+}
+
+// What the panel shows of the game, in lines of fields split by tabs (ark_panel.h). Empty: nothing yet.
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_game(JNIEnv* env, jclass) {
+  g_asked = 10;
+  std::string out;
+  if (g_state.load() == 1) {
+    std::lock_guard<std::mutex> lock(g_shotMutex);
+    if (!g_shotRam.empty()) out = ark::panelText(g_rom, g_shotRam.data(), g_shotVram.data(), g_shotLight);
+  }
+  return env->NewStringUTF(out.c_str());
+}
+
+// The game whose pictures are asked for: known before it is played, for the menus.
+struct Art {
+  ark::Bytes data;
+  ark::Rom rom;
+};
+std::mutex g_artMutex;
+std::shared_ptr<const Art> g_art;
+
+// Takes the ROM in [path] for the pictures. "es" or "en"; empty, and nothing taken, when it is not the game.
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_look(JNIEnv* env, jclass, jstring path) {
+  const char* c = env->GetStringUTFChars(path, nullptr);
+  FILE* f = std::fopen(c, "rb");
+  env->ReleaseStringUTFChars(path, c);
+  auto art = std::make_shared<Art>();
+  if (f) {
+    art->data.resize(0x400000);
+    const size_t n = std::fread(art->data.data(), 1, art->data.size(), f);
+    if (n == art->data.size()) art->rom = ark::Rom(art->data.data(), n);
+    std::fclose(f);
+  }
+  if (!art->rom.ok()) return env->NewStringUTF("");
+  const bool spanish = art->rom.language() == ark::Language::kSpanish;
+  std::lock_guard<std::mutex> lock(g_artMutex);
+  g_art = std::move(art);
+  return env->NewStringUTF(spanish ? "es" : "en");
+}
+
+// A picture, from the ROM ("icon:16", "box"...) or from the game ("area", "world"): width and height, four bytes
+// each, and RGBA. Null when there is none. It may take some milliseconds: not from the main thread.
+JNIEXPORT jbyteArray JNICALL
+Java_com_lacajadeark_Core_pixels(JNIEnv* env, jclass, jstring name) {
+  std::shared_ptr<const Art> art;
+  {
+    std::lock_guard<std::mutex> lock(g_artMutex);
+    art = g_art;
+  }
+  if (!art) return nullptr;
+  const char* c = env->GetStringUTFChars(name, nullptr);
+  const std::string what = c;
+  env->ReleaseStringUTFChars(name, c);
+  ark::Bytes ram, vram;
+  if (g_state.load() == 1) {
+    std::lock_guard<std::mutex> lock(g_shotMutex);
+    ram = g_shotRam;
+    vram = g_shotVram;
+  }
+  const ark::Picture p = ark::panelPicture(art->rom, what, ram, vram);
+  if (p.rgba.empty()) return nullptr;
+  const int32_t head[2] = {p.w, p.h};
+  jbyteArray out = env->NewByteArray((jsize)(sizeof head + p.rgba.size() * 4));
+  if (!out) return nullptr;
+  env->SetByteArrayRegion(out, 0, sizeof head, reinterpret_cast<const jbyte*>(head));
+  env->SetByteArrayRegion(out, sizeof head, (jsize)(p.rgba.size() * 4), reinterpret_cast<const jbyte*>(p.rgba.data()));
+  return out;
+}
+
+}  // extern "C"

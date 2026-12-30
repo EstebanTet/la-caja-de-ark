@@ -1,0 +1,13 @@
+# Créditos
+
+| Qué | De quién | Licencia |
+|---|---|---|
+| Terranigma | Quintet y Enix, 1995 | Suya. No está aquí |
+| Núcleo bsnes-hd (`third_party/bsnes-hd`) | DerKoun, sobre bsnes de Near y otros | GPLv3 |
+| Origen de `emu.cpp` y `shaders/` | DSnes, de sebappz, por medio de El Tesoro de los Rudras | GPLv3 |
+| librashader (se compila aparte) | chyyran y colaboradores | MPL 2.0 o GPLv3 |
+| Filtros de `app/src/main/assets/shaders` | libretro/slang-shaders; el autor de cada uno está en su archivo | La de cada archivo |
+| Dónde guarda sus datos el juego | terranigma-disasm. Se han leído sus notas; no hay código suyo | MIT |
+| Letra Pixelify Sans (`fonts`) | Stefie Justprince | OFL 1.1 |
+
+El icono y la gema del panel están dibujados para esta aplicación.

@@ -1,0 +1,84 @@
+// On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
+// With no ROM, only what can be tested without one.
+#include "../ark_panel.h"
+
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <set>
+
+using namespace ark;
+
+#undef assert
+#define assert(x) ((x) ? (void)0 : (std::printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #x), std::exit(1)))
+
+Bytes blank(const char* title) {
+  Bytes d(0x400000, 0);
+  std::memcpy(d.data() + 0xFFC0, title, 12);
+  return d;
+}
+
+void unpacking() {
+  Bytes d = blank("TERRANIGMA S");
+  // "abc", three back twice over itself, "d", the end.
+  // flags: 1 b, 1 c, 00 10 (4 bytes, 3 back), 1 d, 01 (long: 2 back, 7+... ), 01 end
+  const uint8_t packed[] = {0, 11, 0, 'a', 0b11001010, 'b', 'c', 253, 'd', 0b10000000, 0xFF, 0xF1};
+  std::copy(packed, packed + sizeof packed, d.begin() + 0x100);
+  const Rom r(d.data(), d.size());
+  const Bytes out = r.unpack(0xC00100);
+  // a b c abca d, then 3 bytes from 2 back
+  assert(std::string(out.begin(), out.end()) == "abcabcadada");
+}
+
+void unknown() {
+  const Bytes d = blank("CHRONO TRIGG");
+  const Rom r(d.data(), d.size());
+  assert(!r.ok());
+  assert(!Rom(d.data(), 100).ok());
+  const Bytes ram(0x20000, 0), vram(0x10000, 0);
+  assert(panelText(r, ram.data(), vram.data(), 15).empty());
+  assert(panelPicture(r, "font", ram, vram).rgba.empty());
+}
+
+void nothingPlayed() {
+  // Memory full of nonsense must never read out of place.
+  const Bytes d = blank("TERRANIGMA P");
+  const Rom r(d.data(), d.size());
+  uint32_t seed = 1;
+  for (int turn = 0; turn < 60; ++turn) {
+    Bytes ram(0x20000), vram(0x10000);
+    for (auto& b : ram) b = (uint8_t)((seed = seed * 1103515245 + 12345) >> 16);
+    for (auto& b : vram) b = (uint8_t)((seed = seed * 1103515245 + 12345) >> 16);
+    // Every other time it looks like a game.
+    if (turn & 1) ram[0x656] = 5, ram[0xDEA] = 0, ram[0xDEB] = 0x10, ram[0x47F] = 0, ram[0x47E] = 0x20;
+    if (turn & 2) ram[0x826] = 0, ram[0x827] = (uint8_t)(turn % 9), ram[0x82A] = 0, ram[0x82B] = (uint8_t)(turn % 7);
+    panelText(r, ram.data(), vram.data(), 15);
+    for (const char* name : {"area", "world", "hero", "icon:300", "icon:-1", "x"}) panelPicture(r, name, ram, vram);
+  }
+}
+
+void real(const char* path) {
+  std::ifstream f(path, std::ios::binary);
+  const Bytes d((std::istreambuf_iterator<char>(f)), {});
+  const Rom r(d.data(), d.size());
+  assert(r.ok());
+  const bool es = r.language() == Language::kSpanish;
+  assert(r.itemName(0x10) == (es ? "Bulbo Curativo" : "S.Bulb"));
+  assert(r.itemName(0x81) == (es ? "Lanza Diamante" : "CrySpear"));
+  assert(r.bcd(r.tables().levels + 11, 3) == 38);  // from level 1 to 2
+  for (const char* name : {"icon:16", "font", "box", "spells", "parchment", "roll"}) {
+    const Picture p = panelPicture(r, name, {}, {});
+    assert(p.w > 0 && p.rgba.size() == (size_t)p.w * p.h);
+    assert(std::set<uint32_t>(p.rgba.begin(), p.rgba.end()).size() > 2);
+  }
+  std::printf("%s: %s\n", path, es ? "Spanish" : "English");
+}
+
+int main(int n, char** a) {
+  unpacking();
+  unknown();
+  nothingPlayed();
+  for (int i = 1; i < n; ++i) real(a[i]);
+  std::puts("ok");
+}

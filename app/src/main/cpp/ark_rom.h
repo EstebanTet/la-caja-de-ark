@@ -1,0 +1,466 @@
+// What the panel draws, taken from the player's own ROM: letters, pictures of the things, the
+// rooms of the box, the parchment of the saved games. The app has none of it inside.
+//
+// The formats are documented by the project terranigma-disasm (MIT, docs/CREDITOS.md). This is
+// code of our own. No Android here: tests/ark_test.cpp runs it on a computer.
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ark {
+
+using Bytes = std::vector<uint8_t>;
+
+struct Picture {
+  int w = 0, h = 0;
+  std::vector<uint32_t> rgba;  // red in the low byte
+};
+
+enum class Language { kNone, kSpanish, kEnglish };
+
+/// Where each version keeps what differs between them (addresses of the console).
+struct Tables {
+  uint32_t itemNames;     // 256 words, in bank D2
+  uint32_t words[2];      // dictionaries: $E5 and $E6
+  uint32_t levels;        // 11 bytes a level: experience needed (BCD, 3 bytes) first
+  uint32_t iconPalettes;  // a byte for each thing
+  uint32_t weaponAttack;
+  uint32_t boxPalette, boxBlocks, boxMap1, boxMap2, itemPalettes, wearPalette;
+  uint32_t spellPalette, spellBlocks, spellMap1, spellMap2;
+};
+
+inline const Tables kSpanishTables = {
+    0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
+    0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
+    0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0};
+inline const Tables kEnglishTables = {
+    0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
+    0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
+    0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71};
+
+class Rom {
+ public:
+  Rom() = default;
+  Rom(const uint8_t* data, size_t size) : d_(data), n_(size) {
+    if (n_ < 0x400000) return;
+    const std::string title(reinterpret_cast<const char*>(d_ + 0xFFC0), 12);
+    if (title == "TERRANIGMA S") language_ = Language::kSpanish;
+    if (title == "TERRANIGMA P") language_ = Language::kEnglish;
+  }
+
+  Language language() const { return language_; }
+  bool ok() const { return language_ != Language::kNone; }
+  const Tables& tables() const { return language_ == Language::kSpanish ? kSpanishTables : kEnglishTables; }
+
+  /// HiROM: $C0-$FF whole banks, $80-$BF their upper halves.
+  uint8_t at(uint32_t address) const {
+    const size_t o = address & 0x3FFFFF;
+    return o < n_ ? d_[o] : 0;
+  }
+  uint16_t word(uint32_t a) const { return (uint16_t)(at(a) | at(a + 1) << 8); }
+  uint32_t bcd(uint32_t a, int bytes) const {
+    uint32_t v = 0;
+    for (int i = bytes - 1; i >= 0; --i) v = v * 100 + (at(a + i) >> 4) * 10 + (at(a + i) & 15);
+    return v;
+  }
+
+  /// The one format of packed data (LZ, distances up to 8192).
+  Bytes unpack(uint32_t a) const {
+    const size_t size = word(a + 1);
+    Bytes out;
+    out.reserve(size + 256);
+    out.push_back(at(a + 3));
+    uint32_t p = a + 4;
+    const uint32_t end = a + 0x10000;  // no block is longer: a wrong address ends here
+    int flags = 0, left = 0;
+    const auto bit = [&] {
+      if (!left) flags = at(p++), left = 8;
+      return flags >> --left & 1;
+    };
+    while (out.size() < size && p < end) {
+      if (bit()) {
+        out.push_back(at(p++));
+        continue;
+      }
+      size_t length, back;
+      if (bit()) {
+        const int w = at(p) << 8 | at(p + 1);
+        p += 2;
+        back = 8192 - (w >> 3);
+        length = (w & 7) + 2;
+        if (!(w & 7)) {
+          const int more = at(p++);
+          if (!more) break;
+          length = more + 1;
+        }
+      } else {
+        length = bit() << 1;
+        length = (length | bit()) + 2;
+        back = 256 - at(p++);
+      }
+      if (back > out.size()) break;
+      for (; length; --length) out.push_back(out[out.size() - back]);
+    }
+    out.resize(size);
+    return out;
+  }
+
+  // ---- texts ----
+
+  /// A text of the game in UTF-8, up to its end. Line breaks as spaces.
+  std::string text(uint32_t a, int depth = 0) const {
+    std::string out;
+    for (int i = 0; i < 400; ++i) {
+      const uint8_t c = at(a++);
+      if (c < 0x80) {
+        out += letter(c);
+      } else if ((c == 0xE5 || c == 0xE6) && depth < 2) {
+        const uint32_t table = tables().words[c - 0xE5];
+        out += text((table & 0xFF0000) | word(table + 2 * at(a++)), depth + 1);
+      } else if (c == 0xCF) {
+        out += ' ';
+      } else if (c == 0xC9 || c == 0xC6) {
+        ++a;  // a gap, a colour
+      } else {
+        break;
+      }
+    }
+    return out;
+  }
+
+  /// The name of a thing, without the gaps that centre it.
+  std::string itemName(int id) const {
+    const uint32_t t = tables().itemNames;
+    return trimmed(text((t & 0xFF0000) | word(t + 2 * (id & 0xFF))));
+  }
+
+  static std::string trimmed(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+      if (c == ' ' && (out.empty() || out.back() == ' ')) continue;
+      out += c;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+  }
+
+  const char* letter(uint8_t c) const {
+    static char one[2] = {0, 0};
+    if (c >= 0x21 && c <= 0x3A) return one[0] = (char)('A' + c - 0x21), one;
+    if (c >= 0x41 && c <= 0x5A) return one[0] = (char)('a' + c - 0x41), one;
+    if (c >= 0x63 && c <= 0x6C) return one[0] = (char)('0' + c - 0x63), one;
+    const bool es = language_ == Language::kSpanish;
+    switch (c) {
+      case 0x20: return " ";
+      case 0x3B: return es ? "á" : "ü";
+      case 0x3C: return es ? "é" : "ä";
+      case 0x3D: return es ? "í" : "";
+      case 0x3E: return es ? "ñ" : "ö";
+      case 0x3F: return es ? "ó" : "";
+      case 0x40: return es ? "º" : "ed";
+      case 0x5B: return es ? "ú" : "";
+      case 0x5C: return es ? "ü" : "";
+      case 0x5D: return es ? "¿" : "";
+      case 0x5E: return es ? "¡" : "";
+      case 0x60: return "?";
+      case 0x61: return "(";
+      case 0x62: return ")";
+      case 0x6D: return "!";
+      case 0x6E: return ",";
+      case 0x6F: return ":";
+      case 0x74: case 0x75: return "\"";
+      case 0x76: return "'";
+      case 0x7A: return "*";
+      case 0x7B: return "+";
+      case 0x7C: return "-";
+      case 0x7D: return "/";
+      case 0x7E: return "&";
+      case 0x7F: return ".";
+      default: return "";
+    }
+  }
+
+  /// The 128 letters, 16 in a row, 16x16 each: ink white, its shadow black, the rest clear.
+  Picture font() const {
+    Picture p{256, 128, std::vector<uint32_t>(256 * 128, 0)};
+    for (int c = 0; c < 128; ++c) {
+      for (int q = 0; q < 4; ++q) {
+        for (int y = 0; y < 8; ++y) {
+          const uint32_t a = 0xF68000 + c * 64 + q * 16 + y * 2;
+          for (int x = 0; x < 8; ++x) {
+            const int v = (at(a) >> (7 - x) & 1) | (at(a + 1) >> (7 - x) & 1) << 1;
+            if (v == 1 || v == 2) p.rgba[(c / 16 * 16 + (q >> 1) * 8 + y) * 256 + c % 16 * 16 + (q & 1) * 8 + x] = v == 1 ? 0xFFFFFFFF : 0xFF000000;
+          }
+        }
+      }
+    }
+    return p;
+  }
+
+  // ---- things ----
+
+  /// The picture of a thing in the box, 16x16; 0 is the empty place.
+  Picture icon(int id) const {
+    Picture p{16, 16, std::vector<uint32_t>(256, 0)};
+    constexpr uint32_t frames = 0xEA8000;
+    const uint32_t list = frames + word(frames + 2 * (id & 0xFF));
+    const uint32_t frame = frames + word(list + 2);
+    const uint32_t tiles = 0xE48000 + (word(frame + 0x16) & 0x1FF) * 32;
+    const int row = id ? at(tables().iconPalettes + (id & 0xFF)) & 7 : 0;
+    std::vector<uint32_t> colors(256, 0);
+    itemColors(colors);
+    this->colors(colors, tables().itemPalettes + 0x80, 0x58, 8);
+    for (int q = 0; q < 4; ++q) {
+      for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+          const int c = pixel4([&](uint32_t i) { return at(tiles + (q >> 1) * 0x200 + (q & 1) * 32 + i); }, x, y);
+          if (c) p.rgba[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = colors[row * 16 + c];
+        }
+      }
+    }
+    return p;
+  }
+
+  // ---- rooms of the box, the page of the spells and the parchment ----
+
+  /// The box: 512x512, four rooms. The main one, armour at its right, weapons under it, items.
+  Picture box() const {
+    const Tables& t = tables();
+    return scene(0xE35DD5, t.boxBlocks, t.boxMap1, t.boxMap2, boxColors());
+  }
+
+  /// The red velvet where the spells are kept.
+  Picture spells() const {
+    const Tables& t = tables();
+    std::vector<uint32_t> c(256, 0xFF000000);
+    colors(c, t.spellPalette, 0x10, 0x70);
+    itemColors(c);
+    colors(c, t.itemPalettes + 0x80, 0x58, 8);
+    return scene(0xE52DC4, t.spellBlocks, t.spellMap1, t.spellMap2, c);
+  }
+
+  /// The parchments of the saved games: 256x768.
+  Picture parchment() const;
+
+  /// The roll at both ends of the parchment, 240x24.
+  Picture roll() const {
+    const Bytes tiles = unpack(0xC8777E);
+    std::vector<uint32_t> c(256, 0);
+    colors(c, 0xCF0953, 0xB0, 0x50);
+    Picture p{240, 24, std::vector<uint32_t>(240 * 24, 0)};
+    for (int y = 0; y < 24; ++y) {
+      for (int x = 0; x < 240; ++x) {
+        const int i = x / 16, half = x / 8;
+        int tile = i < 8 ? 2 * i : i < 11 ? 2 * i - 6 : 0x20 + 2 * (i - 11);
+        tile += half % 2 + y / 8 % 2 * 16;
+        if (y >= 16) tile = half < 2 ? 0x28 + half : half == 29 ? 0x39 : 0x38;
+        const int v = pixel4([&](uint32_t n) { return tiles[tile * 32 + n]; }, x & 7, y & 7);
+        if (v) p.rgba[y * 240 + x] = c[14 * 16 + v];
+      }
+    }
+    return p;
+  }
+
+  std::vector<uint32_t> boxColors() const {
+    std::vector<uint32_t> c(256, 0xFF000000);
+    colors(c, tables().boxPalette, 0x10, 0x70);
+    itemColors(c);
+    colors(c, tables().itemPalettes + 0x40, 0x58, 8);
+    return c;
+  }
+
+  void colors(std::vector<uint32_t>& to, uint32_t from, int first, int count) const {
+    for (int i = 0; i < count && first + i < (int)to.size(); ++i) to[first + i] = rgb(word(from + 2 * i));
+  }
+
+  static uint32_t rgb(int c) {
+    const auto up = [](int v) { return (uint32_t)(v << 3 | v >> 2); };
+    return 0xFF000000u | up(c >> 10 & 31) << 16 | up(c >> 5 & 31) << 8 | up(c & 31);
+  }
+
+  template <class Read>
+  static int pixel4(Read read, int x, int y) {
+    const int b = 7 - x;
+    return (read(2 * y) >> b & 1) | (read(2 * y + 1) >> b & 1) << 1 | (read(2 * y + 16) >> b & 1) << 2 | (read(2 * y + 17) >> b & 1) << 3;
+  }
+
+  // ---- maps, by their load script ----
+
+  /// What a map loads, as the console would have it in its memory.
+  struct Loaded {
+    Bytes vram = Bytes(0x10000), blocks[2] = {Bytes(0x1000), Bytes(0x1000)}, words[2];
+    int w[2] = {0, 0}, h[2] = {0, 0};  // in blocks of 16
+    std::vector<uint32_t> colors = std::vector<uint32_t>(256, 0xFF000000);
+  };
+
+  Loaded load(int map) const {
+    Loaded m;
+    uint32_t p = pointer(0xC6959C + 3 * map);
+    int then = 0;  // the script that goes after this one
+    for (int steps = 0; p && steps < 400; ++steps) {
+      const uint8_t command = at(p++);
+      if (!command) {
+        if (!then) break;
+        p = pointer(0xC6A28C + 3 * then);
+        then = 0;
+      } else
+      if (command == 0x80) {
+        const int from = at(p), to = at(p + 1), layer = at(p + 2);
+        const uint32_t source = asset(p + 3);
+        const int vram = (at(p + 6) & 0x7E) << 9;
+        p += 8;
+        if (layer == 0xFF) continue;  // mode 7: no parchment there
+        const Bytes tiles = unpack(source);
+        for (size_t i = (size_t)from * 512, o = vram; i < std::min<size_t>(tiles.size(), (size_t)to * 512) && o < m.vram.size(); ++i, ++o) m.vram[o] = tiles[i];
+      } else if (command == 0x40) {
+        const int from = at(p), to = at(p + 1), first = at(p + 2);
+        colors(m.colors, asset(p + 3) + 2 * from, first, to - from);
+        p += 6;
+      } else if (command == 0x20) {
+        const int from = at(p) & 0x7F, to = at(p + 1), first = at(p + 2), layer = at(p + 3);
+        const bool plain = at(p) & 0x80;
+        const uint32_t source = asset(p + 4);
+        p += 7;
+        if (layer & 0x80) continue;
+        Bytes blocks;
+        if (plain) for (int i = 0; i < to * 64; ++i) blocks.push_back(at(source + i));
+        else blocks = unpack(source);
+        for (int l = 0; l < 2; ++l) {
+          if (!(layer & (1 << l))) continue;
+          for (size_t i = (size_t)from * 64, o = (size_t)first * 64; i < std::min<size_t>(blocks.size(), (size_t)to * 64) && o < 0x1000; ++i, ++o) m.blocks[l][o] = blocks[i];
+        }
+      } else if (command == 0x10) {
+        const int layer = at(p);
+        const uint32_t source = asset(p + 1);
+        p += 4;
+        for (int l = 0; l < 2; ++l) {
+          if (layer & 0x80 || !(layer & (1 << l))) continue;
+          m.w[l] = at(source) * 16, m.h[l] = at(source + 1) * 16;
+          m.words[l] = unpack(source + 2);
+        }
+      } else if (command == 0x04) {
+        p += 5;
+      } else if (command == 0x02) {
+        p += 5;
+      } else if (command == 0x01) {
+        p += 6;
+      } else if (command == 0x08) {
+        const uint8_t what = at(p++);
+        if (what == 0xFF) p = pointer(0xC6A28C + 3 * word(p));
+        else if (what == 0xFE || what == 0xFC) p += 2;
+        else if (what == 0xFA) then = word(p), p += 2;
+        else if (what == 0xFD) p += 4;
+        else if (what == 0x00) p += 2;
+        else if (what != 0xFB) break;  // calls: not in the maps drawn here
+      } else {
+        break;
+      }
+    }
+    return m;
+  }
+
+ private:
+  uint32_t pointer(uint32_t a) const { return at(a + 2) ? word(a) | at(a + 2) << 16 : 0; }
+
+  /// An address in a load script: counted in half banks from the script's own.
+  uint32_t asset(uint32_t p) const {
+    const uint32_t v = word(p) | at(p + 2) << 16;
+    const uint32_t bank = ((p >> 16) + (v >> 15)) & 0xFF;
+    return bank << 16 | (v & 0x7FFF) | (bank < 0xC0 ? 0x8000 : 0);
+  }
+
+  void itemColors(std::vector<uint32_t>& c) const {
+    const Tables& t = tables();
+    for (int i = 0; i < 4; ++i) colors(c, t.itemPalettes + 0x20 * i, 0x18 + 0x10 * i, 8);
+    colors(c, t.wearPalette, 0x68, 8);
+  }
+
+  Picture scene(uint32_t tiles, uint32_t blocks, uint32_t map1, uint32_t map2, const std::vector<uint32_t>& colors) const;
+
+  const uint8_t* d_ = nullptr;
+  size_t n_ = 0;
+  Language language_ = Language::kNone;
+};
+
+/// Two layers of 16x16 blocks, the second one behind.
+struct Layers {
+  const uint8_t* vram;       // tiles from byte 0
+  const uint8_t* blocks[2];  // 8 bytes each: four words, tile and its attributes
+  const uint8_t* words[2];   // row by row over the whole width; bits 0-8: the block
+  int w, h;                  // in blocks
+  int w2, h2;                // of the second layer; 0: there is none
+  const uint32_t* colors;
+};
+
+/// Draws the blocks from (x0, y0) on, [w]x[h] of them, each in [size] pixels: 16, 8 or 4.
+inline Picture drawLayers(const Layers& m, int x0, int y0, int w, int h, int size = 16) {
+  const int step = 16 / size;
+  Picture p{w * size, h * size, std::vector<uint32_t>((size_t)w * h * size * size, m.colors[0])};
+  uint32_t block[256];
+  for (int by = 0; by < h; ++by) {
+    for (int bx = 0; bx < w; ++bx) {
+      std::fill(block, block + 256, m.colors[0]);
+      for (int l = 1; l >= 0; --l) {
+        const int lw = l ? m.w2 : m.w, lh = l ? m.h2 : m.h;
+        if (x0 + bx >= lw || y0 + by >= lh) continue;
+        const uint8_t* at = m.words[l] + 2 * ((y0 + by) * lw + x0 + bx);
+        const uint8_t* four = m.blocks[l] + 8 * ((at[0] | at[1] << 8) & 0x1FF);
+        for (int q = 0; q < 4; ++q) {
+          const int tile = four[2 * q] | four[2 * q + 1] << 8;
+          const uint8_t* bits = m.vram + (tile & 0x3FF) * 32;
+          const uint32_t* row = m.colors + (tile >> 10 & 7) * 16;
+          for (int y = 0; y < 8; ++y) {
+            const int from = tile & 0x8000 ? 7 - y : y;
+            if (!(bits[2 * from] | bits[2 * from + 1] | bits[2 * from + 16] | bits[2 * from + 17])) continue;
+            for (int x = 0; x < 8; ++x) {
+              const int c = Rom::pixel4([&](uint32_t i) { return bits[i]; }, tile & 0x4000 ? 7 - x : x, from);
+              if (c) block[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = row[c];
+            }
+          }
+        }
+      }
+      for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+          uint32_t sum[3] = {0, 0, 0};
+          for (int i = 0; i < step * step; ++i) {
+            const uint32_t c = block[(y * step + i / step) * 16 + x * step + i % step];
+            for (int k = 0; k < 3; ++k) sum[k] += c >> (8 * k) & 0xFF;
+          }
+          uint32_t c = 0xFF000000u;
+          for (int k = 0; k < 3; ++k) c |= sum[k] / (step * step) << (8 * k);
+          p.rgba[(size_t)(by * size + y) * p.w + bx * size + x] = c;
+        }
+      }
+    }
+  }
+  return p;
+}
+
+inline Picture Rom::scene(uint32_t tiles, uint32_t blocks, uint32_t map1, uint32_t map2, const std::vector<uint32_t>& colors) const {
+  Bytes vram = unpack(tiles), b = unpack(blocks), one = unpack(map1), two = unpack(map2);
+  // The size, in screens, stands in front of the packed words.
+  const int w = at(map1 - 2) * 16, h = at(map1 - 1) * 16, w2 = at(map2 - 2) * 16, h2 = at(map2 - 1) * 16;
+  vram.resize(0x10000);
+  b.resize(0x1000);
+  one.resize((size_t)w * h * 2);
+  two.resize((size_t)w2 * h2 * 2);
+  return drawLayers({vram.data(), {b.data(), b.data()}, {one.data(), two.data()}, w, h, w2, h2, colors.data()}, 0, 0, w, h);
+}
+
+inline Picture Rom::parchment() const {
+  Loaded m = load(4);
+  if (!m.w[0]) return {};
+  // The game puts these tiles there by itself: they are also those of the plans of the dungeons.
+  const Bytes tiles = unpack(0xED9543);
+  std::copy(tiles.begin(), tiles.end(), m.vram.begin());
+  m.words[0].resize((size_t)m.w[0] * m.h[0] * 2);
+  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[0].data()}, {m.words[0].data(), nullptr}, m.w[0], m.h[0], 0, 0, m.colors.data()}, 0, 0, m.w[0], m.h[0]);
+}
+
+}  // namespace ark

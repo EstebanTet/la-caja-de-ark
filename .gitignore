@@ -1,0 +1,22 @@
+# Nunca subir ROM, parches de terceros, partidas ni claves
+*.sfc
+*.smc
+*.ips
+*.bps
+*.srm
+*.state
+*.zip
+*.jks
+*.keystore
+*.pass
+
+.gradle/
+.kotlin/
+.idea/
+.cxx/
+*.iml
+build/
+local.properties
+
+# librashader, compilada con tools/build_librashader.sh
+app/src/main/jniLibs/

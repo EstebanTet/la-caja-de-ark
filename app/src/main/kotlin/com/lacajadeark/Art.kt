@@ -1,0 +1,328 @@
+package com.lacajadeark
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+import java.text.Normalizer
+
+/**
+ * Draws with what is in the player's own game: its letters, the wood, the marble and the velvet of Ark's Box, and
+ * the parchment of the saved games. Everything in points of the game; the canvas makes them as big as needed.
+ * Without a game yet ([game] null) it paints flat colours and writes with [letters].
+ */
+class Art(private val game: Game?, private val letters: Typeface?, private val spanish: Boolean) {
+    enum class Ink(val light: Int, val shadow: Int) {
+        BROWN(rgb(62, 38, 20), rgb(196, 170, 112)),
+        CREAM(rgb(250, 240, 206), rgb(48, 30, 18)),
+        GOLD(rgb(255, 206, 60), rgb(60, 28, 12)),
+        FAINT(rgb(176, 150, 112), rgb(30, 18, 12)),
+        PALE(rgb(130, 100, 62), rgb(190, 164, 108)),
+    }
+
+    private val font = game?.picture("font")
+    private val box = game?.picture("box")
+    private val spells = game?.picture("spells")
+    private val parchment = game?.picture("parchment")
+    private val roll = game?.picture("roll")
+    private val icons = HashMap<Int, Bitmap?>()
+    private val sheets = HashMap<Ink, Bitmap>()
+
+    private val sharp = Paint().apply { isFilterBitmap = false }
+    private val smooth = Paint().apply { isFilterBitmap = true }
+    private val flat = Paint()
+    private val write = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = letters; textSize = 15f }
+    private val from = Rect()
+    private val to = RectF()
+
+    // ---- letters ----
+
+    private val left = IntArray(128)
+    private val wide = IntArray(128)
+
+    init {
+        font?.let { f ->
+            val dots = IntArray(256 * 128).also { f.getPixels(it, 0, 256, 0, 0, 256, 128) }
+            for (n in 0 until 128) {
+                val columns = (0 until 16).filter { x -> (0 until 16).any { y -> dots[(n / 16 * 16 + y) * 256 + n % 16 * 16 + x] != 0 } }
+                left[n] = columns.firstOrNull() ?: 0
+                wide[n] = if (columns.isEmpty()) 0 else columns.last() - columns.first() + 1
+            }
+            for (ink in Ink.entries) {
+                val colored = IntArray(dots.size) { i ->
+                    when (dots[i]) {
+                        Color.WHITE -> if (ink == Ink.GOLD) GOLDS[((i / 256 % 16 - 3) / 3).coerceIn(0, 3)] else ink.light
+                        Color.BLACK -> ink.shadow
+                        else -> 0
+                    }
+                }
+                sheets[ink] = Bitmap.createBitmap(colored, 256, 128, Bitmap.Config.ARGB_8888)
+            }
+        }
+    }
+
+    /** Place of a letter in the game's font; -1 for a gap. */
+    private fun place(c: Char): Int = when (c) {
+        in 'A'..'Z' -> 0x21 + (c - 'A')
+        in 'a'..'z' -> 0x41 + (c - 'a')
+        in '0'..'9' -> 0x63 + (c - '0')
+        else -> (if (spanish) SPANISH[c] else ENGLISH[c]) ?: SIGNS[c] ?: run {
+            val bare = Normalizer.normalize(c.toString(), Normalizer.Form.NFD)[0]
+            if (bare != c) place(bare) else -1
+        }
+    }
+
+    fun width(text: String): Float {
+        if (font == null) return write.measureText(text)
+        var x = 0
+        for (c in text) x += place(c).let { if (it < 0) GAP else wide[it] + 1 }
+        return x.toFloat()
+    }
+
+    /** With the top of the 16 rows of a letter at [y]. Returns where it ends. */
+    fun text(on: Canvas, text: String, x: Float, y: Float, ink: Ink = Ink.CREAM): Float {
+        val sheet = sheets[ink]
+        if (sheet == null) {
+            write.color = if (ink == Ink.PALE) Ink.BROWN.light else ink.light
+            on.drawText(text, x, y + 13, write)
+            return x + write.measureText(text)
+        }
+        var at = x
+        for (c in text) {
+            val n = place(c)
+            if (n < 0) {
+                at += GAP
+                continue
+            }
+            val sx = n % 16 * 16 + left[n]
+            from.set(sx, n / 16 * 16, sx + wide[n], n / 16 * 16 + 16)
+            to.set(at, y, at + wide[n], y + 16)
+            on.drawBitmap(sheet, from, to, sharp)
+            at += wide[n] + 1
+        }
+        return at
+    }
+
+    fun centred(on: Canvas, text: String, middle: Float, y: Float, ink: Ink = Ink.CREAM) =
+        text(on, text, Math.round(middle - width(text) / 2).toFloat(), y, ink)
+
+    /** In lines no wider than [most], cut between words. */
+    fun lines(text: String, most: Float): List<String> {
+        val out = mutableListOf("")
+        for (word in text.split(' ')) {
+            val longer = if (out.last().isEmpty()) word else "${out.last()} $word"
+            if (width(longer) <= most || out.last().isEmpty()) out[out.lastIndex] = longer else out += word
+        }
+        return out
+    }
+
+    // ---- materials ----
+
+    private fun tile(on: Canvas, picture: Bitmap?, part: Rect, x0: Float, y0: Float, x1: Float, y1: Float, instead: Int) {
+        if (picture == null) {
+            flat.color = instead
+            on.drawRect(x0, y0, x1, y1, flat)
+            return
+        }
+        var y = y0
+        while (y < y1) {
+            val h = minOf(part.height().toFloat(), y1 - y)
+            var x = x0
+            while (x < x1) {
+                val w = minOf(part.width().toFloat(), x1 - x)
+                piece(on, picture, part.left, part.top, w, h, x, y)
+                x += w
+            }
+            y += h
+        }
+    }
+
+    private fun piece(on: Canvas, picture: Bitmap, sx: Int, sy: Int, w: Float, h: Float, x: Float, y: Float) {
+        // Parts of a point only at the edges of a window: never seen.
+        from.set(sx, sy, sx + Math.ceil(w.toDouble()).toInt(), sy + Math.ceil(h.toDouble()).toInt())
+        to.set(x, y, x + from.width(), y + from.height())
+        on.drawBitmap(picture, from, to, sharp)
+    }
+
+    fun fill(on: Canvas, color: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+        flat.color = color
+        on.drawRect(x0, y0, x1, y1, flat)
+    }
+
+    /** A line of one point around, inside the limits. */
+    fun edge(on: Canvas, color: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+        fill(on, color, x0, y0, x1, y0 + 1)
+        fill(on, color, x0, y1 - 1, x1, y1)
+        fill(on, color, x0, y0 + 1, x0 + 1, y1 - 1)
+        fill(on, color, x1 - 1, y0 + 1, x1, y1 - 1)
+    }
+
+    /** A board of the furniture in the Box. */
+    fun wood(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, chosen: Boolean = false, dark: Boolean = false) {
+        tile(on, box, WOOD, x0, y0, x1, y1, rgb(184, 104, 48))
+        if (dark) fill(on, 0x80000000.toInt(), x0, y0, x1, y1)
+        edge(on, rgb(40, 20, 16), x0, y0, x1, y1)
+        if (!dark) {
+            fill(on, rgb(240, 184, 104), x0 + 1, y0 + 1, x1 - 1, y0 + 2)
+            fill(on, rgb(104, 56, 32), x0 + 1, y1 - 2, x1 - 1, y1 - 1)
+        }
+        if (chosen) {
+            edge(on, GOLDS[1], x0, y0, x1, y1)
+            edge(on, GOLDS[3], x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        }
+    }
+
+    /** Only the board, for the borders. */
+    fun planks(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, box, WOOD, x0, y0, x1, y1, rgb(184, 104, 48))
+
+    /** The paper alone. */
+    fun paper(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, parchment, PAPER, x0, y0, x1, y1, rgb(126, 106, 64))
+
+    /** An open parchment with its two rolls. */
+    fun parchment(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+        paper(on, x0 + 10, y0 + 12, x1 - 10, y1 - 12)
+        tile(on, parchment, LEFT_EDGE, x0 + 8, y0 + 12, x0 + 22, y1 - 12, rgb(74, 64, 40))
+        tile(on, parchment, RIGHT_EDGE, x1 - 22, y0 + 12, x1 - 8, y1 - 12, rgb(74, 64, 40))
+        for (y in listOf(y0, y1 - 23)) {
+            val r = roll
+            if (r == null) {
+                fill(on, rgb(206, 184, 124), x0, y + 2, x1, y + 21)
+                edge(on, rgb(92, 72, 40), x0, y + 2, x1, y + 21)
+                continue
+            }
+            val end = minOf(50f, (x1 - x0) / 2)
+            var x = x0 + end
+            while (x < x1 - end) {
+                val w = minOf(136f, x1 - end - x)
+                piece(on, r, 52, 0, w, 23f, x, y)
+                x += w
+            }
+            piece(on, r, 0, 0, end, 23f, x0, y)
+            piece(on, r, 240 - end.toInt(), 0, end, 23f, x1 - end, y)
+        }
+    }
+
+    /** A dark hole in the wood for a thing. */
+    fun slot(on: Canvas, x: Float, y: Float, size: Float) {
+        fill(on, rgb(24, 16, 14), x, y, x + size, y + size)
+        edge(on, rgb(150, 74, 34), x, y, x + size, y + size)
+        fill(on, rgb(70, 34, 22), x + 1, y + 1, x + size - 1, y + 2)
+    }
+
+    fun chosen(on: Canvas, x: Float, y: Float, size: Float) {
+        edge(on, GOLDS[0], x - 1, y - 1, x + size + 1, y + size + 1)
+        edge(on, GOLDS[3], x - 2, y - 2, x + size + 2, y + size + 2)
+    }
+
+    /** The marble hall of the Box, as wide as it is asked, with its top at [y]. */
+    fun hall(on: Canvas, width: Float, y: Float, main: Boolean, rows: Float) {
+        val b = box
+        if (b == null) {
+            fill(on, rgb(24, 16, 14), 0f, y, width, y + rows)
+            return
+        }
+        val sx = if (main) 0 else 256
+        val sy = if (main) HALL_TOP else 256 + HALL_TOP
+        val start = Math.round((width - 256) / 2).toFloat()
+        val tall = minOf(rows, 216f)
+        // At the sides, the same hall in a mirror.
+        for ((x, turned) in listOf(start - 256 to true, start + 256 to true, start to false)) {
+            on.save()
+            if (turned) on.scale(-1f, 1f, x + 128, 0f)
+            piece(on, b, if (turned) 256 else sx, if (turned) 256 + HALL_TOP else sy, 256f, tall, x, y)
+            on.restore()
+        }
+    }
+
+    /** The red velvet of the spells, 256 wide and 178 tall, with more velvet at the sides. */
+    fun velvet(on: Canvas, width: Float, y: Float, rows: Float = 178f) {
+        val s = spells ?: return fill(on, rgb(120, 12, 12), 0f, y, width, y + rows)
+        val x = Math.round((width - 256) / 2).toFloat()
+        for ((at, turned) in listOf(x - 256 to true, x + 256 to true, x to false)) {
+            on.save()
+            if (turned) on.scale(-1f, 1f, at + 128, 0f)
+            piece(on, s, 0, HALL_TOP, 256f, rows, at, y)
+            on.restore()
+        }
+    }
+
+    /** Only cloth, for the borders. */
+    fun cloth(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, spells, CLOTH, x0, y0, x1, y1, rgb(150, 16, 16))
+
+    /** A column of the hall, for the borders: 20 wide, 178 tall. */
+    fun column(on: Canvas, x: Float, y: Float) {
+        box?.let { piece(on, it, 256, 256 + HALL_TOP, 20f, 178f, x, y) }
+    }
+
+    /** Something of the main room: the parchment on its easel, the chest, the open book. */
+    fun thing(on: Canvas, what: Rect, middle: Float, centre: Float) {
+        val w = what.width()
+        val h = what.height()
+        val x = Math.round(middle - w / 2f).toFloat()
+        val y = Math.round(centre - h / 2f).toFloat()
+        edge(on, rgb(40, 20, 16), x - 1, y - 1, x + w + 1, y + h + 1)
+        box?.let { piece(on, it, what.left, what.top, w.toFloat(), h.toFloat(), x, y) }
+    }
+
+    fun icon(on: Canvas, id: Int, x: Float, y: Float, size: Float) {
+        val picture = icons.getOrPut(id) { game?.picture("icon:$id") } ?: return
+        to.set(x, y, x + size, y + size)
+        on.drawBitmap(picture, null, to, sharp)
+    }
+
+    fun picture(on: Canvas, picture: Bitmap, part: Rect?, x0: Float, y0: Float, x1: Float, y1: Float, soft: Boolean) {
+        to.set(x0, y0, x1, y1)
+        on.drawBitmap(picture, part, to, if (soft) smooth else sharp)
+    }
+
+    /** A cut gem, 9 by 11. Not the game's: ours. */
+    fun gem(on: Canvas, x: Float, y: Float) = GEM.forEachIndexed { row, line ->
+        line.forEachIndexed { column, c ->
+            val color = when (c) {
+                '#' -> rgb(60, 28, 12)
+                'a' -> GOLDS[0]
+                'b' -> GOLDS[1]
+                'c' -> GOLDS[2]
+                'd' -> GOLDS[3]
+                else -> return@forEachIndexed
+            }
+            fill(on, color, x + column, y + row, x + column + 1, y + row + 1)
+        }
+    }
+
+    companion object {
+        fun rgb(r: Int, g: Int, b: Int) = Color.rgb(r, g, b)
+        val GOLDS = intArrayOf(rgb(255, 238, 120), rgb(255, 206, 60), rgb(244, 150, 36), rgb(206, 92, 24))
+
+        /** The game shows the rooms of the Box from this row on. */
+        private const val HALL_TOP = 5
+        private const val GAP = 5
+        private val WOOD = Rect(50, 81, 78, 91)
+        private val PAPER = Rect(48, 400, 208, 640)
+        private val LEFT_EDGE = Rect(20, 400, 34, 640)
+        private val RIGHT_EDGE = Rect(222, 400, 236, 640)
+        private val CLOTH = Rect(28, 54, 44, 68)
+        val EASEL = Rect(176, 127, 192, 153)
+        val CHEST = Rect(128, 96, 144, 112)
+        val BOOK = Rect(128, 126, 144, 137)
+        private val SPANISH = mapOf('á' to 0x3B, 'é' to 0x3C, 'í' to 0x3D, 'ñ' to 0x3E, 'ó' to 0x3F, 'º' to 0x40, 'ú' to 0x5B, 'ü' to 0x5C, '¿' to 0x5D, '¡' to 0x5E)
+        private val ENGLISH = mapOf('ü' to 0x3B, 'ä' to 0x3C, 'ö' to 0x3E)
+        private val SIGNS = mapOf('?' to 0x60, '(' to 0x61, ')' to 0x62, '!' to 0x6D, ',' to 0x6E, ':' to 0x6F, '"' to 0x74, '\'' to 0x76, '*' to 0x7A, '+' to 0x7B, '-' to 0x7C, '/' to 0x7D, '&' to 0x7E, '.' to 0x7F)
+        private val GEM = listOf(
+            "..#####..",
+            ".#aabbc#.",
+            "#aabbbcc#",
+            "#a######d",
+            "#aabbccd#",
+            "#aabbccd#",
+            ".#abbcd#.",
+            ".#abbcd#.",
+            "..#abd#..",
+            "...#b#...",
+            "....#....",
+        )
+    }
+}

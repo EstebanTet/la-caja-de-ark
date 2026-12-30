@@ -1,0 +1,69 @@
+package com.lacajadeark
+
+import android.graphics.Bitmap
+import android.view.Surface
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** The game as the screens see it: its data and its pictures. */
+interface Game {
+    /** Lines of fields split by tabs, see cpp/ark_panel.h; empty with nothing being played. */
+    fun text(): String
+
+    /** By its name in cpp/ark_panel.h. Not from the main thread while playing: it may take some milliseconds. */
+    fun picture(name: String): Bitmap?
+}
+
+/** The emulator, cpp/emu.cpp. */
+object Core : Game {
+    init {
+        System.loadLibrary("ark")
+    }
+
+    @JvmStatic external fun start(rom: String, saveDir: String, systemDir: String): Boolean
+    @JvmStatic external fun stop()
+    @JvmStatic external fun pause(paused: Boolean)
+    @JvmStatic external fun setSurface(surface: Surface?)
+    /** Bits of [Button]. */
+    @JvmStatic external fun setButtons(mask: Int)
+    @JvmStatic external fun setSpeed(speed: Int)
+    @JvmStatic external fun setRewind(on: Boolean)
+    @JvmStatic external fun setFastForwardVolume(percent: Int)
+    /** Before [start]: three states that the game leaves by itself, "<prefix>0" to "<prefix>2". */
+    @JvmStatic external fun setAutosavePrefix(prefix: String)
+    @JvmStatic external fun setAutosave(on: Boolean)
+
+    // These wait for the game: not from the main thread.
+    @JvmStatic external fun saveState(path: String): Boolean
+    @JvmStatic external fun loadState(path: String): Boolean
+    @JvmStatic external fun reset(): Boolean
+
+    /** 0 nothing, 1 playing, 2 paused. */
+    @JvmStatic external fun state(): Int
+    /** State (-1: the game did not start), frames a second, milliseconds each, width, height, sound, gaps in it. */
+    @JvmStatic external fun stats(): FloatArray
+
+    /** Takes the pictures from this ROM. "es" or "en"; empty when it is not the game. */
+    @JvmStatic external fun look(path: String): String
+    @JvmStatic private external fun game(): String
+    @JvmStatic private external fun pixels(name: String): ByteArray?
+
+    @JvmStatic external fun shadersAvailable(): Boolean
+    /** A preset of assets/shaders, or "" for none; from the next surface on. */
+    @JvmStatic external fun setShader(path: String)
+
+    override fun text() = game()
+    override fun picture(name: String) = pixels(name)?.let(::bitmapOf)
+}
+
+/** Width and height, four bytes each, and RGBA. */
+fun bitmapOf(raw: ByteArray): Bitmap? {
+    val data = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+    val w = data.int
+    val h = data.int
+    if (w <= 0 || h <= 0 || data.remaining() < w * h * 4) return null
+    val dots = IntArray(w * h)
+    data.asIntBuffer().get(dots)
+    for (i in dots.indices) dots[i] = dots[i].let { it and 0xFF00FF00.toInt() or (it shr 16 and 0xFF) or (it and 0xFF shl 16) }
+    return Bitmap.createBitmap(dots, w, h, Bitmap.Config.ARGB_8888)
+}

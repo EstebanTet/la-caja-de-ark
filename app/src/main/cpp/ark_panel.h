@@ -1,0 +1,66 @@
+// What the bottom screen asks for: the game in lines of text, and pictures by their name.
+#pragma once
+
+#include <cstdlib>
+
+#include "ark_game.h"
+
+namespace ark {
+
+/// Lines of fields split by tabs:
+///   "l", es or en
+///   "s", 1 playing, 1 in the world, 1 the player has the control, 1 the box is there, level, life, its most,
+///        experience, what is missing for the next level, gems, number of the map
+///   "m", number that changes with the picture of the place, its width and height in blocks of 16 pixels,
+///        column and row of the player in pixels, left, right, top and bottom of the room in pixels
+///   "n", name of the place as the game gives it, if it does
+///   "a", thing, weapon and armour in use
+///   "i", page (0 things, 1 weapons, 2 armour, 3 spells), place in it, number, how many, name
+inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light) {
+  const Game g(rom, ram);
+  if (!rom.ok()) return {};
+  std::string out = std::string("l\t") + (rom.language() == Language::kSpanish ? "es" : "en") + '\n';
+  const auto line = [&](char what, std::initializer_list<long> values) {
+    out += what;
+    for (long v : values) out += '\t' + std::to_string(v);
+    out += '\n';
+  };
+  const bool playing = g.playing();
+  line('s', {playing, g.world(), g.free(), g.flag(0xFE), g.level(), g.life(), g.maxLife(), (long)g.experience(), (long)g.toNext(), (long)g.gems(), g.map()});
+  if (!playing) return out;
+  const int p = g.player();
+  if (light > 11) {  // halfway from one place to another nothing of this goes together
+    line('m', {(long)g.mapPrint(vram), g.width(), g.height(), g.word(p), g.word(p + 2), g.word(0x874), g.word(0x878), g.word(0x876), g.word(0x87A)});
+  }
+  if (!g.world()) out += "n\t" + g.place() + '\n';
+  line('a', {g.byte(0x648), g.byte(0x64A), g.byte(0x64C)});
+  for (int page = 0; page < 4; ++page) {
+    int place = 0;
+    for (const auto& [id, count] : g.bag(page)) {
+      if (id && id < 0xC0) {
+        out += "i\t" + std::to_string(page) + '\t' + std::to_string(place) + '\t' + std::to_string(id) + '\t' + std::to_string(count) + '\t' + rom.itemName(id) + '\n';
+      }
+      ++place;
+    }
+  }
+  return out;
+}
+
+/// "icon:<number>", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
+inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes& ram, const Bytes& vram) {
+  if (!rom.ok()) return {};
+  if (name.rfind("icon:", 0) == 0) return rom.icon(std::atoi(name.c_str() + 5));
+  if (name == "font") return rom.font();
+  if (name == "box") return rom.box();
+  if (name == "spells") return rom.spells();
+  if (name == "parchment") return rom.parchment();
+  if (name == "roll") return rom.roll();
+  if (ram.size() < 0x20000 || vram.size() < 0x10000) return {};
+  const Game g(rom, ram.data());
+  if (name == "hero") return g.hero(vram.data());
+  if (name == "area") return g.area(vram.data());
+  if (name == "world") return g.globe(vram.data());
+  return {};
+}
+
+}  // namespace ark

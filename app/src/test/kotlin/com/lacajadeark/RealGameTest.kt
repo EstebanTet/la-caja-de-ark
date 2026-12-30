@@ -1,0 +1,129 @@
+package com.lacajadeark
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.SurfaceTexture
+import android.os.Looper
+import android.view.Surface
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * The real emulator (tools/taller/ordenador) with a real copy of the game: ARK_REAL is a folder with es.sfc, en.sfc and
+ * village.st, a state of the Spanish one in Ark's house. To be run alone: --tests '*RealGameTest'.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w310dp-h270dp-xxxhdpi")
+class RealGameTest {
+    private val real = System.getenv("ARK_REAL")?.let(::File)
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15000
+        while (!done()) {
+            assertTrue(what, System.currentTimeMillis() < end)
+            Thread.sleep(10)
+        }
+    }
+
+    private fun save(picture: Bitmap?, name: String) = System.getenv("ARK_SHOTS")?.let { dir ->
+        File(dir, name).outputStream().use { picture!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun plays() {
+        assumeTrue(real != null)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val files = Files(activity.filesDir, activity.noBackupFilesDir.resolve("roms"))
+        for (language in listOf("es", "en")) assertEquals(language to true, File(real, "$language.sfc").inputStream().use { files.take(it, Core::look) })
+        assertEquals("", Core.look(File(real, "village.st").path))
+
+        // Spanish, in the house where the game begins.
+        assertEquals("es", Core.look(files.rom("es").path))
+        Core.setSurface(Surface(SurfaceTexture(0)))
+        assertTrue(Core.start(files.rom("es").path, files.saves.path, activity.filesDir.path))
+        until("on") { Core.state() == 1 }
+        assertTrue(Core.loadState(File(real, "village.st").path))
+        until("in the house") { State.of(Core.text()).let { it.playing && it.area != null && it.map == 0x10 } }
+        val before = State.of(Core.text())
+        assertEquals("es" to 28, before.language to before.life)
+
+        Thread.sleep(2200)
+        val fps = Core.stats()[1]
+        assertTrue("$fps a second", fps in 47f..53f)
+
+        // Ark walks; the state kept before brings him back, and so does going back in time.
+        val kept = files.state("es", Slot.S1)
+        assertTrue(Core.saveState(kept.path))
+        assertTrue(files.picture(kept).length() == 256 * 224 * 2L && files.canContinue("es").not())
+        fun x() = State.of(Core.text()).area?.x ?: -1
+        val from = x()
+        fun walk() {
+            Core.setButtons(1 shl Button.RIGHT.bit)
+            Thread.sleep(500)
+            Core.setButtons(0)
+            until("walked") { x() > from + 4 }
+        }
+        walk()
+        assertTrue(Core.loadState(kept.path))
+        until("back") { x() == from }
+        walk()
+        Core.setRewind(true)
+        until("rewound") { x() == from }
+        Core.setRewind(false)
+
+        Core.setSpeed(3)
+        Thread.sleep(2200)
+        assertTrue("${Core.stats()[1]} at three times", Core.stats()[1] > 120)
+        Core.setSpeed(1)
+
+        // What the lower screen makes of it.
+        val panel = PanelView(activity, Core, { activity.filesDir.resolve(it) }, object : PanelView.Actions {
+            override fun quickSave() = Unit
+            override fun quickLoad() = Unit
+            override fun nextSpeed() = Unit
+            override fun rewind(on: Boolean) = Unit
+            override fun openMenu() = Unit
+            override val speed = 1
+        })
+        panel.art = Art(Core, null, true)
+        activity.setContentView(panel)
+        panel.start()
+        repeat(10) {
+            Thread.sleep(50)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        panel.measure(View.MeasureSpec.makeMeasureSpec(1240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        panel.layout(0, 0, 1240, 1080)
+        save(Bitmap.createBitmap(1240, 1080, Bitmap.Config.ARGB_8888).also { panel.draw(Canvas(it)) }, "real-panel.png")
+        panel.stop()
+        System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-juego.png") }
+
+        // Paused it still keeps moments, and nothing moves.
+        Core.pause(true)
+        assertEquals(2, Core.state())
+        assertTrue(Core.saveState(files.state("es", Slot.LAST).path))
+        Core.stop()
+        assertEquals(0, Core.state())
+        assertTrue(files.canContinue("es"))
+
+        // And then the English one, from the start.
+        assertEquals("en", Core.look(files.rom("en").path))
+        assertTrue(Core.start(files.rom("en").path, files.saves.path, activity.filesDir.path))
+        until("on") { Core.state() == 1 }
+        until("in English") { State.of(Core.text()).let { Core.text().isNotEmpty() && it.language == "en" } }
+        assertTrue(Core.reset())
+        Core.stop()
+    }
+}
