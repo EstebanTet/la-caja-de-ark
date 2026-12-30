@@ -44,12 +44,20 @@ object Stick {
  * Where things are on a screen of [w] by [h] pixels. The left half has no fixed place for the thumb: wherever it comes
  * down is the middle of the stick. Menu and Start are up in the middle, far from both thumbs and from each other.
  */
-class PadLayout(val w: Float, val h: Float, size: Float) {
+class PadLayout(val w: Float, val h: Float, size: Float, private val inMenu: Boolean = false) {
     class Key(val button: Button, val x: Float, val y: Float, val halfW: Float, val halfH: Float)
 
     val unit = minOf(h / 9f, w / 17f) * size
+
+    /** In the menu before the game: only what it needs, in a strip at each side of the list. */
+    val side = 2.8f * unit
     val keys = buildList {
         val u = unit
+        if (inMenu) {
+            add(Key(Button.A, w - .85f * u, h - 2.6f * u, .68f * u, .68f * u))
+            add(Key(Button.B, w - 2.05f * u, h - 1.4f * u, .68f * u, .68f * u))
+            return@buildList
+        }
         val x = w - 2.35f * u
         val y = h - 2.6f * u
         for ((b, dx, dy) in listOf(Triple(Button.A, 1.2f, 0f), Triple(Button.B, 0f, 1.2f), Triple(Button.X, 0f, -1.2f), Triple(Button.Y, -1.2f, 0f))) {
@@ -68,13 +76,16 @@ class PadLayout(val w: Float, val h: Float, size: Float) {
         keys.map { it to maxOf(abs(x - it.x) - it.halfW, abs(y - it.y) - it.halfH) }.minBy { it.second }
             .takeIf { (k, far) -> far <= if (k.button == Button.MENU || k.button == Button.START) 0f else unit * .25f }?.first?.button
 
-    fun steers(x: Float, y: Float) = x < w * .45f && y > h * .2f
+    fun steers(x: Float, y: Float) = x < (if (inMenu) side else w * .45f) && y > h * .2f
+
+    /** What is not of these buttons is of the list. */
+    fun ours(x: Float) = !inMenu || x < side || x > w - side
 
     /** How far the thumb takes the stick; past it, the stick goes along. */
     val reach = 1.15f * unit
 
     /** Where the stick waits to be found. */
-    val restX = 2.5f * unit
+    val restX = (if (inMenu) 1.4f else 2.5f) * unit
     val restY = h - 2.6f * unit
 }
 
@@ -88,6 +99,14 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         }
     var size = PadSize.NORMAL
         set(value) {
+            field = value
+            arrange()
+        }
+
+    /** Before the game: it goes about the menu. */
+    var inMenu = false
+        set(value) {
+            if (field == value) return
             field = value
             arrange()
         }
@@ -113,7 +132,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
     private var ways = 0
 
     private fun arrange() {
-        if (width > 0) layout = PadLayout(width.toFloat(), height.toFloat(), size.times)
+        if (width > 0) layout = PadLayout(width.toFloat(), height.toFloat(), size.times, inMenu)
         release()
     }
 
@@ -179,6 +198,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         val id = event.getPointerId(i)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && !layout.ours(event.x)) return false
                 if (asleep) {
                     onWake()
                     return false

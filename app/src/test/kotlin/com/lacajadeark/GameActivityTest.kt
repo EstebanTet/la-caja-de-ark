@@ -188,7 +188,7 @@ class GameActivityTest {
         withGame()
         down(1)
         key(a)
-        down(5)
+        down(8)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -307,7 +307,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(if (Core.shadersAvailable()) 3 else 2)
+        down(if (Core.shadersAvailable()) 5 else 4)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -340,7 +340,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(if (Core.shadersAvailable()) 2 else 1)
+        down(if (Core.shadersAvailable()) 4 else 3)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -390,6 +390,88 @@ class GameActivityTest {
         val c = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = at[i].first; y = at[i].second } }
         pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, at.size, p, c, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0))
         settle()
+    }
+
+    /** Before the game: a finger goes along the borders without choosing, the buttons go about the lists, and there is music. */
+    @Test
+    fun theMenuBeforeTheGame() {
+        withGame()
+        val menu = views().filterIsInstance<MenuView>().single()
+        val pad = views().filterIsInstance<TouchPad>().single()
+        val border = views().filterIsInstance<BorderView>().single()
+        assertTrue(pad.asleep)
+        // Options, that begin with the buttons on the screen: always.
+        down(1)
+        key(a)
+        down(1)
+        key(a)
+        assertFalse(pad.asleep)
+        assertEquals(android.view.View.VISIBLE, pad.visibility)
+        // The list is the finger's, through the buttons, and the strips at its sides theirs.
+        val w = pad.width.toFloat()
+        val h = pad.height.toFloat()
+        assertFalse(pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, w / 2, h / 2, 0)))
+        fun push(x: Float, y: Float) {
+            finger(pad, MotionEvent.ACTION_DOWN, x to y)
+            finger(pad, MotionEvent.ACTION_UP, x to y)
+        }
+        fun pull(dy: Float) {
+            finger(pad, MotionEvent.ACTION_DOWN, w * .06f to h * .6f)
+            finger(pad, MotionEvent.ACTION_MOVE, w * .06f to h * .6f + dy)
+            finger(pad, MotionEvent.ACTION_UP, w * .06f to h * .6f + dy)
+        }
+        fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
+        // Down to the borders, and in.
+        repeat(if (Core.shadersAvailable()) 6 else 5) { pull(h * .1f) }
+        at(Button.A).let { push(it.first, it.second) }
+        assertEquals(Border.CHEST, border.border)
+        // Along the list and no more; the first touch shows, the second keeps.
+        fun on(action: Int, y: Float) {
+            menu.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, w / 2, y, 0))
+            settle()
+        }
+        on(MotionEvent.ACTION_DOWN, h * .6f)
+        on(MotionEvent.ACTION_MOVE, h * .6f - h / 270 * 19 * 7)
+        on(MotionEvent.ACTION_UP, h * .6f - h / 270 * 19 * 7)
+        val seen = border.border
+        assertTrue(seen.ordinal in 5..8)
+        // Two below the one that is on.
+        on(MotionEvent.ACTION_DOWN, h * .6f + h / 270 * 38)
+        on(MotionEvent.ACTION_UP, h * .6f + h / 270 * 38)
+        val next = border.border
+        assertFalse(next == seen)
+        // It is on, and B still leaves the one there was.
+        at(Button.B).let { push(it.first, it.second) }
+        assertEquals(Border.CHEST, border.border)
+        assertTrue(menu.isOpen)
+        // The music is of the version that is played, and gives way to it.
+        key(b)
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        said()
+        key(a)
+        panelReads()
+        assertEquals(listOf("stop", "start terranigma-es.sfc"), said().filter { it.startsWith("st") })
+    }
+
+    @Test
+    fun theMusicOfTheMenu() {
+        key(a)
+        bring("s")
+        assertEquals(listOf("theme terranigma-es.sfc"), said().filter { it.startsWith("theme") || it == "stop" })
+        // It stops with the app out of sight, and with the option.
+        control.pause().stop()
+        settle()
+        assertTrue("stop" in said())
+        control.start().resume()
+        settle()
+        assertTrue("theme terranigma-es.sfc" in said())
+        down(1)
+        key(a)
+        down(3)
+        key(a)
+        assertEquals(listOf("stop"), said())
+        key(a)
+        assertEquals(listOf("theme terranigma-es.sfc"), said())
     }
 
     @Test

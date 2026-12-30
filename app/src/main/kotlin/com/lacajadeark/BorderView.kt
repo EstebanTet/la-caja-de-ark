@@ -46,7 +46,7 @@ enum class Border(val title: Say, val scene: String? = null, val drawn: String? 
     val picture get() = scene?.let { "scene:$it:15:34" }
 
     /** Both sides together; there is a wide one for the telephones that are longer than 16:9. */
-    fun file(wide: Boolean) = drawn?.let { "borders/$it-${if (wide) "wide" else "narrow"}.png" }
+    fun file(wide: Boolean) = drawn?.let { "borders/$it-${if (wide) "wide" else "narrow"}.webp" }
 }
 
 /** Drawn in points of the game, 270 from top to bottom. The places are twice as fine, and darker: they are behind. */
@@ -142,18 +142,19 @@ class BorderView(context: Context) : View(context) {
 
     private var last: Pair<String, Bitmap>? = null
 
-    /** They are small, and only one is kept. */
+    /** Only one is kept. */
     private fun read(file: String): Bitmap? {
         last?.let { if (it.first == file) return it.second }
         return context.assets.open(file).use(BitmapFactory::decodeStream)?.also { last = file to it }
     }
 
-    private val dots = Paint().apply { isFilterBitmap = false }
+    private val dots = Paint()
 
     /** The two halves of [picture], each filling its side: a little stretched, or cut where it would be too much. */
     private fun drawn(c: Canvas, picture: Bitmap, w: Float, side: Float) {
         val half = picture.width / 2
         val tall = picture.height
+        dots.isFilterBitmap = tall > 400  // the fine ones; the others are of large dots
         val across = side / MenuView.H * tall  // columns that would fit
         val columns = if (across < half * 0.88f) across.toInt() else half
         val rows = if (across > half * 1.12f) (half / side * MenuView.H).toInt() else tall

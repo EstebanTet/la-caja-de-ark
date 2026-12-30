@@ -73,6 +73,12 @@ std::map<std::string, std::string> g_variables;  // core option defaults
 std::atomic<uint32_t> g_buttons{0};  // bit = RETRO_DEVICE_ID_JOYPAD_*
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_paused{false};
+
+// Only the music of the game is wanted, for the menu before it; see playTheme().
+bool g_theme = false;       // set before the thread starts
+std::string g_themePath;    // where the moment it begins is kept
+uint32_t g_themeButtons = 0;  // emulation thread only
+int g_themeLoud = 0;          // emulation thread only
 std::thread g_thread;
 
 std::mutex g_windowMutex;
@@ -681,6 +687,7 @@ std::atomic<bool> g_wideAllowed{false};
 std::atomic<bool> g_wideSeen{false};  // the last picture fills it
 
 void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch) {
+  if (g_theme) return;
   if (!data || g_skipOutput) return;  // duplicate or fast-forward frame: keep the last one
   keepPicture(static_cast<const uint8_t*>(data), width, height, pitch);
   g_wideSeen = ark_wide_on();
@@ -709,6 +716,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
 void audioSample(int16_t, int16_t) {}
 
 size_t audioSampleBatch(const int16_t* data, size_t frames) {
+  if (g_theme) for (size_t i = 0; i < frames * 2; ++i) g_themeLoud = std::max(g_themeLoud, std::abs((int)data[i]));
   if (!g_audioOk || g_skipOutput || g_mute) return frames;
   // Fast-forward: the game's sound speeds up with it, so it can be made
   // quieter or silent. Silence is still written, it paces the frames.
@@ -717,7 +725,7 @@ size_t audioSampleBatch(const int16_t* data, size_t frames) {
   return frames;
 }
 uint32_t g_pressed = 0;  // emulation thread only
-void inputPoll() { g_pressed = g_hands.buttons(dsnes_wram_mut(), g_buttons.load(std::memory_order_relaxed)); }
+void inputPoll() { g_pressed = g_theme ? g_themeButtons : g_hands.buttons(dsnes_wram_mut(), g_buttons.load(std::memory_order_relaxed)); }
 
 int16_t inputState(unsigned port, unsigned device, unsigned, unsigned id) {
   if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
@@ -740,6 +748,53 @@ void hiddenFrame() {
   recordHistory();
 }
 
+// The first time: Start past the names and the story, up to the box of the saved games, which has its own music.
+bool reachTheme() {
+  constexpr int kFrom = 200, kThere = 740, kMost = 1100;  // frames; both versions of the game
+  for (int i = 0; g_running && i < kMost; ++i) {
+    g_themeButtons = i >= kFrom && i % 100 < 4 ? 1u << RETRO_DEVICE_ID_JOYPAD_START : 0;
+    g_themeLoud = 0;
+    g_skipOutput = true;
+    dsnes_blind(i < kThere);  // blind, it makes no sound either
+    retro_run();
+    dsnes_blind(false);
+    g_skipOutput = false;
+    if (g_themeLoud < 200) continue;
+    g_themeButtons = 0;
+    return true;
+  }
+  g_themeButtons = 0;
+  return false;
+}
+
+// The music of the game's own menu, for ours. Nothing is seen, saved nor told of this game.
+void playTheme(double fps) {
+  if (!loadState(g_themePath)) {
+    if (!reachTheme()) return;
+    std::vector<uint8_t> state(retro_serialize_size());
+    const std::string temp = g_themePath + ".tmp";
+    FILE* f = retro_serialize(state.data(), state.size()) ? std::fopen(temp.c_str(), "wb") : nullptr;
+    if (f) {
+      const bool ok = std::fwrite(state.data(), 1, state.size(), f) == state.size();
+      if (std::fclose(f) || !ok || std::rename(temp.c_str(), g_themePath.c_str())) std::remove(temp.c_str());
+    }
+  }
+  g_sound.forget();
+  openAudio();
+  const auto frame = std::chrono::duration<double>(1 / fps);
+  for (int n = 1; g_running; ++n) {
+    retro_run();
+    if (n % 50 == 0) tendAudio();
+    if (!g_audioOk) std::this_thread::sleep_for(frame);
+    const auto silent = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (g_running && g_audioOk && g_sound.full()) {
+      std::this_thread::sleep_for(std::chrono::microseconds(500));
+      if (std::chrono::steady_clock::now() > silent) audioError(g_stream, nullptr, AAUDIO_ERROR_TIMEOUT);
+    }
+  }
+  closeAudio();
+}
+
 void emuThread(std::string romPath) {
   retro_set_environment(environment);
   retro_set_video_refresh(videoRefresh);
@@ -753,7 +808,7 @@ void emuThread(std::string romPath) {
   game.path = romPath.c_str();
   if (!retro_load_game(&game)) {
     LOGE("retro_load_game failed: %s", romPath.c_str());
-    g_state = -1;
+    if (!g_theme) g_state = -1;
     retro_deinit();
     g_running = false;
     return;
@@ -764,6 +819,15 @@ void emuThread(std::string romPath) {
   retro_get_system_av_info(&av);
   double fps = av.timing.fps > 0 ? av.timing.fps : 60.0;
   LOGI("loaded %s, %.4f fps", romPath.c_str(), fps);
+  if (g_theme) {
+    g_romPatches.forget();
+    g_fineNow = 1;
+    playTheme(fps);
+    retro_unload_game();
+    retro_deinit();
+    g_running = false;
+    return;
+  }
   g_presenter.start();
   setpriority(PRIO_PROCESS, gettid(), -10);  // the sound waits for this thread, and only for it
   g_sound.forget();
@@ -884,9 +948,7 @@ void emuThread(std::string romPath) {
 
 extern "C" {
 
-JNIEXPORT jboolean JNICALL
-Java_com_lacajadeark_Core_start(JNIEnv* env, jclass, jstring rom,
-                                                    jstring saveDir, jstring systemDir) {
+static jboolean begin(JNIEnv* env, jstring rom, jstring saveDir, jstring systemDir, jstring theme) {
   if (g_running || g_thread.joinable()) return JNI_FALSE;
   auto str = [env](jstring s) {
     const char* c = env->GetStringUTFChars(s, nullptr);
@@ -894,6 +956,8 @@ Java_com_lacajadeark_Core_start(JNIEnv* env, jclass, jstring rom,
     env->ReleaseStringUTFChars(s, c);
     return out;
   };
+  g_theme = theme != nullptr;
+  if (theme) g_themePath = str(theme);
   g_saveDir = str(saveDir);
   g_systemDir = str(systemDir);
   g_variables.clear();
@@ -912,6 +976,17 @@ Java_com_lacajadeark_Core_start(JNIEnv* env, jclass, jstring rom,
   g_batteryPath = g_saveDir + '/' + file.substr(0, file.rfind('.')) + ".srm";
   g_thread = std::thread(emuThread, path);
   return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_start(JNIEnv* env, jclass, jstring rom, jstring saveDir, jstring systemDir) {
+  return begin(env, rom, saveDir, systemDir, nullptr);
+}
+
+// The music of the game alone. [saveDir] is not that of the games: this one leaves its empty battery there.
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_theme(JNIEnv* env, jclass, jstring rom, jstring saveDir, jstring systemDir, jstring kept) {
+  return begin(env, rom, saveDir, systemDir, kept);
 }
 // Where the states saved by themselves go: "<prefix>0" to "<prefix>2". Before nativeStart.
 JNIEXPORT void JNICALL

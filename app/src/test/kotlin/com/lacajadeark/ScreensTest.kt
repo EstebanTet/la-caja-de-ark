@@ -159,6 +159,26 @@ class ScreensTest {
         shoot(pad, 1920, 1080, "mando-tocado")
     }
 
+    /** The menu before the game with the buttons on the screen: they go at the sides of the list, not over it. */
+    @Test
+    fun padInTheMenu() {
+        assumeTrue(moments.isNotEmpty())
+        val game = Saved(moments[0])
+        for ((shape, w, h) in listOf(Triple("169", 1920, 1080), Triple("209", 2400, 1080), Triple("43", 1440, 1080))) for (size in PadSize.entries) {
+            val drawn = Art(game, null, true)
+            val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = drawn; inMenu = true; this.size = size }
+            val menu = MenuView(activity).apply { art = drawn; start = true; aside = { pad.layout.side } }
+            val border = BorderView(activity).apply { art = drawn; roomy = true; border = Border.TREE }
+            val all = android.widget.FrameLayout(activity).apply { addView(border); addView(menu); addView(pad) }
+            menu.open(MenuView.Page("") { listOf(Say.CONTINUE, Say.START, Say.LOAD, Say.OPTIONS, Say.EXIT).map { MenuView.Row(Texts(it)) } })
+            shoot(all, w, h, "previo-$shape-$size")
+            menu.only(MenuView.Page(Texts(Say.LOAD)) { Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) } })
+            shoot(all, w, h, "previo-cargar-$shape-$size")
+            menu.only(MenuView.Page(Texts(Say.BORDER), Texts(Say.BORDER_HOW), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title)) } })
+            shoot(all, w, h, "previo-marcos-$shape-$size")
+        }
+    }
+
     @Test
     fun withoutGame() {
         val letters = android.graphics.Typeface.createFromAsset(activity.assets, "PixelifySans.ttf")

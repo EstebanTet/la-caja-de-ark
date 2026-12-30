@@ -32,7 +32,7 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 
 ## Marcos
 
-`BorderView.kt`. Los dibujados están en `assets/borders`, los dos lados juntos en cada imagen: `-narrow` para 16:9 y `-wide` para los móviles más largos.
+`BorderView.kt`. Los dibujados están en `assets/borders`, los dos lados juntos en cada imagen: `-narrow` para 16:9 y `-wide` para los móviles más largos. Los de más de 400 puntos de alto se pintan suavizados.
 Los demás son los sencillos. Los lugares se piden como `scene:<mapa>:<columna>:<fila>:15:34` y salen de `Rom::scenery`, que carga el mapa de la ROM sin la partida.
 Para añadir otro basta una línea en `Border`; el mapa debe tener al menos 34 bloques de alto. Los números valen para las dos ROM.
 
@@ -84,3 +84,7 @@ quién hay en él (si hay peleas es mazmorra) y qué es cada bloque para quien c
 
 `PanelView` no tiene forma fija: usa al menos 310×270 puntos y reparte lo que sobra (más casillas, mapa más grande). No deja bandas: detrás de la muesca
 y de las esquinas redondas siguen las paredes. `ScreensTest.everyShape` lo prueba en 5:4,5, 1:1, 4:3, 16:9, 20:9 y vertical, abajo y encima del juego.
+
+## La música del menú
+
+`Core.theme` arranca el juego sin imagen (`playTheme` en `emu.cpp`): pulsa Start hasta la pantalla de partidas, que tiene su propio tema en bucle, y desde ahí solo se oye. El momento en que empieza se guarda en la caché, y las veces siguientes suena enseguida. Mientras tanto `Core.state()` es 0: para lo demás no hay juego. Usa otra carpeta de guardado, así que no toca la partida. `GameActivity.hum()` decide cuándo suena.

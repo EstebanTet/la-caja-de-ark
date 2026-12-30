@@ -27,6 +27,8 @@ object Core : Game {
     }
 
     @JvmStatic external fun start(rom: String, saveDir: String, systemDir: String): Boolean
+    /** Only the music of the game's first menu, until [stop]. [kept]: a file for the moment it begins. For all the rest there is no game. */
+    @JvmStatic external fun theme(rom: String, saveDir: String, systemDir: String, kept: String): Boolean
     @JvmStatic external fun stop()
     @JvmStatic external fun pause(paused: Boolean)
     @JvmStatic external fun setSurface(surface: Surface?)

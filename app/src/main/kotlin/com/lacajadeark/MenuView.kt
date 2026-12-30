@@ -37,6 +37,9 @@ class MenuView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Pixels that something else takes at each side. */
+    var aside: () -> Float = { 0f }
+
     private val pages = ArrayList<Page>()
     private var rows = emptyList<Row>()
     val isOpen get() = pages.isNotEmpty()
@@ -117,6 +120,8 @@ class MenuView(context: Context) : View(context) {
     // ---- drawing ----
 
     private var scale = 1f
+    private var zoom = 1f
+    private var most = 1
     private val places = ArrayList<Pair<RectF, Int>>()
 
     override fun onDraw(canvas: Canvas) {
@@ -139,7 +144,14 @@ class MenuView(context: Context) : View(context) {
             art.fill(canvas, if (isOpen) 0xA0000000.toInt() else 0x70000000, 0f, 0f, w, H)
             if (!isOpen && word.isEmpty()) sign(canvas, art, Texts(Say.PAUSE), w)
         }
-        pages.lastOrNull()?.let { list(canvas, art, it, w) }
+        pages.lastOrNull()?.let {
+            val wide = if (rows.any { r -> r.picture != null }) 430f else 300f
+            zoom = ((w - 2 * aside() / scale) / wide).coerceIn(.5f, 1f)
+            canvas.save()
+            canvas.scale(zoom, zoom, w / 2, H / 2)
+            list(canvas, art, it, w)
+            canvas.restore()
+        }
         if (word.isNotEmpty()) sign(canvas, art, word, w)
         canvas.restore()
     }
@@ -159,7 +171,7 @@ class MenuView(context: Context) : View(context) {
         val named = if (page.title.isEmpty()) 0f else 18f
         val head = 26f + named + note.size * 16 + if (note.isEmpty()) 0 else 4
         val room = if (title) 188f else 232f
-        val most = ((room - head - 26) / ROW).toInt()
+        most = ((room - head - 26) / ROW).toInt()
         val shown = minOf(rows.size, most)
         val tall = maxOf(head + shown * ROW + 28, if (pictured) 160f else 0f)
         val x0 = Math.round((w - wide) / 2).toFloat()
@@ -215,15 +227,44 @@ class MenuView(context: Context) : View(context) {
         }
     }
 
+    private var touched = -1
+    private var touchedAt = 0f
+    private var from = 0
+    private var dragged = false
+
+    private fun put(page: Page, i: Int) {
+        if (i == page.index) return
+        page.index = i
+        page.onRow?.invoke(i)
+        invalidate()
+    }
+
+    /** A finger that moves goes along the list and chooses nothing. One that only touches chooses; where each row shows something, the first time it is just shown. */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val page = pages.lastOrNull() ?: return false
-        if (event.actionMasked != MotionEvent.ACTION_DOWN && event.actionMasked != MotionEvent.ACTION_UP) return true
-        val i = places.firstOrNull { it.first.contains(event.x / scale, event.y / scale) }?.second ?: return true
-        if (event.actionMasked == MotionEvent.ACTION_UP && page.index == i) return true.also { activate() }
-        page.index = i
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) page.onRow?.invoke(i)
-        invalidate()
+        val x = (event.x / scale - width / scale / 2) / zoom + width / scale / 2
+        val y = (event.y / scale - H / 2) / zoom + H / 2
+        val i = places.firstOrNull { it.first.contains(x, y) }?.second ?: -1
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touched = i
+                touchedAt = y
+                from = page.index
+                dragged = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (Math.abs(y - touchedAt) > ROW * .6f) dragged = true
+                if (dragged && rows.isNotEmpty()) {
+                    if (rows.size > most) put(page, (from + Math.round((touchedAt - y) / ROW)).coerceIn(0, rows.size - 1)) else if (i >= 0) put(page, i)
+                }
+            }
+            MotionEvent.ACTION_UP -> if (!dragged && touched in rows.indices && touched == i) {
+                val shown = page.onRow == null || page.index == i
+                put(page, i)
+                if (shown) activate()
+            }
+        }
         return true
     }
 

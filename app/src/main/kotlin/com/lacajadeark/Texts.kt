@@ -126,6 +126,8 @@ enum class Say(val es: String, val en: String) {
     OLD_BOX("Caja del juego", "Game's own box"),
     FINE("Mundo en HD", "World in HD"),
     TOUCH("Botones en pantalla", "Buttons on screen"),
+    MUSIC("Música del menú", "Menu music"),
+    BORDER_HOW("Un toque lo enseña, otro lo pone", "One touch shows, one more keeps"),
     TOUCH_SIZE("Tamaño de los botones", "Size of the buttons"),
     AUTOMATIC("Automático", "Automatic"),
     ALWAYS("Siempre", "Always"),

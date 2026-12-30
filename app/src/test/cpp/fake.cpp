@@ -27,6 +27,7 @@ static void touch(const std::string& path) {
 
 #define CORE(type, what) extern "C" JNIEXPORT type JNICALL Java_com_lacajadeark_Core_##what
 CORE(jboolean, start)(JNIEnv* e, jclass, jstring rom, jstring, jstring) { note("start " + name(str(e, rom))); g_state = 1; return JNI_TRUE; }
+CORE(jboolean, theme)(JNIEnv* e, jclass, jstring rom, jstring, jstring, jstring) { note("theme " + name(str(e, rom))); return JNI_TRUE; }
 CORE(void, stop)(JNIEnv*, jclass) { note("stop"); g_state = 0; }
 CORE(void, pause)(JNIEnv*, jclass, jboolean on) { note(on ? "pause" : "go"); if (g_state) g_state = on ? 2 : 1; }
 CORE(void, setSurface)(JNIEnv*, jclass, jobject) {}

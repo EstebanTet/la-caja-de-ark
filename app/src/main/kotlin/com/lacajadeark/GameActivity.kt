@@ -72,7 +72,7 @@ class GameActivity : Activity(), PanelView.Actions {
         }
         pad = TouchPad(this, ::touched) {
             ways = it
-            push()
+            if (playing) push() else steerMenu(it)
         }.apply {
             size = padSize
             onWake = { if (padWhen == PadWhen.AUTOMATIC && panel == null) wakePad(true) }
@@ -92,10 +92,11 @@ class GameActivity : Activity(), PanelView.Actions {
             setBackgroundColor(Art.rgb(0, 0, 0))
             addView(room)
             addView(border)  // over the picture: its sides are empty in the scenes of 4:3
-            addView(pad, MATCH_PARENT, MATCH_PARENT)
             addView(over, MATCH_PARENT, MATCH_PARENT)
             addView(menu)
+            addView(pad, MATCH_PARENT, MATCH_PARENT)
         })
+        menu.aside = { if (pad.inMenu && pad.visibility == View.VISIBLE && !pad.asleep) pad.layout.side else 0f }
         padAwake = !hasPad()
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
@@ -209,6 +210,7 @@ class GameActivity : Activity(), PanelView.Actions {
         shutBoard()
         showPad()
         menu.start = true
+        hum()
         menu.visibility = View.VISIBLE
         menu.only(MenuView.Page("", language.let { if (it == null) "${Texts(Say.WELCOME)} ${Texts(Say.WELCOME_2)}" else "" }, leave = ::finish) {
             val now = language
@@ -226,12 +228,40 @@ class GameActivity : Activity(), PanelView.Actions {
         })
     }
 
+    /** The version whose music sounds in the menu; only for [work]. */
+    private var humming: String? = null
+    /** On the way to the game. */
+    private var starting = false
+
+    /** The music of the game in the menu before it: on or off, as it should be now. */
+    private fun hum() {
+        if (work.isShutdown) return
+        val now = language.takeIf { music && visible && menu.start && !starting }
+        val rom = now?.let { files.rom(it).path }
+        work.execute {
+            if (humming == now) return@execute
+            hush()
+            if (now == null || rom == null) return@execute
+            val place = java.io.File(cacheDir, "theme").apply { mkdirs() }
+            if (Core.theme(rom, place.path, filesDir.path, java.io.File(place, now).path)) humming = now
+        }
+    }
+
+    /** Only from [work]. */
+    private fun hush() {
+        if (humming != null) Core.stop()
+        humming = null
+    }
+
     /** Turns the game on, at its beginning or at a moment kept in [from]. */
     private fun play(from: Slot?) {
         val now = language ?: return
+        if (busy) return
+        starting = true
         Core.setAutosavePrefix(files.autosavePrefix(now))
         Core.setAutosave(autosave)
         inBackground({
+            hush()
             Core.start(files.rom(now).path, files.saves.path, filesDir.path)
             val end = SystemClock.uptimeMillis() + 8000
             while (Core.state() == 0 && Core.stats()[0] >= 0 && SystemClock.uptimeMillis() < end) Thread.sleep(10)
@@ -239,7 +269,11 @@ class GameActivity : Activity(), PanelView.Actions {
             if (!on) Core.stop()
             on to (from == null || on && Core.loadState(files.state(now, from).path))
         }) { (on, loaded) ->
-            if (!on) return@inBackground menu.say(Texts(Say.FAILED))
+            starting = false
+            if (!on) {
+                hum()
+                return@inBackground menu.say(Texts(Say.FAILED))
+            }
             playing = true
             menu.start = false
             closeMenu()
@@ -444,6 +478,9 @@ class GameActivity : Activity(), PanelView.Actions {
     private var autosave: Boolean
         get() = prefs.getBoolean("autosave", true)
         set(value) = prefs.edit().putBoolean("autosave", value).apply()
+    private var music: Boolean
+        get() = prefs.getBoolean("music", true)
+        set(value) = prefs.edit().putBoolean("music", value).apply()
     private var fastSound: Boolean
         get() = prefs.getBoolean("fast_sound", true)
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
@@ -480,6 +517,19 @@ class GameActivity : Activity(), PanelView.Actions {
                     add(MenuView.Row(Texts(Say.ADD_VERSION)) { pickGame() })
                 }
             }
+            add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
+                padWhen = next(PadWhen.entries, padWhen, it)
+                padAwake = !hasPad()
+                showPad()
+            }))
+            add(MenuView.Row(Texts(Say.TOUCH_SIZE), Texts(padSize.title), change = {
+                padSize = next(PadSize.entries, padSize, it)
+                pad.size = padSize
+            }))
+            if (!playing) add(MenuView.Row(Texts(Say.MUSIC), onOff(music), change = {
+                music = !music
+                hum()
+            }))
             if (Core.shadersAvailable()) add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title), change = { applyFilter(next(Filter.entries, filter, it)) }))
             add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
@@ -491,15 +541,6 @@ class GameActivity : Activity(), PanelView.Actions {
             }))
             add(MenuView.Row(Texts(Say.BORDER), Texts(side.title)) { openBorders() })
             add(MenuView.Row(Texts(Say.BUTTONS)) { openButtons() })
-            add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
-                padWhen = next(PadWhen.entries, padWhen, it)
-                padAwake = !hasPad()
-                showPad()
-            }))
-            add(MenuView.Row(Texts(Say.TOUCH_SIZE), Texts(padSize.title), change = {
-                padSize = next(PadSize.entries, padSize, it)
-                pad.size = padSize
-            }))
             if (!playing && otherScreen() != null) add(MenuView.Row(Texts(Say.PANEL_AT), Texts(if (alwaysOver) Say.ABOVE else Say.BELOW), change = {
                 alwaysOver = !alwaysOver
                 if (alwaysOver) hidePanel() else showPanel()
@@ -530,7 +571,7 @@ class GameActivity : Activity(), PanelView.Actions {
             over.visibility = behind
             menu.drop()
         }
-        menu.open(MenuView.Page(Texts(Say.BORDER), leave = leave, clear = true, onRow = { border.border = Border.entries[it] }) {
+        menu.open(MenuView.Page(Texts(Say.BORDER), Texts(Say.BORDER_HOW), leave = leave, clear = true, onRow = { border.border = Border.entries[it] }) {
             Border.entries.map { b ->
                 MenuView.Row(Texts(b.title), if (b == side) Texts(Say.WORN) else if (b.drawn == null) Texts(Say.SIMPLE) else null) {
                     side = b
@@ -665,14 +706,50 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun showPad() {
+        pad.inMenu = !playing
         val wanted = padWhen == PadWhen.ALWAYS || padWhen == PadWhen.AUTOMATIC && padAwake && panel == null
         pad.asleep = !wanted
-        pad.visibility = if (playing && !stopped && padWhen != PadWhen.NEVER) View.VISIBLE else View.GONE
+        pad.visibility = if (padWhen != PadWhen.NEVER && (!playing || !stopped)) View.VISIBLE else View.GONE
         if (pad.visibility == View.GONE) pad.release()
+        menu.invalidate()
+    }
+
+    /** The list goes on while the stick is held, of the screen or of the pad. */
+    private var rolling = 0
+    private var steered = emptySet<Int>()
+    private val roll = object : Runnable {
+        override fun run() {
+            if (!menu.isOpen || busy || rolling !in stick && rolling !in steered) return
+            menuKey(rolling, null, true)
+            menu.postDelayed(this, 110)
+        }
+    }
+
+    private fun startRoll(key: Int) {
+        if (key != KeyEvent.KEYCODE_DPAD_UP && key != KeyEvent.KEYCODE_DPAD_DOWN) return
+        rolling = key
+        menu.removeCallbacks(roll)
+        menu.postDelayed(roll, 380)
+    }
+
+    private fun steerMenu(ways: Int) {
+        // Only the four of the cross: a thumb at a slant goes on with what it was doing.
+        val now = listOf(Button.UP, Button.DOWN, Button.LEFT, Button.RIGHT).filter { ways == 1 shl it.bit }.map { it.key }.toSet()
+        if (now.isEmpty() && ways != 0) return
+        val new = now - steered
+        steered = now
+        new.forEach {
+            menuKey(it, null, false)
+            startRoll(it)
+        }
     }
 
     private fun touched(button: Button, down: Boolean) {
         if (down) fingers += button else fingers -= button
+        if (!playing) {
+            if (down && waitingKey != null) endWait() else if (down) menuKey(button.key, null, false)
+            return
+        }
         if (stopped && down) return
         when (button) {
             Button.MENU -> if (down) menuButton()
@@ -739,8 +816,25 @@ class GameActivity : Activity(), PanelView.Actions {
         val before = stick
         stick = now
         (before - now).forEach(::released)
-        (now - before).forEach { pressed(it, false) }
+        (now - before).forEach {
+            pressed(it, false)
+            startRoll(it)
+        }
         return true
+    }
+
+    /** For the lists. */
+    private fun menuKey(key: Int, button: Button?, again: Boolean) {
+        if (busy) return
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> menu.move(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> menu.move(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> menu.change(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> menu.change(1)
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (!again) menu.activate()
+            KeyEvent.KEYCODE_BUTTON_B -> if (!again) menu.back()
+            else -> if (!again && button == Button.MENU && playing) closeMenu()
+        }
     }
 
     private fun pressed(key: Int, again: Boolean) {
@@ -766,19 +860,7 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             return
         }
-        if (menu.isOpen) {
-            if (busy) return
-            when (key) {
-                KeyEvent.KEYCODE_DPAD_UP -> menu.move(-1)
-                KeyEvent.KEYCODE_DPAD_DOWN -> menu.move(1)
-                KeyEvent.KEYCODE_DPAD_LEFT -> menu.change(-1)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> menu.change(1)
-                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (!again) menu.activate()
-                KeyEvent.KEYCODE_BUTTON_B -> if (!again) menu.back()
-                else -> if (!again && button == Button.MENU && playing) closeMenu()
-            }
-            return
-        }
+        if (menu.isOpen) return menuKey(key, button, again)
         if (again || button == null || !playing) return
         held += key
         when (button) {
@@ -891,6 +973,7 @@ class GameActivity : Activity(), PanelView.Actions {
     override fun onStart() {
         super.onStart()
         visible = true
+        hum()
         displays.registerDisplayListener(displayNews, null)
         showPanel()
         if (panel == null) over.start()
@@ -918,6 +1001,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
     override fun onStop() {
         visible = false
+        hum()
         displays.unregisterDisplayListener(displayNews)
         openBelow = panel?.view?.open == true
         hidePanel()
@@ -931,7 +1015,7 @@ class GameActivity : Activity(), PanelView.Actions {
     override fun onDestroy() {
         val on = playing
         playing = false
-        work.execute { if (on) Core.stop() }
+        work.execute { if (on) Core.stop() else hush() }
         work.shutdown()
         super.onDestroy()
         runCatching { work.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS) }

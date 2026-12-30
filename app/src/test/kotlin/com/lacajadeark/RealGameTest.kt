@@ -49,6 +49,23 @@ class RealGameTest {
         for (language in listOf("es", "en")) assertEquals(language to true, File(real, "$language.sfc").inputStream().use { files.take(it, Core::look) })
         assertEquals("", Core.look(File(real, "village.st").path))
 
+        // The music of the menu: it gets to where it sounds, keeps the place, and stops at once. There is no game meanwhile.
+        for (language in listOf("es", "en")) {
+            val kept = File(activity.cacheDir, "theme-$language")
+            fun theme() = assertTrue(Core.theme(files.rom(language).path, activity.cacheDir.path, activity.filesDir.path, kept.path))
+            theme()
+            until("music") { kept.exists() }
+            assertEquals(0 to "", Core.state() to Core.text())
+            Core.stop()
+            theme()
+            Thread.sleep(400)
+            val asked = System.nanoTime()
+            Core.stop()
+            assertTrue(System.nanoTime() - asked < 500_000_000L)
+            theme()
+            Core.stop()
+        }
+
         // Spanish, in the house where the game begins.
         assertEquals("es", Core.look(files.rom("es").path))
         Core.setSurface(Surface(SurfaceTexture(0)))
