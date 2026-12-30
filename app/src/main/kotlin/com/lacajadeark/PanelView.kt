@@ -963,7 +963,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
         /** Pixels of a block in the picture of the world. */
         const val LEAST_H = 270f
-        const val TITLE = "La Caja de Ark"
+        const val TITLE = "Terranigma"
         private const val EVERY_MS = 100L
         private const val SELDOM_MS = 500L
         private const val REDRAW_MS = 700L

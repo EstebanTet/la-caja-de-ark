@@ -129,6 +129,35 @@ class RealGameTest {
         }
     }
 
+    /** The cover, with the globe of each version of the game, in all shapes. */
+    @Test
+    fun cover() {
+        assumeTrue(real != null)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        for (language in listOf("en", "es")) {
+            assertEquals(language, Core.look(File(real, "$language.sfc").path))
+            Texts.language = language
+            val art = Art(Core, null, language == "es").apply { refine() }
+            assertNotNull(art.cover)
+            for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("movil", 2400, 1080), Triple("4x3", 1440, 1080), Triple("cuadrado", 1240, 1080))) {
+                val pad = TouchPad(activity, { _, _ -> }, {}).apply { this.art = art; inMenu = true }
+                val view = MenuView(activity).apply { this.art = art; start = true; version = "v0.10.0"; if (name == "movil") aside = { pad.layout.side } }
+                view.open(MenuView.Page("") { listOf(Say.NEW_VERSION, Say.CONTINUE, Say.START, Say.LOAD, Say.MUSIC_BOX, Say.MUSEUM, Say.OPTIONS, Say.EXIT).map { MenuView.Row(Texts(it)) } })
+                view.move(1)
+                val all = android.widget.FrameLayout(activity).apply { addView(view); if (name == "movil") addView(pad) }
+                fun draw() = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                    all.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                    all.layout(0, 0, w, h)
+                    all.draw(Canvas(it))
+                }
+                draw()
+                save(draw(), "portada-$language-$name.png")
+                view.open(MenuView.Page(Texts(Say.UPDATES), "${Texts(Say.INSTALLED)}: 0.10.0") { listOf(MenuView.Row(Texts(Say.LOOK_NOW)), MenuView.Row(Texts(Say.TELL_NEW), Texts(Say.ON))) })
+                save(draw(), "portada-$language-$name-versiones.png")
+            }
+        }
+    }
+
     @Test
     fun plays() {
         assumeTrue(real != null)

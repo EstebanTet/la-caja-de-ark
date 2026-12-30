@@ -67,6 +67,7 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
 
 /// "ground:<map>:<column>:<row>:<columns>:<rows>:<points a block>": a part of a map as the story has left it.
 /// "actor:<set>:<movement>:<picture>", see ark_museum.h.
+/// "earth", "under earth": the two whole worlds, for the cover.
 /// "scene:<map>:<column>:<row>:<columns>:<rows>", "icon:<number>", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
 inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes& ram, const Bytes& vram) {
   if (!rom.ok()) return {};
@@ -78,6 +79,7 @@ inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes
     const Game g(rom, ram.data());
     return rom.scenery(at[0], at[1], at[2], at[3], at[4], at[5], [&](int n) { return n >= 0 && n < 0x800 && g.flag(n); });
   }
+  if (name == "earth" || name == "under earth") return rom.earth(name[0] == 'e', name[0] == 'e' ? 8 : 4);
   if (name == "font") return rom.font();
   if (name == "box") return rom.box();
   if (name == "spells") return rom.spells();

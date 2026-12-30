@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 
@@ -27,8 +31,10 @@ class MenuView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** The hall of the Box behind, instead of the game. */
+    /** The cover behind, instead of the game. */
     var start = false
+    /** Of the app, for the cover. */
+    var version = ""
 
     /** The game waits, with the menu on the other screen. */
     var waits = false
@@ -134,12 +140,11 @@ class MenuView(context: Context) : View(context) {
         if (pages.lastOrNull()?.clear == true) {
             // Nothing over what is being chosen.
         } else if (start) {
-            canvas.drawColor(Art.rgb(16, 16, 22))
-            canvas.save()
-            canvas.scale(1.5f, 1.5f)  // six pixels of the Thor for each one
-            art.hall(canvas, 0f, w / 1.5f, 0f, true, 216f)
-            canvas.restore()
-            art.fill(canvas, 0x60000000, 0f, 0f, w, H)
+            val ms = SystemClock.uptimeMillis()
+            Cover.sky(canvas, w, H, ms)
+            art.cover?.draw(canvas, w, ms)
+            if (pages.size > 1) art.fill(canvas, 0x90000000.toInt(), 0f, 0f, w, H)
+            postInvalidateOnAnimation()
         } else if (isOpen || waits) {
             art.fill(canvas, if (isOpen) 0xA0000000.toInt() else 0x70000000, 0f, 0f, w, H)
             if (!isOpen && word.isEmpty()) sign(canvas, art, Texts(Say.PAUSE), w)
@@ -147,10 +152,15 @@ class MenuView(context: Context) : View(context) {
         pages.lastOrNull()?.let {
             val wide = if (rows.any { r -> r.picture != null }) 430f else 300f
             zoom = ((w - 2 * aside() / scale) / wide).coerceIn(.5f, 1f)
-            canvas.save()
-            canvas.scale(zoom, zoom, w / 2, H / 2)
-            list(canvas, art, it, w)
-            canvas.restore()
+            if (start && pages.size == 1 && it.note.isEmpty()) {
+                zoom = 1f
+                titles(canvas, art, it, w)
+            } else {
+                canvas.save()
+                canvas.scale(zoom, zoom, w / 2, H / 2)
+                list(canvas, art, it, w)
+                canvas.restore()
+            }
         }
         if (word.isNotEmpty()) sign(canvas, art, word, w)
         canvas.restore()
@@ -161,6 +171,33 @@ class MenuView(context: Context) : View(context) {
         val middle = Math.round(w / 2).toFloat()
         art.wood(c, middle - half, 238f, middle + half, 262f)
         art.centred(c, text, middle, 242f)
+    }
+
+    private val shade = Paint()
+
+    /** The name and the first list, straight on the cover. */
+    private fun titles(c: Canvas, art: Art, page: Page, w: Float) {
+        val left = Math.round(maxOf(aside() / scale + 14, w * .07f)).toFloat()
+        val wide = rows.maxOf { art.width(it.label) } + 44
+        shade.shader = LinearGradient(left + wide * .7f, 0f, left + wide * 1.35f, 0f, 0xB0090610.toInt(), 0x00090610, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, left + wide * 1.35f, H, shade)
+        c.save()
+        c.translate(left, 14f)
+        c.scale(2f, 2f)
+        art.text(c, PanelView.TITLE, 0f, 0f, Art.Ink.GOLD)
+        c.restore()
+        most = 9
+        val first = (page.index - most / 2).coerceIn(0, maxOf(0, rows.size - most))
+        val y0 = Math.round(62 + (178 - minOf(rows.size, most) * ROW) / 2)
+        for (n in 0 until minOf(rows.size, most)) {
+            val i = first + n
+            val y = y0 + n * ROW
+            val on = i == page.index
+            if (on) art.gem(c, left, y + 4)
+            art.text(c, rows[i].label, left + 18, y + 1, if (on) Art.Ink.GOLD else Art.Ink.CREAM)
+            places += RectF(left - 6, y, left + wide, y + ROW) to i
+        }
+        if (version.isNotEmpty()) art.text(c, version, left, H - 22, Art.Ink.FAINT)
     }
 
     private fun list(c: Canvas, art: Art, page: Page, w: Float) {

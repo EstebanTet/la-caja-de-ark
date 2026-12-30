@@ -45,6 +45,10 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     /** [name] twice as large, if it can be. */
     fun fine(name: String) = game?.large(name, 2)
 
+    /** Behind the menu before the game; null until [refine] or without a game. */
+    @Volatile var cover: Cover? = null
+        private set
+
     /** Draws everything again finer, which takes a second or so: not from the main thread. */
     fun refine() {
         val from = game ?: return
@@ -71,6 +75,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         for ((name, sheet) in listOf("box" to box, "spells" to spells, "roll" to roll, "parchment" to parchment)) {
             if (sheet != null) from.large(name)?.let { replace(sheet, it) }
         }
+        cover = Cover.of(from)
     }
 
     private fun replace(sheet: Sheet, by: Bitmap) = synchronized(sheet) {

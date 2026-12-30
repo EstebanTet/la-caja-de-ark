@@ -3,13 +3,14 @@
 Terranigma en Android con **un solo menú**: el interior de la Caja de Ark, con el mapa, los objetos, el equipo, la magia y las partidas.
 En consolas de dos pantallas (AYN Thor) está siempre abajo; en las de una, y en el móvil, se abre sobre el juego.
 Se rehace a la forma de cada pantalla: cuadrada, 4:3, 16:9 o alargada.
+Dentro, la aplicación se llama Terranigma; «La Caja de Ark» es el nombre de este proyecto.
 En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o Nintendo.
 
 **La aplicación no lleva el juego dentro.** Hace falta tu propia copia, la europea en español o en inglés
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.9.0)
+## Qué hace ahora (0.10.0)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
@@ -31,6 +32,8 @@ en la consola, al momento: aquí no hay ni un gráfico suyo.
 - Letra de los diálogos más pequeña, con su cuadro (se elige).
 - Museo: cinco salas (personajes, bestiario, lugares, el mundo real y cómo se hizo el juego) que se llenan con lo que se descubre jugando. Cada personaje y cada monstruo se ve aumentado y con todos sus movimientos; los monstruos, con su nivel, vida, experiencia y gemas.
 - Diez marcos dibujados para las escenas de 4:3, y trece sencillos hechos con lo que hay en el juego. Se ven puestos mientras se eligen.
+- Portada con el mundo del juego girando: el inframundo y la superficie en el mismo globo, sacados de tu copia.
+- Avisa cuando hay una versión nueva en GitHub, y la descarga e instala si se quiere. Las partidas se conservan.
 - Traer y sacar la partida del cartucho (`.srm`).
 
 Select abre el menú y L2 lo abre por «Más». L1 y R1 pasan de página, A elige y B vuelve.

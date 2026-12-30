@@ -42,6 +42,7 @@ class GameActivityTest {
         assumeTrue(log != null)
         log!!.writeText("")
         ShadowDisplayManager.addDisplay("w310dp-h270dp-xxxhdpi")
+        Updates.setAuto(org.robolectric.RuntimeEnvironment.getApplication(), false)  // no network here
         control = Robolectric.buildActivity(GameActivity::class.java).setup()
         settle()
     }

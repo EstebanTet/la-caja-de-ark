@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -67,7 +68,7 @@ class GameActivity : Activity(), PanelView.Actions {
         surface = SurfaceView(this)
         border = BorderView(this)
         // The lists come over the menu of the game, and go back to it.
-        menu = MenuView(this).apply { onClose = { if (board.open) closeAll() else closeMenu() } }
+        menu = MenuView(this).apply { version = "v${Updates.installed(this@GameActivity)}"; onClose = { if (board.open) closeAll() else closeMenu() } }
         over = PanelView(this, Core, ::worldFile, this).apply {
             onTravel = ::travelled
             over = true
@@ -235,10 +236,34 @@ class GameActivity : Activity(), PanelView.Actions {
                     add(MenuView.Row(Texts(Say.MUSEUM)) { openMuseum() })
                     add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
                 }
+                Updates.release?.let { add(MenuView.Row("${Texts(Say.NEW_VERSION)}: ${it.version}") { openUpdates() }) }
                 add(MenuView.Row(Texts(Say.EXIT)) { finish() })
             }
         })
     }
+
+    // ---- new versions ----
+
+    private fun openUpdates(): Unit = menu.open(MenuView.Page(Texts(Say.UPDATES), "${Texts(Say.INSTALLED)} ${Updates.installed(this)}") {
+        listOf(
+            MenuView.Row(when (Updates.state) {
+                Updates.State.NOTHING -> Texts(Say.LOOK_NOW)
+                Updates.State.LOOKING -> Texts(Say.LOOKING)
+                Updates.State.LATEST -> Texts(Say.IS_LATEST)
+                Updates.State.FOUND -> "${Texts(Say.GET_IT)} ${Updates.release?.version.orEmpty()}"
+                Updates.State.DOWNLOADING -> "${Texts(Say.GETTING)}: ${Updates.percent} / 100"
+                Updates.State.INSTALLING -> Texts(Say.PUTTING)
+                Updates.State.FAILED -> Texts(Say.TRY_AGAIN)
+            }) {
+                when {
+                    Updates.release == null -> Updates.look(this)
+                    packageManager.canRequestPackageInstalls() -> Updates.install(this)
+                    else -> ask(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), ALLOW)
+                }
+            },
+            MenuView.Row(Texts(Say.TELL_NEW), onOff(Updates.auto(this)), change = { Updates.setAuto(this, !Updates.auto(this)) }),
+        )
+    })
 
     /** The version whose music sounds in the menu; only for [work]. */
     private var humming: String? = null
@@ -687,6 +712,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 Core.setFastForwardVolume(if (fastSound) 100 else 0)
             }))
             if (!playing) add(MenuView.Row(Texts(Say.SAVE_FILE)) { openSaveFile() })
+            if (!playing) add(MenuView.Row(Texts(Say.UPDATES), Updates.installed(this@GameActivity)) { openUpdates() })
             add(MenuView.Row(Texts(Say.ABOUT)) { openCredits() })
         }
     })
@@ -729,7 +755,7 @@ class GameActivity : Activity(), PanelView.Actions {
         surface.post { surface.visibility = View.VISIBLE }
     }
 
-    private fun openCredits() = menu.open(MenuView.Page(Texts(Say.ABOUT)) {
+    private fun openCredits() = menu.open(MenuView.Page(Texts(Say.ABOUT), "${Texts(Say.INSTALLED)} ${Updates.installed(this)}") {
         CREDITS.map { MenuView.Row(it) }
     })
 
@@ -791,6 +817,7 @@ class GameActivity : Activity(), PanelView.Actions {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
+        if (request == ALLOW && packageManager.canRequestPackageInstalls()) return Updates.install(this)
         if (result != RESULT_OK || data == null) return
         when (request) {
             PICK_GAME -> bring(data.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data))
@@ -1151,6 +1178,9 @@ class GameActivity : Activity(), PanelView.Actions {
         super.onStart()
         visible = true
         hum()
+        Updates.onChange = { if (menu.start) menu.update() }
+        // The menu before the game says it by itself.
+        if (!playing) Updates.lookByItself(this) { true }
         player?.let { p -> work.execute { runOnUiThread { if (player === p) p.box.wake() } } }
         displays.registerDisplayListener(displayNews, null)
         showPanel()
@@ -1179,6 +1209,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
     override fun onStop() {
         visible = false
+        Updates.onChange = null
         player?.box?.rest()
         hum()
         displays.unregisterDisplayListener(displayNews)
@@ -1220,6 +1251,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val PICK_GAME = 1
         const val EXPORT = 2
         const val IMPORT = 3
+        const val ALLOW = 4
         const val MOST_SPEED = 3
         const val HAS_BOX = 2
         const val IN_OLD_BOX = 4

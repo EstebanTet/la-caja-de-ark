@@ -72,6 +72,11 @@ void real(const char* path) {
   assert(r.itemName(0x10) == (es ? "Bulbo Curativo" : "S.Bulb"));
   assert(r.itemName(0x81) == (es ? "Lanza Diamante" : "CrySpear"));
   assert(r.bcd(r.tables().levels + 11, 3) == 38);  // from level 1 to 2
+  // The two worlds of the cover: sea all around, and land in the middle of Africa in both.
+  for (const bool above : {true, false}) {
+    const Picture e = r.earth(above, 4);
+    assert(e.w == 1024 && e.h == 1024 && e.rgba[0] != e.rgba[(size_t)460 * 1024 + 150]);
+  }
   for (const char* name : {"icon:16", "font", "box", "spells", "parchment", "roll"}) {
     const Picture p = panelPicture(r, name, {}, {});
     assert(p.w > 0 && p.rgba.size() == (size_t)p.w * p.h);

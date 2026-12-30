@@ -258,6 +258,49 @@ class Rom {
   /// A part of any map as it is before anyone comes in, from column [x] and row [y] on, in blocks of 16.
   Picture scenery(int map, int x, int y, int w, int h, int size = 16, const std::function<bool(int)>& flag = nullptr) const;
 
+  /// The whole world above, alive, or the one below, with its lava and its crystal, that has the same shape: 256 blocks each way, [size] points each (4 or 8).
+  Picture earth(bool above, int size) const {
+    const int map = above ? 5 : 3, side = 256;
+    const Loaded m = load(map);
+    if (m.floor.size() < 0x4000 || m.ground.size() < 0x400 || (size != 4 && size != 8)) return {};
+    Bytes cells((size_t)side * side);
+    for (int i = 0; i < side * side; ++i) cells[i] = at((i < 0x8000 ? 0xD90000 : 0xDB0000) | i);
+    // What the story lays over it, all at once. See Game::pieces.
+    for (int y = 0; above && y < side; ++y) {
+      uint32_t p = word(0xDA0000 + 2 * (y + 1));
+      for (int n = 0; p && n < 32 && !(word(0xDA0000 + p) & 0x8000); ++n, p += 10) {
+        const uint32_t e = 0xDA0000 + p;
+        if (word(e) != map) continue;
+        const int from = word(e + 4), count = word(e + 6) + 1, x = word(e + 8) & (side - 1);
+        for (int i = 0; i < count && x + i < side; ++i) cells[(size_t)y * side + x + i] = at(0xDA0000 + from + i);
+      }
+    }
+    // A block has 16 points each way: so many of them become one.
+    const int part = 16 / size, half = size / 2, few = 8 / half;
+    std::vector<uint32_t> small((size_t)256 * half * half);
+    for (int t = 0; t < 256; ++t) {
+      for (int o = 0; o < half * half; ++o) {
+        uint32_t sum[3] = {0, 0, 0};
+        for (int i = 0; i < few * few; ++i) {
+          const uint32_t c = m.colors[m.floor[t * 64 + (o / half * few + i / few) * 8 + o % half * few + i % few]];
+          for (int k = 0; k < 3; ++k) sum[k] += c >> (8 * k) & 0xFF;
+        }
+        const uint32_t n = part * part;
+        small[t * half * half + o] = 0xFF000000u | sum[2] / n << 16 | sum[1] / n << 8 | sum[0] / n;
+      }
+    }
+    const int wide = side * size;
+    Picture out{wide, wide, std::vector<uint32_t>((size_t)wide * wide)};
+    for (int y = 0; y < wide; ++y) {
+      for (int x = 0; x < wide; ++x) {
+        const int in = y % size, ix = x % size;
+        const int t = m.ground[cells[(size_t)(y / size) * side + x / size] * 4 + in / half * 2 + ix / half];
+        out.rgba[(size_t)y * wide + x] = small[t * half * half + in % half * half + ix % half];
+      }
+    }
+    return out;
+  }
+
   /// The roll at both ends of the parchment, 240x24.
   Picture roll() const {
     const Bytes tiles = unpack(0xC8777E);
@@ -390,6 +433,7 @@ class Rom {
   struct Loaded {
     Bytes vram = Bytes(0x10000), blocks[2] = {Bytes(0x1000), Bytes(0x1000)}, words[2];
     int w[2] = {0, 0}, h[2] = {0, 0};  // in blocks of 16
+    Bytes floor, ground;               // of the world: its tiles, and the four of each block
     Bytes kinds = Bytes(512);          // what each block of the first layer is to who walks
     std::vector<uint32_t> colors = std::vector<uint32_t>(256, 0xFF000000);
   };
@@ -412,8 +456,11 @@ class Rom {
         const uint32_t source = asset(p + 3);
         const int vram = (at(p + 6) & 0x7E) << 9;
         p += 8;
-        if (layer == 0xFF) continue;  // mode 7: no parchment there
         const Bytes tiles = unpack(source);
+        if (layer == 0xFF) {  // mode 7: a byte for each point
+          m.floor = tiles;
+          continue;
+        }
         for (size_t i = (size_t)from * 512, o = vram; i < std::min<size_t>(tiles.size(), (size_t)to * 512) && o < m.vram.size(); ++i, ++o) m.vram[o] = tiles[i];
       } else if (command == 0x40) {
         const int from = at(p), to = at(p + 1), first = at(p + 2);
@@ -432,6 +479,7 @@ class Rom {
           for (size_t i = (size_t)from * 64, o = (size_t)first * 64; i < std::min<size_t>(blocks.size(), (size_t)to * 64) && o < 512; ++i, ++o) m.kinds[o] = blocks[i];
           continue;
         }
+        if (!layer) m.ground = blocks;
         for (int l = 0; l < 2; ++l) {
           if (!(layer & (1 << l))) continue;
           for (size_t i = (size_t)from * 64, o = (size_t)first * 64; i < std::min<size_t>(blocks.size(), (size_t)to * 64) && o < 0x1000; ++i, ++o) m.blocks[l][o] = blocks[i];
