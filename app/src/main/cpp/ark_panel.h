@@ -21,6 +21,8 @@ namespace ark {
 ///   "v", attack of the weapon, defence of the armour, strength, defence and luck of who wears them
 ///   "k", the maps from $100 to $47F where one has been: a digit for each four, the first map in the lowest bit
 ///   "f", the flags of the story up to $5FF, those of the chests among them: as in "k"
+///   "h", the name of the hero
+///   "e", an enemy in sight with life: its number, life, its most, level, how far to the right and down
 ///   "i", page (0 things, 1 weapons, 2 armour, 3 spells), place in it, number, how many, name
 inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light) {
   const Game g(rom, ram);
@@ -54,6 +56,8 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
   if (!g.world()) out += "n\t" + g.place() + '\n';
   line('a', {g.byte(0x648), g.byte(0x64A), g.byte(0x64C)});
   line('v', {g.word(0x659), g.word(0x65B), g.word(0x662), g.word(0x65F), g.byte(0x661)});
+  out += "h\t" + g.hero() + '\n';
+  for (const auto& e : g.foes()) line('e', {e.number, e.life, e.most, e.level, e.x, e.y});
   for (int page = 0; page < 4; ++page) {
     int place = 0;
     for (const auto& [id, count] : g.bag(page)) {
@@ -95,7 +99,7 @@ inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes
   if (name == "roll") return rom.roll();
   if (ram.size() < 0x20000 || vram.size() < 0x10000) return {};
   const Game g(rom, ram.data());
-  if (name == "hero") return g.hero(vram.data());
+  if (name == "hero") return g.heroNow(vram.data());
   if (name == "area") return g.area(vram.data());
   if (name == "world") return g.globe(vram.data());
   return {};

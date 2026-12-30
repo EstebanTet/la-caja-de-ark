@@ -34,6 +34,9 @@ class State(
     /** Magic rocks to make spells with, and how many of the [ROCKS] that lie about have been taken. */
     val rocks: Int = 0,
     val rocksFound: Int = 0,
+    /** The name given to the hero. */
+    val hero: String = "",
+    val foes: List<Foe> = emptyList(),
 ) {
     /** In pixels of the game, but the size: blocks of 16. The room is what the camera may show. */
     data class Area(val print: Long, val width: Int, val height: Int, val x: Int, val y: Int, val left: Int, val right: Int, val top: Int, val bottom: Int)
@@ -58,7 +61,9 @@ class State(
             var values = List(5) { 0 }
             var seen = ""
             var flags = ""
+            var hero = ""
             val things = ArrayList<Thing>()
+            val foes = ArrayList<Foe>()
             for (line in text.lineSequence()) {
                 val f = line.split('\t')
                 fun number(i: Int) = f.getOrNull(i)?.toIntOrNull() ?: 0
@@ -69,6 +74,8 @@ class State(
                     "n" -> place = f.getOrElse(1) { "" }
                     "k" -> seen = f.getOrElse(1) { "" }
                     "f" -> flags = f.getOrElse(1) { "" }
+                    "h" -> hero = f.getOrElse(1) { "" }
+                    "e" -> foes += Foe(number(1), number(2), number(3), number(4), number(5), number(6))
                     "a" -> worn = List(3) { number(it + 1) }
                     "v" -> values = List(5) { number(it + 1) }
                     "i" -> things += Thing(number(1), number(2), number(3), number(4), f.getOrElse(5) { "" })
@@ -78,7 +85,7 @@ class State(
             if (s[1] == 1) area = area?.let { a -> if (a.width > 0 && a.height > 0) a.copy(x = a.x.mod(a.width * 16), y = a.y.mod(a.height * 16)) else null }
             return State(
                 language, s[0] == 1, s[1] == 1, s[2] == 1, s[3] == 1, s[4], s[5], s[6], s[8], s[9], s[10],
-                area?.takeIf { it.width in 1..512 && it.height in 1..512 }, place, worn[0], worn[1], worn[2], values, things, seen, flags, s[11] == 1, s[12], s[13], s[14],
+                area?.takeIf { it.width in 1..512 && it.height in 1..512 }, place, worn[0], worn[1], worn[2], values, things, seen, flags, s[11] == 1, s[12], s[13], s[14], hero, foes,
             )
         }
     }

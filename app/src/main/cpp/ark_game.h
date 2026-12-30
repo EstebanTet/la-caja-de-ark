@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdio>
+#include <cstdlib>
 
 #include "ark_rom.h"
 
@@ -47,6 +48,38 @@ class Game {
     if (need <= from || experience() <= from) return 0;
     return (int)std::min<uint32_t>(100, (experience() - from) * 100 / (need - from));
   }
+  /// The name that was given to the hero.
+  std::string hero() const {
+    std::string out;
+    for (int a = 0x610; a < 0x620 && w_[a] < 0x80; ++a) out += rom_.letter(w_[a]);
+    return Rom::trimmed(out);
+  }
+
+  struct Foe {
+    int number, life, most, level, x, y;  // from the hero, in pixels
+  };
+  /// Who can be fought and is in sight.
+  std::vector<Foe> foes() const {
+    std::vector<Foe> out;
+    const int p = player();
+    if (!p || world()) return out;
+    const uint32_t table = rom_.tables().monsters;
+    for (int i = 0; i < 0xFC; i += 2) {
+      const int a = word(0xC24 + i);
+      if (a < 0x1000 || a >= 0x2000) break;
+      const int record = word(0x11022 + a), life = word(0x1102A + a);
+      const int x = (int16_t)(word(a) - word(p)), y = (int16_t)(word(a + 2) - word(p + 2));
+      if (a == p || !life || std::abs(x) > 170 || std::abs(y) > 140) continue;
+      for (int n = 1; n <= 98; ++n) {
+        if (rom_.word(table + 2 * n) != record) continue;
+        const int most = rom_.word((table & 0xFF0000) | (record + 9));
+        if (life <= most) out.push_back({n, life, most, rom_.at((table & 0xFF0000) | (record + 8)), x, y});
+        break;
+      }
+    }
+    return out;
+  }
+
   /// Magic rocks that have not been made into anything.
   int rocks() const { return (int)bcd(0x7ED, 2); }
   /// Of those that lie about, the ones taken: each has a flag from $900 on.
@@ -153,7 +186,7 @@ class Game {
   }
 
   /// Who is played as drawn right now, 32x40 with the feet at (16, 36). The game keeps those tiles for it.
-  Picture hero(const uint8_t* vram) const {
+  Picture heroNow(const uint8_t* vram) const {
     const int p = player();
     if (!p) return {};
     Picture out{32, 40, std::vector<uint32_t>(32 * 40, 0)};

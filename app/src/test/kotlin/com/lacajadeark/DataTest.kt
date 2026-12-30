@@ -173,4 +173,32 @@ class DataTest {
         box.choose(songs[7])
         told("play ${songs[7].number} ${box.total().takeIf { songs[7].number in listOf(songs[1].number, songs[2].number) } ?: 0}")
     }
+
+    @Test
+    fun sayings() {
+        val file = java.io.File.createTempFile("said", null).also { it.delete() }
+        val log = Sayings(file)
+        log.add("10\tKrista\tNaomi\tHola\n10\tKrista\t\tNada\nroto\n")
+        log.add("10\tKrista\tNaomi\tHola\n")
+        assertEquals(listOf("Nada", "Hola"), log.lines().map { it.text })
+        assertEquals("Naomi", Sayings(file).lines().last().who)
+        log.add((1..300).joinToString("") { "1\tA\t\t$it\n" })
+        assertEquals(Sayings.MOST, Sayings(file).lines().size)
+        assertEquals("300", Sayings(file).lines().last().text)
+    }
+
+    @Test
+    fun foes() {
+        fun foe(n: Int, life: Int, x: Int, most: Int = 10) = Foe(n, life, most, 1, x, 0)
+        assertEquals(2, Foe.of(listOf(foe(1, 10, 5), foe(2, 3, 100)))?.number)
+        assertEquals(1, Foe.of(listOf(foe(1, 10, 50), foe(2, 10, 100)))?.number)
+        assertEquals(null, Foe.of(listOf(foe(1, 10, 160), foe(74, 5, 1), foe(5, 0, 1, 0))))
+        val s = State.of("s\t1\nh\tArk\ne\t30\t40\t88\t7\t-12\t4\n")
+        assertEquals("Ark", s.hero)
+        assertEquals(Foe(30, 40, 88, 7, -12, 4), s.foes.single())
+        for (language in listOf("es", "en")) {
+            Texts.language = language
+            for (n in 1..98) assertTrue(Foe(n, 1, 1, 1, 0, 0).name.isNotEmpty())
+        }
+    }
 }

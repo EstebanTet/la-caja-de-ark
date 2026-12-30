@@ -121,6 +121,7 @@ Con el juego ya en su pantalla de partidas (`playTheme`), `SongPlayer` duerme la
 - Para ir hacia atrás se guarda un estado cada 5 s; hacia delante se emula sin sonido, unas quince veces más rápido que lo normal en el ordenador.
 - Los títulos son nuestros, por el sitio o la escena donde suena cada una (`Jukebox.kt`); las carátulas se dibujan de la ROM. Fuera quedan la 0 (silencio) y la 56 (medio segundo).
 - `Jukebox` decide el orden y no sabe nada de Android; `PlayerView` lo pinta. Fuera de la vista se para.
+- Al salir con una canción sonando, `Jukebox` sigue vivo en `GameActivity.box` y `MusicBar` lo enseña en una tira al pie del menú y del museo, que se acortan lo mismo (`fitStrip`). X pausa y Y pasa a la siguiente. Empezar el juego o cambiar de copia la quita.
 
 ## El museo
 
@@ -129,3 +130,9 @@ Con el juego ya en su pantalla de partidas (`playTheme`), `SongPlayer` duerme la
 - «Descubierto» es haber estado en uno de los mapas de la ficha. El juego apunta los que ha pisado desde el $100 (línea `k` del panel); de los de antes, que son los pueblos, lo apunta la aplicación mientras se juega (`Travels`, un archivo por idioma). Con una partida empezada en otra versión, los pueblos ya visitados se llenan al volver a pasar.
 - «Así se hizo» cuenta la historia del juego; las fuentes de cada dato, en [ASI-SE-HIZO.md](ASI-SE-HIZO.md).
 - Nada se guarda dibujado: cada imagen se hace al mirarla, primero como es y luego aumentada.
+
+## Diálogos, enemigo y ficha
+
+- `ark_talk.h` sigue, imagen a imagen, por dónde va leyendo el juego el texto, y lee lo mismo: solo sale lo que ya se ha visto en pantalla, con el sitio y quién habla. `Core.heard()` da las nuevas; `Sayings.kt` guarda las doscientas últimas, un archivo por idioma.
+- `foes()` en `ark_game.h` recorre los que se mueven en la sala y se queda con los que tienen fila de monstruo y vida. Van en las líneas `e` del panel (número, vida, máximo, nivel, x, y); `Foe.kt` elige el herido más cercano, o si no el que esté muy cerca, y le pone nombre y dibujo.
+- La ficha sale de `PanelView.sheet`. Lo de `assets/ark` no es del juego: `recorta.py` quita el fondo verde de los dibujos, `pergamino.py` rompe los bordes del pergamino y `madera.py` pinta la madera con ruido, sin nada que se repita. Cada tablón enseña el trozo de madera que le toca por su sitio en la pantalla (`Art.cut`). Sin esos archivos se usan la madera y el pergamino del juego.

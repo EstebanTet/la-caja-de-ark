@@ -183,7 +183,7 @@ class MenuView(context: Context) : View(context) {
         val wide = listed.maxOf { art.width(it.label) } + 60
         shade.shader = LinearGradient(left + wide * .7f, 0f, left + wide * 1.35f, 0f, 0xB0090610.toInt(), 0x00090610, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, left + wide * 1.35f, H, shade)
-        if (!art.logo(c, left, 10f, 1.4f)) {
+        if (art.title(c, left - 6, 6f, minOf(216f, w * .6f)) == 0f && !art.logo(c, left, 10f, 1.4f)) {
             c.save()
             c.translate(left, 14f)
             c.scale(2f, 2f)
@@ -235,7 +235,7 @@ class MenuView(context: Context) : View(context) {
         val tall = maxOf(head + shown * ROW + 28, if (pictured) 160f else 0f)
         val x0 = Math.round((w - wide) / 2).toFloat()
         val y0 = Math.round(if (title) 66 + (188 - tall) / 2 else (H - tall) / 2).toFloat()
-        if (title) {
+        if (title && art.title(c, Math.round(w / 2 - 84).toFloat(), 5f, 168f) == 0f) {
             c.save()
             c.translate(Math.round(w / 2 - art.width(PanelView.TITLE)).toFloat(), 16f)
             c.scale(2f, 2f)

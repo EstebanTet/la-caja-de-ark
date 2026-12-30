@@ -43,6 +43,13 @@ class RealGameTest {
     }
 
     /** Every piece of the museum has its picture and its movements, and what is told of it fits, in both languages and all shapes. */
+    private fun Art.dress() {
+        fun drawing(name: String) = android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name")
+        title = drawing("titulo.webp")
+        vellum = drawing("pergamino.webp")
+        timber = drawing("madera.webp")
+    }
+
     @Test
     fun museum() {
         assumeTrue(real != null)
@@ -57,7 +64,7 @@ class RealGameTest {
         for (language in listOf("en", "es")) {
             assertEquals(language, Core.look(File(real, "$language.sfc").path))
             Texts.language = language
-            val art = Art(Core, null, language == "es")
+            val art = Art(Core, null, language == "es").apply { dress() }
             val began = System.nanoTime()
             val took = HashMap<String, Long>()
             for (text in Guide.all + Say.entries.filter { it.name.startsWith("LETTERS") || it.name.startsWith("CLIMB") }.map { Texts(it) }) for (c in text) assertTrue("$c in $text", c == ' ' || art.has(c))
@@ -144,7 +151,7 @@ class RealGameTest {
         for (language in listOf("en", "es")) {
             assertEquals(language, Core.look(File(real, "$language.sfc").path))
             Texts.language = language
-            val art = Art(Core, null, language == "es").apply { refine() }
+            val art = Art(Core, null, language == "es").apply { refine(); dress() }
             assertNotNull(art.cover)
             for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("movil", 2400, 1080), Triple("4x3", 1440, 1080), Triple("cuadrado", 1240, 1080))) {
                 val pad = TouchPad(activity, { _, _ -> }, {}).apply { this.art = art; inMenu = true }
@@ -287,6 +294,29 @@ class RealGameTest {
         Thread.sleep(300)
         System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-casa.png") }
 
+        // What is said is kept as it is read, and who is in front in a fight is told with the life it has.
+        File(real, "talk.st").takeIf { it.exists() }?.let { talk ->
+            Core.setWide(false)
+            Core.heard()
+            assertTrue(Core.loadState(talk.path))
+            val said = Sayings(File(activity.cacheDir, "said").also { it.delete() })
+            Core.setSpeed(3)
+            repeat(30) {
+                Core.setButtons(if (it % 2 == 0) 1 shl Button.A.bit else 0)
+                Thread.sleep(120)
+                said.add(Core.heard())
+            }
+            Core.setButtons(0)
+            Core.setSpeed(1)
+            for (l in said.lines()) println("${l.place} | ${l.who} | ${l.text}")
+            assertTrue(said.lines().isNotEmpty())
+            assertTrue(Core.loadState(File(real, "foe.st").path))
+            until("somebody to fight") { State.of(Core.text()).foes.isNotEmpty() }
+            State.of(Core.text()).let { println("${it.hero}: ${it.foes} ${Foe.of(it.foes)?.name}") }
+            assertTrue(Core.loadState(kept.path))
+            until("in the house again") { State.of(Core.text()).map == 0x10 }
+        }
+
         // The plan is the town's, with the house where he is.
         val plan = Plan.of(Core.plan())!!
         assertTrue(plan.town && plan.inside != null && plan.rooms.isNotEmpty() && plan.doors.count { it.name.isNotEmpty() } > 5)
@@ -299,6 +329,7 @@ class RealGameTest {
             override fun rewind(on: Boolean) = Unit
             override val speed = 1
             override var spell = 0
+            override var look = 0
             override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = Unit
             override fun kept(slot: Int) = if (slot == 0) 16 else 19
             override fun keep(slot: Int, thing: Int) = Unit
@@ -311,7 +342,7 @@ class RealGameTest {
             override fun exit(save: Boolean) = Unit
             override fun closeMenu() = Unit
         })
-        panel.art = Art(Core, null, true)
+        panel.art = Art(Core, null, true).apply { dress() }
         activity.setContentView(panel)
         panel.start()
         repeat(10) {

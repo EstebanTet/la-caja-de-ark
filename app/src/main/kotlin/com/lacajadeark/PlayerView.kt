@@ -307,13 +307,13 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
         return true
     }
 
-    private companion object {
+    internal companion object {
         const val CABINET = 236f
         const val TALL = 250f
         const val LEAST = 472f
         const val ROW = 18f
         const val MORE = 116f
-        const val TIMES = 196f
+        const val TIMES = 208f
         val PLAY = listOf("##......", "####....", "######..", "########", "######..", "####....", "##......")
         val PAUSE = listOf("###..###", "###..###", "###..###", "###..###", "###..###", "###..###", "###..###")
         val NEXT = listOf("#...#..#", "##..##.#", "###.####", "########", "###.####", "##..##.#", "#...#..#")

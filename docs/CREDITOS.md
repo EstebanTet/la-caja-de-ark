@@ -16,6 +16,8 @@ Se han leído, sin tomar código, las notas de Quintet-Recomp (ucraneo83) y Terr
 
 Los diez marcos de `assets/borders` los generó con Gemini el autor de esta aplicación; aquí se han recortado y limpiado.
 
+Los dibujos de Ark, el pergamino y el título en grande de `assets/ark` los aportó el autor de esta aplicación (los de Ark, hechos con Gemini); aquí se han recortado. La madera la pinta `tools/taller/madera.py`. Ark y el logotipo de Terranigma son de sus dueños.
+
 El icono y la gema del panel están dibujados para esta aplicación.
 
 ## Láminas del museo

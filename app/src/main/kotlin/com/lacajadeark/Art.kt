@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Matrix
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -24,6 +26,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         CREAM(rgb(250, 240, 206), rgb(48, 30, 18)),
         GOLD(rgb(255, 206, 60), rgb(60, 28, 12)),
         FAINT(rgb(176, 150, 112), rgb(30, 18, 12)),
+        RED(rgb(150, 40, 20), rgb(206, 176, 120)),
         PALE(rgb(130, 100, 62), rgb(190, 164, 108)),
     }
 
@@ -40,6 +43,21 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private val parchment = sheet("parchment")
     private val roll = sheet("roll")
     private val logo = sheet("logo")
+    /** The name of the game, drawn large; null if there is none. */
+    @Volatile var title: Bitmap? = null
+    /** What is behind Ark, painted as he is; null if there is none. */
+    @Volatile var backdrop: Bitmap? = null
+    /** Parchment with its edges torn, taller than wide, and lying. */
+    @Volatile var vellum: Bitmap? = null
+        set(value) {
+            field = value
+            lying = value?.let { Bitmap.createBitmap(it, 0, 0, it.width, it.height, Matrix().apply { setRotate(90f) }, true) }
+        }
+    private var lying: Bitmap? = null
+    /** A board of wood, larger than any screen. */
+    @Volatile var timber: Bitmap? = null
+    /** Ark in each [Look]. */
+    @Volatile var looks: List<Bitmap?> = emptyList()
     private val icons = HashMap<Int, Bitmap?>()
     private val sheets = HashMap<Ink, Sheet>()
 
@@ -242,9 +260,23 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         fill(on, color, x1 - 1, y0 + 1, x1, y1 - 1)
     }
 
+    /** What is there of a large picture that covers all the screen: no piece of it is seen twice. False without the picture. */
+    private fun cut(on: Canvas, picture: Bitmap?, x0: Float, y0: Float, x1: Float, y1: Float): Boolean {
+        picture ?: return false
+        val k = minOf(DOTS, picture.width / (x1 - x0), picture.height / (y1 - y0))
+        val wide = (x1 - x0) * k
+        val tall = (y1 - y0) * k
+        val x = Math.floorMod((x0 * k).toInt(), (picture.width - wide).toInt() + 1)
+        val y = Math.floorMod((y0 * k).toInt(), (picture.height - tall).toInt() + 1)
+        from.set(x, y, x + wide.toInt(), y + tall.toInt())
+        to.set(x0, y0, x1, y1)
+        on.drawBitmap(picture, from, to, smooth)
+        return true
+    }
+
     /** A board of the furniture in the Box. */
     fun wood(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, chosen: Boolean = false, dark: Boolean = false) {
-        tile(on, box, WOOD, x0, y0, x1, y1, rgb(184, 104, 48))
+        if (!cut(on, timber, x0, y0, x1, y1)) tile(on, box, WOOD, x0, y0, x1, y1, rgb(184, 104, 48))
         if (dark) fill(on, 0x80000000.toInt(), x0, y0, x1, y1)
         edge(on, rgb(40, 20, 16), x0, y0, x1, y1)
         if (!dark) {
@@ -258,14 +290,32 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     /** Only the board, for the borders. */
-    fun planks(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, box, WOOD, x0, y0, x1, y1, rgb(184, 104, 48))
+    fun planks(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+        if (!cut(on, timber, x0, y0, x1, y1)) tile(on, box, WOOD, x0, y0, x1, y1, rgb(184, 104, 48))
+    }
+
+    /** Dark boards behind everything; false without [timber]. */
+    fun behind(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float): Boolean {
+        if (!cut(on, timber, x0, y0, x1, y1)) return false
+        fill(on, 0xB0120A08.toInt(), x0, y0, x1, y1)
+        return true
+    }
 
     /** The paper alone. */
-    fun paper(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, parchment, PAPER, x0, y0, x1, y1, rgb(126, 106, 64))
+    fun paper(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val p = if (x1 - x0 > y1 - y0) lying else vellum
+        if (p != null) {
+            // Without its edges.
+            from.set(p.width / 16, p.height / 16, p.width * 15 / 16, p.height * 15 / 16)
+            to.set(x0, y0, x1, y1)
+            on.drawBitmap(p, from, to, smooth)
+        } else tile(on, parchment, PAPER, x0, y0, x1, y1, rgb(126, 106, 64))
+    }
 
     /** An open parchment with its two rolls. */
     /** [clear]: lighter, for much to read. */
     fun parchment(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, clear: Boolean = false) {
+        if (vellum != null) return sheet(on, x0, y0, x1, y1)
         paper(on, x0 + 10, y0 + 12, x1 - 10, y1 - 12)
         if (clear) fill(on, 0xB0F0DCA8.toInt(), x0 + 10, y0 + 12, x1 - 10, y1 - 12)
         tile(on, parchment, LEFT_EDGE, x0 + 8, y0 + 12, x0 + 22, y1 - 12, rgb(74, 64, 40))
@@ -287,6 +337,69 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             piece(on, r, 0, 0, end, 23f, x0, y)
             piece(on, r, 240 - end.toInt(), 0, end, 23f, x1 - end, y)
         }
+    }
+
+    /** The name of the game, [wide] points across. Returns how tall it is; 0 when there is none. */
+    fun title(on: Canvas, x: Float, y: Float, wide: Float): Float {
+        val t = title ?: return 0f
+        val tall = wide * t.height / t.width
+        whole(on, t, x, y, x + wide, y + tall)
+        return tall
+    }
+
+    /** All of a picture, to there. */
+    fun whole(on: Canvas, picture: Bitmap, x0: Float, y0: Float, x1: Float, y1: Float) {
+        to.set(x0, y0, x1, y1)
+        on.drawBitmap(picture, null, to, smooth)
+    }
+
+    /** Behind Ark, whose drawing is painted: assets/ark/fondo.webp if there is one, or dark velvet with light at [middle]. */
+    fun stage(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, middle: Float, floorOf: Float) {
+        on.save()
+        on.clipRect(x0, y0, x1, y1)
+        val b = backdrop
+        if (b != null) {
+            val k = maxOf((x1 - x0) / b.width, (y1 - y0) / b.height)
+            val x = (middle - b.width * k / 2).coerceIn(x1 - b.width * k, x0)
+            whole(on, b, x, y1 - b.height * k, x + b.width * k, y1)
+        } else {
+            glow.shader = LinearGradient(0f, y0, 0f, y1, rgb(30, 14, 22), rgb(74, 30, 30), Shader.TileMode.CLAMP)
+            on.drawRect(x0, y0, x1, y1, glow)
+            glow.shader = RadialGradient(middle, y0 + (y1 - y0) * .42f, (y1 - y0) * .62f, intArrayOf(0xD0D8964C.toInt(), 0x60A05030, 0), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            on.drawRect(x0, y0, x1, y1, glow)
+            if (floorOf < y1) {
+                glow.shader = LinearGradient(0f, floorOf, 0f, y1, 0x90200C12.toInt(), 0x30200C12, Shader.TileMode.CLAMP)
+                on.drawRect(x0, floorOf, x1, y1, glow)
+            }
+        }
+        on.restore()
+    }
+
+    /** A sheet of real parchment, or the game's without one. */
+    fun sheet(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val p = (if (x1 - x0 > y1 - y0) lying else vellum) ?: return paper(on, x0, y0, x1, y1)
+        whole(on, p, x0, y0, x1, y1)
+    }
+
+    /** The shadow of somebody who stands at [y]. */
+    fun shadow(on: Canvas, middle: Float, y: Float, half: Float) {
+        glow.shader = RadialGradient(0f, 0f, half * .8f, intArrayOf(0xB0000000.toInt(), 0x70000000, 0), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP)
+        on.save()
+        on.translate(middle, y)
+        on.scale(1f, .2f)
+        on.drawCircle(0f, 0f, half * .8f, glow)
+        on.restore()
+    }
+
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+
+    /** How much there is left of something. */
+    fun bar(on: Canvas, x0: Float, y: Float, x1: Float, part: Float, light: Int, dark: Int) {
+        fill(on, rgb(30, 18, 12), x0, y, x1, y + 7)
+        edge(on, GOLDS[3], x0, y, x1, y + 7)
+        val end = x0 + 1 + (x1 - x0 - 2) * part.coerceIn(0f, 1f)
+        fill(on, dark, x0 + 1, y + 1, end, y + 6)
+        fill(on, light, x0 + 1, y + 1, end, y + 3)
     }
 
     /** The name of the game as its own title writes it, [size] times as large, from its first point; false without a game. */
@@ -441,6 +554,9 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     companion object {
+        /** Of [timber] for each point. */
+        private const val DOTS = 3.2f
+
         fun rgb(r: Int, g: Int, b: Int) = Color.rgb(r, g, b)
         val GOLDS = intArrayOf(rgb(255, 238, 120), rgb(255, 206, 60), rgb(244, 150, 36), rgb(206, 92, 24))
 
@@ -458,7 +574,8 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         val BOOK = Rect(128, 126, 144, 137)
         private val SPANISH = mapOf('á' to 0x3B, 'é' to 0x3C, 'í' to 0x3D, 'ñ' to 0x3E, 'ó' to 0x3F, 'º' to 0x40, 'ú' to 0x5B, 'ü' to 0x5C, '¿' to 0x5D, '¡' to 0x5E)
         private val ENGLISH = mapOf('ü' to 0x3B, 'ä' to 0x3C, 'ö' to 0x3E)
-        private val SIGNS = mapOf('?' to 0x60, '(' to 0x61, ')' to 0x62, '!' to 0x6D, ',' to 0x6E, ':' to 0x6F, '"' to 0x74, '\'' to 0x76, '*' to 0x7A, '+' to 0x7B, '-' to 0x7C, '/' to 0x7D, '&' to 0x7E, '.' to 0x7F)
+        private val SIGNS = mapOf('?' to 0x60, '(' to 0x61, ')' to 0x62, '!' to 0x6D, ',' to 0x6E, ':' to 0x6F, '"' to 0x74, '\'' to 0x76, '*' to 0x7A, '+' to 0x7B, '-' to 0x7C, '/' to 0x7D, '&' to 0x7E, '.' to 0x7F,
+            '→' to 0x70, '←' to 0x71, '↑' to 0x72, '↓' to 0x73, '%' to 0x79)
         private val GEM = listOf(
             "..#####..",
             ".#aabbc#.",

@@ -22,6 +22,9 @@ interface Game {
     /** The plan of the place, see [Plan] and cpp/ark_plan.h. Not from the main thread. */
     fun plan(): String = ""
 
+    /** What has been said since the last time, see [Sayings]. */
+    fun heard(): String = ""
+
     /** For the museum: the movements of "actor:<set>", see [Movement], or what "monster:<number>" is worth: level, life, experience and gems. */
     fun about(name: String): String = ""
 }
@@ -87,6 +90,7 @@ object Core : Game, Sound {
     @JvmStatic private external fun game(): String
     @JvmStatic private external fun tell(thing: Int): String
     @JvmStatic private external fun paths(): String
+    external override fun heard(): String
     external override fun about(name: String): String
     @JvmStatic private external fun pixels(name: String): ByteArray?
 

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/capturas/portada.webp" alt="Portada, con Ark andando sobre el mundo" width="820"></p>
 
-<h1 align="center">La Caja de Ark</h1>
+<h1 align="center">La caja de Ark</h1>
 
 <p align="center"><b>Terranigma en tu consola Android, con luces, pantalla ancha y la Caja de Ark siempre a mano.</b><br>
 En español y en inglés · Para AYN Thor, Odin, móviles y otras consolas Android</p>
@@ -31,10 +31,13 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 - **Mapas útiles.** Los pueblos, con el nombre de cada casa. Las torres y cuevas, con las salas donde has estado, los cofres y lo que falta por ver.
 - **Guía.** Qué toca hacer ahora, con más detalle solo si lo pides, y avisos de lo que se puede perder.
 - **Tres objetos a mano.** El del botón X y otros dos que eliges tú, con cuántos te quedan. Pasan a X con un toque o con un botón.
+- **Enemigo a la vista.** Junto al mapa sale quién tienes delante, con su nombre, su nivel y la vida que le queda.
+- **Diálogos.** Las últimas doscientas frases, con quién las dijo, por si se te escapa algo.
+- **La ficha de Ark.** Su dibujo, en tres poses, con el nivel, la vida, lo que lleva puesto y sus números.
 - **De un vistazo.** Vida, gemas, Rocas Mágicas y lo que falta para subir de nivel.
 - **Todo a un toque.** Usar objetos, equiparse y lanzar magia, con el mando o con el dedo.
 
-<img src="docs/capturas/caja.webp" alt="Objetos, equipo y magia">
+<img src="docs/capturas/caja.webp" alt="Objetos, ficha de Ark y magia">
 
 ## Un museo que se llena jugando
 
@@ -44,7 +47,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 </tr></table>
 
 - **Cinco salas:** personajes, bestiario, lugares, el mundo real y cómo se hizo el juego.
-- **Caja de música** con las 57 canciones y sintonías, tocadas por el propio chip de sonido del juego.
+- **Caja de música** con las 57 canciones y sintonías, tocadas por el propio chip de sonido del juego. Siguen sonando mientras miras el resto del museo o el menú.
 
 ## Y además
 
@@ -58,7 +61,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 ## Cómo se instala
 
 1. Descarga el `.apk` de la [última versión](https://github.com/EstebanTet/la-caja-de-ark/releases/latest) y ábrelo en la consola. Hace falta Android 11 o posterior, de 64 bits.
-2. Abre la aplicación, que se llama **Terranigma**, y elige tu copia del juego.
+2. Abre la aplicación, **La caja de Ark**, y elige tu copia del juego.
 3. A jugar. **Select** abre la Caja, **L3** retrocede y **R2** acelera. Todo se puede cambiar en «Opciones».
 
 ## In English
@@ -70,6 +73,7 @@ such as the AYN Thor, and just as playable on single-screen ones and phones.
 - Three items at hand, magirock and gem counters, and a level bar.
 - Useful maps, items, gear, magic and a guide on the second screen, or over the game.
 - Save anywhere, rewind, fast forward, button remapping, and original or balanced difficulty.
+- The enemy in front of you, with its level and life; the last two hundred lines of dialogue; and Ark's own sheet.
 - A museum that fills up as you play, and a music player with the whole soundtrack.
 
 **The game is not included.** You need your own copy of the European version, in English or Spanish. The menus follow its language.
@@ -77,7 +81,7 @@ This is an unofficial project, not related to Quintet, Enix or Nintendo.
 
 ## Para quien programa
 
-El código no incluye gráficos ni música del juego: la aplicación los saca de tu copia, en la consola. Las capturas de esta página son la única excepción.
+El código no incluye gráficos ni música del juego: la aplicación los saca de tu copia, en la consola. Las capturas de esta página y los dibujos hechos para la aplicación ([créditos](docs/CREDITOS.md)) son lo único que se ve de él aquí.
 
 Con el SDK de Android (plataforma 36, NDK 30.0.16248370, CMake 3.31.5), y Rust para los filtros:
 

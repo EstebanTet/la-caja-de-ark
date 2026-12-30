@@ -596,8 +596,43 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         key(a)
         assertTrue(said().let { it.first() == "theme terranigma-es.sfc" && it.last().startsWith("play 29") })
+        // It goes on in the museum and in the menu, in a thin bar that covers nothing.
+        fun strip() = views().filterIsInstance<MusicBar>().singleOrNull()
         key(b)
+        assertEquals(emptyList<String>(), said())
+        assertTrue(strip()!!.box.playing)
+        for (kind in listOf(MuseumView::class.java, MenuView::class.java)) {
+            settle()
+            val view = views().first(kind::isInstance)
+            assertEquals(strip()!!.layoutParams.height, (view.layoutParams as android.view.ViewGroup.MarginLayoutParams).bottomMargin)
+            if (kind == MuseumView::class.java) key(b)
+        }
+        assertEquals(null, views().filterIsInstance<MuseumView>().singleOrNull())
+        key(KeyEvent.KEYCODE_BUTTON_X)
+        assertFalse(strip()!!.box.playing)
+        key(KeyEvent.KEYCODE_BUTTON_Y)
+        assertTrue(strip()!!.box.playing)
+        said()
+        fun press(part: MusicBar.Part) {
+            val view = strip()!!
+            view.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(maxOf(1, view.width), maxOf(1, view.height), android.graphics.Bitmap.Config.ARGB_8888)))
+            val at = view.parts.getValue(part)
+            for (what in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                view.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, what, at.centerX() * view.scale, at.centerY() * view.scale, 0))
+            }
+            settle()
+        }
+        // Its title is the way back to the player, which goes on with the same song.
+        val song = strip()!!.box.track
+        press(MusicBar.Part.TITLE)
+        assertEquals(null, strip())
+        assertEquals(song, views().filterIsInstance<PlayerView>().single().box.track)
+        assertEquals(emptyList<String>(), said())
+        key(b)
+        press(MusicBar.Part.CLOSE)
         assertEquals("stop", said().last())
+        assertEquals(null, strip())
+        assertEquals(0, (views().filterIsInstance<MenuView>().single().layoutParams as android.view.ViewGroup.MarginLayoutParams).bottomMargin)
     }
 
     /** The museum: in and out of its halls with the pad, the system's gesture and the finger; and what one has seen is kept. */

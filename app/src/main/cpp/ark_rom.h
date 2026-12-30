@@ -41,6 +41,8 @@ struct Tables {
   uint32_t castScript;         // where the game's menu sends who casts a spell
   uint32_t logo, logoPalette;  // the name of the game on its title
   uint32_t common, rockColors;  // the drawings that are always there, and the colours of the magic rocks
+  uint32_t monsters;           // a word for each one: level, life and what it is worth
+  uint32_t phrases, hands;     // more words of what is said: the common ones, and those for each thing at hand
   uint32_t mixes;              // a word for each way of putting the layers together, in its bank: the four registers of each
 };
 
@@ -48,12 +50,12 @@ inline const Tables kSpanishTables = {
     0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
     0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
     0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0,
-    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA, 0xEBF059, 0xF4911A, 0x99C2D4};
+    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA, 0xEBF059, 0xF4911A, 0xCDBBC9, 0x92C435, 0x859790, 0x99C2D4};
 inline const Tables kEnglishTables = {
     0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
     0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
     0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71,
-    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5, 0xEBF02F, 0xF490BB, 0x99C2AE};
+    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5, 0xEBF02F, 0xF490BB, 0xCDBCC3, 0x92C5CD, 0x85975D, 0x99C2AE};
 
 class Rom {
  public:
@@ -185,6 +187,14 @@ class Rom {
       case 0x6D: return "!";
       case 0x6E: return ",";
       case 0x6F: return ":";
+      case 0x1E: return "br";
+      case 0x1F: return "ir";
+      case 0x70: return "→";
+      case 0x71: return "←";
+      case 0x72: return "↑";
+      case 0x73: return "↓";
+      case 0x78: return "º";
+      case 0x79: return "%";
       case 0x74: case 0x75: return "\"";
       case 0x76: return "'";
       case 0x7A: return "*";

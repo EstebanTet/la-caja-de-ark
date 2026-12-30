@@ -45,6 +45,7 @@
 #include "ark_panel.h"
 #include "light/enlarge.h"
 #include "ark_song.h"
+#include "ark_talk.h"
 #include "play_tools.h"
 #include "sound_queue.h"
 #include "target-libretro/libretro.h"
@@ -144,6 +145,7 @@ void recordHistory() {
 }
 
 ark::Balance g_balance;  // emulation thread only
+ark::Talk g_talk;        // too
 
 // Shows one earlier frame. At the oldest state the picture stays there.
 void rewindFrame() {
@@ -155,6 +157,7 @@ void rewindFrame() {
   const std::vector<uint8_t>* state = g_history.current();
   if (!state || !retro_unserialize(state->data(), state->size())) return;
   g_balance.forget();
+  g_talk.forget();
   ark_wide_again();
   g_cut = true;
   g_mute = true;
@@ -260,13 +263,24 @@ std::condition_variable g_stateCv;
 StateOp g_stateOp = StateOp::None;
 std::string g_statePath;
 bool g_stateOk = false;
+std::mutex g_saidMutex;
+std::string g_said;  // for who asks
 ark::Hands g_hands;  // emulation thread only
 std::atomic<int> g_climb{0};
 void forgetGame() {
   g_hands.forget();
   g_balance.forget();
+  g_talk.forget();
 }
-void balance() { g_balance.after(g_rom, dsnes_wram_mut(), (ark::Climb)g_climb.load()); }
+void balance() {
+  g_balance.after(g_rom, dsnes_wram_mut(), (ark::Climb)g_climb.load());
+  g_talk.after(g_rom, dsnes_wram_mut());
+  const auto said = g_talk.take();
+  if (said.empty()) return;
+  std::lock_guard<std::mutex> lock(g_saidMutex);
+  if (g_said.size() > 1u << 16) g_said.clear();  // nobody asks
+  for (const auto& l : said) g_said += std::to_string(l.map) + '\t' + l.place + '\t' + l.who + '\t' + l.text + '\n';
+}
 bool handsBusy() { return g_hands.busy(); }
 ark::Deed g_deed;
 int g_deedOn = 0, g_answer = 0;
@@ -1454,6 +1468,17 @@ Java_com_lacajadeark_Core_game(JNIEnv* env, jclass) {
   if (g_state.load() == 1) {
     std::lock_guard<std::mutex> lock(g_shotMutex);
     if (!g_shotRam.empty()) out = ark::panelText(g_rom, g_shotRam.data(), g_shotVram.data(), g_shotLight);
+  }
+  return env->NewStringUTF(out.c_str());
+}
+
+// What has been said since the last time, a line for each one: map, place, who and what.
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_heard(JNIEnv* env, jclass) {
+  std::string out;
+  {
+    std::lock_guard<std::mutex> lock(g_saidMutex);
+    out.swap(g_said);
   }
   return env->NewStringUTF(out.c_str());
 }

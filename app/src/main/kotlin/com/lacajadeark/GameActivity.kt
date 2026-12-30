@@ -5,6 +5,7 @@ import android.app.Presentation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.hardware.display.DisplayManager
 import android.net.Uri
@@ -14,6 +15,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.InputDevice
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
@@ -71,6 +73,7 @@ class GameActivity : Activity(), PanelView.Actions {
         menu = MenuView(this).apply { version = "v${Updates.installed(this@GameActivity)}"; onClose = { if (board.open) closeAll() else closeMenu() } }
         over = PanelView(this, Core, ::worldFile, this).apply {
             onTravel = ::travelled
+            sayings = ::sayingsOf
             over = true
             visibility = View.GONE
         }
@@ -100,6 +103,7 @@ class GameActivity : Activity(), PanelView.Actions {
             addView(pad, MATCH_PARENT, MATCH_PARENT)
         }
         setContentView(root)
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (strip != null) root.post(::fitStrip) }
         menu.aside = { if (pad.inMenu && pad.visibility == View.VISIBLE && !pad.asleep) pad.layout.side else 0f }
         padAwake = !hasPad()
         if (Build.VERSION.SDK_INT >= 33) {
@@ -176,12 +180,18 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The version of the game to play and to take the pictures and the language of the menus from. */
     private fun take(which: String?) {
         val ok = which != null && Core.look(files.rom(which).path) == which
+        if (language != which) stopMusic()  // it was of the other copy
         language = which.takeIf { ok }
         val spoken = language ?: if (resources.configuration.locales[0].language == "es") "es" else "en"
         Texts.language = spoken
         language?.let { prefs.edit().putString("language", it).apply() }
         val letters = Typeface.createFromAsset(assets, "PixelifySans.ttf")
         art = Art(Core.takeIf { ok }, letters, spoken == "es").also {
+            it.title = drawing("titulo.webp")
+            it.backdrop = drawing("fondo.webp")
+            it.timber = drawing("madera.webp")
+            it.vellum = drawing("pergamino.webp")
+            it.looks = Look.entries.map { look -> drawing(look.file) }
             menu.art = it
             border.art = it
             pad.art = it
@@ -189,11 +199,14 @@ class GameActivity : Activity(), PanelView.Actions {
             panel?.view?.art = it
             thread(name = "fine art") {
                 it.refine()
-                runOnUiThread { for (v in listOf(menu, border, pad, over, panel?.view, player, museum)) v?.invalidate() }
+                runOnUiThread { for (v in listOf(menu, border, pad, over, panel?.view, player, museum, strip)) v?.invalidate() }
             }
         }
         border.border = side
     }
+
+    private val drawings = HashMap<String, Bitmap?>()
+    private fun drawing(name: String) = drawings.getOrPut(name) { runCatching { assets.open("ark/$name").use(BitmapFactory::decodeStream) }.getOrNull() }
 
     private fun pickGame() = ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_GAME)
 
@@ -272,7 +285,7 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The music of the game in the menu before it: on or off, as it should be now. */
     private fun hum() {
         if (work.isShutdown) return
-        val now = language.takeIf { (music || player != null) && visible && menu.start && !starting }
+        val now = language.takeIf { (music || box != null) && visible && menu.start && !starting }
         val rom = now?.let { files.rom(it).path }
         work.execute {
             if (humming == now) return@execute
@@ -286,12 +299,56 @@ class GameActivity : Activity(), PanelView.Actions {
     // ---- the music box ----
 
     private var player: PlayerView? = null
+    /** While something of the music box sounds, or may go on. */
+    private var box: Jukebox? = null
+    private var strip: MusicBar? = null
+
+    /** The song goes on, small, while one is somewhere else before the game. */
+    private fun showStrip() {
+        val now = box ?: return
+        val pictures = art ?: return
+        val view = MusicBar(this, now, pictures, ::openPlayer, ::stopMusic)
+        view.aside = menu.aside
+        strip = view
+        root.addView(view, root.indexOfChild(pad), FrameLayout.LayoutParams(MATCH_PARENT, 0, Gravity.BOTTOM))
+        fitStrip()
+    }
+
+    private fun hideStrip() {
+        root.removeView(strip ?: return)
+        strip = null
+        fitStrip()
+    }
+
+    /** Nothing goes under it: the others are as much shorter. */
+    private fun fitStrip() {
+        val tall = if (strip == null) 0 else Math.round(MusicBar.TALL * minOf(root.height / 270f, root.width / 330f))
+        fun fit(view: View?, change: (FrameLayout.LayoutParams) -> Boolean) {
+            val now = view?.layoutParams as? FrameLayout.LayoutParams ?: return
+            if (change(now)) view.layoutParams = now
+        }
+        fit(strip) { p -> (p.height != tall).also { p.height = tall } }
+        for (view in listOf(menu, museum)) fit(view) { p -> (p.bottomMargin != tall).also { p.bottomMargin = tall } }
+    }
+
+    /** Back to the music of the menu, or to silence. */
+    private fun stopMusic() {
+        if (box == null) return
+        box = null
+        hideStrip()
+        if (music) Core.play(-1, 0)
+        hum()
+    }
 
     private fun openPlayer() {
         val pictures = art ?: return
         if (player != null || busy) return
         val covers = HashMap<Track, Bitmap?>()
-        val view = PlayerView(this, Jukebox(Core, Core.songs()), pictures, { track, then ->
+        val old = box
+        val now = old ?: Jukebox(Core, Core.songs())
+        box = now
+        hideStrip()
+        val view = PlayerView(this, now, pictures, { track, then ->
             if (track in covers) then(covers[track]) else work.execute {
                 val made = Core.large(track.picture, 2) ?: Core.picture(track.picture)
                 runOnUiThread {
@@ -306,7 +363,7 @@ class GameActivity : Activity(), PanelView.Actions {
         hum()  // the chip has to be on, also for whoever wants no music in the menu
         root.addView(view, root.indexOfChild(pad), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         menu.visibility = View.GONE
-        work.execute { runOnUiThread { if (player === view) view.box.toggle() } }
+        if (old == null) work.execute { runOnUiThread { if (player === view) now.toggle() } }
     }
 
     private fun closePlayer() {
@@ -314,8 +371,7 @@ class GameActivity : Activity(), PanelView.Actions {
         player = null
         root.removeView(view)
         museum.let { if (it != null) it.visibility = View.VISIBLE else menu.visibility = View.VISIBLE }
-        if (music) Core.play(-1, 0)
-        hum()
+        if (view.box.playing) showStrip() else stopMusic()
     }
 
     // ---- the museum ----
@@ -325,6 +381,8 @@ class GameActivity : Activity(), PanelView.Actions {
     private val travels = java.util.concurrent.ConcurrentHashMap<String, Travels>()
 
     private fun travelsOf(language: String) = travels.getOrPut(language) { Travels(java.io.File(filesDir, "travels-$language")) }
+    private val said = java.util.concurrent.ConcurrentHashMap<String, Sayings>()
+    fun sayingsOf(language: String): Sayings = said.getOrPut(language) { Sayings(java.io.File(filesDir, "sayings-$language")) }
     fun travelled(where: State) = travelsOf(where.language).note(where.map, where.seen)
 
     private fun openMuseum() {
@@ -338,6 +396,7 @@ class GameActivity : Activity(), PanelView.Actions {
         museum = view
         curator = maker
         root.addView(view, root.indexOfChild(pad), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        fitStrip()
         menu.visibility = View.GONE
     }
 
@@ -361,6 +420,8 @@ class GameActivity : Activity(), PanelView.Actions {
         val now = language ?: return
         if (busy) return
         starting = true
+        box = null
+        hideStrip()
         Core.setAutosavePrefix(files.autosavePrefix(now))
         Core.setAutosave(autosave)
         inBackground({
@@ -500,6 +561,11 @@ class GameActivity : Activity(), PanelView.Actions {
     override var spell: Int
         get() = prefs.getInt("spell_$language", 0)
         set(value) = prefs.edit().putInt("spell_$language", value).apply()
+
+    /** The drawing of Ark in his sheet. */
+    override var look: Int
+        get() = prefs.getInt("look", 0)
+        set(value) = prefs.edit().putInt("look", value).apply()
 
     private fun castNow() {
         if (busy) return
@@ -1032,6 +1098,11 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             return
         }
+        // The song that goes on has two buttons of its own.
+        if (!again && (key == KeyEvent.KEYCODE_BUTTON_X || key == KeyEvent.KEYCODE_BUTTON_Y)) strip?.let {
+            if (key == KeyEvent.KEYCODE_BUTTON_X) it.box.toggle() else it.box.next()
+            return
+        }
         museum?.let { m ->
             when (key) {
                 KeyEvent.KEYCODE_DPAD_UP -> m.move(0, -1)
@@ -1125,7 +1196,10 @@ class GameActivity : Activity(), PanelView.Actions {
     // ---- the lower screen ----
 
     private class Panel(host: GameActivity, display: Display) : Presentation(host, display) {
-        val view = PanelView(context, Core, host::worldFile, host).apply { onTravel = host::travelled }
+        val view = PanelView(context, Core, host::worldFile, host).apply {
+            onTravel = host::travelled
+            sayings = host::sayingsOf
+        }
 
         init {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -1203,7 +1277,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Updates.onChange = { if (menu.start) menu.update() }
         // The menu before the game says it by itself.
         if (!playing) Updates.lookByItself(this) { true }
-        player?.let { p -> work.execute { runOnUiThread { if (player === p) p.box.wake() } } }
+        box?.let { b -> work.execute { runOnUiThread { if (box === b) b.wake() } } }
         displays.registerDisplayListener(displayNews, null)
         showPanel()
         if (panel == null) over.start()
@@ -1232,7 +1306,7 @@ class GameActivity : Activity(), PanelView.Actions {
     override fun onStop() {
         visible = false
         Updates.onChange = null
-        player?.box?.rest()
+        box?.rest()
         hum()
         displays.unregisterDisplayListener(displayNews)
         openBelow = panel?.view?.open == true

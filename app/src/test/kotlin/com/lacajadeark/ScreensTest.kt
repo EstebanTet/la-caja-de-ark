@@ -43,6 +43,7 @@ class ScreensTest {
         override fun rewind(on: Boolean) = Unit
         override val speed = 1
         override var spell = 1
+        override var look = 0
         override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = then(Answer.DONE)
         val slots = intArrayOf(16, 19)
         val taken = ArrayList<Int>()
@@ -58,6 +59,18 @@ class ScreensTest {
         override fun restart() = Unit
         override fun exit(save: Boolean) = Unit
         override fun closeMenu() = Unit
+    }
+
+    private val ours = HashMap<String, Bitmap?>()
+
+    /** What is ours, as GameActivity gives it. */
+    private fun Art.dress() {
+        fun drawing(name: String) = ours.getOrPut(name) { android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name") }
+        title = drawing("titulo.webp")
+        backdrop = drawing("fondo.webp")
+        vellum = drawing("pergamino.webp")
+        timber = drawing("madera.webp")
+        looks = Look.entries.map { drawing(it.file) }
     }
 
     private val shots = System.getenv("ARK_SHOTS")?.let(::File)
@@ -83,7 +96,7 @@ class ScreensTest {
     @Test
     fun player() {
         val dir = moments.firstOrNull()
-        val art = Art(dir?.let(::Saved), null, true).apply { refine() }
+        val art = Art(dir?.let(::Saved), null, true).apply { refine(); dress() }
         val asked = ArrayList<String>()
         val sound = object : Sound {
             var now = IntArray(20)
@@ -123,6 +136,8 @@ class ScreensTest {
             press(PlayerView.Part.BACK)
             assertTrue(left)
             left = false
+            // And small, under something else.
+            shoot(MusicBar(activity, box, art, {}, {}).apply { aside = view.aside }, w, Math.round(MusicBar.TALL * minOf(h / 270f, w / 330f)), "barra-$name")
         }
     }
 
@@ -133,7 +148,7 @@ class ScreensTest {
             val game = Saved(moment)
             Texts.language = State.of(game.text()).language
             val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
-            view.art = Art(game, null, Texts.language == "es").apply { refine() }
+            view.art = Art(game, null, Texts.language == "es").apply { refine(); dress() }
             activity.setContentView(view)
             view.start()
             Thread.sleep(700)  // the plan is painted meanwhile
@@ -175,7 +190,7 @@ class ScreensTest {
         val game = Saved(moment!!)
         Texts.language = "es"
         val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
-        view.art = Art(game, null, true).apply { refine() }
+        view.art = Art(game, null, true).apply { refine(); dress() }
         activity.setContentView(view)
         view.start()
         Thread.sleep(700)
@@ -202,6 +217,76 @@ class ScreensTest {
         view.stop()
     }
 
+    /** The sheet of Ark with each of his drawings, what has been said, and somebody to fight; in all shapes. */
+    @Test
+    fun sheet() {
+        val moment = moments.firstOrNull { it.name.startsWith("full") }
+        assumeTrue(moment != null)
+        val told = moment!!.resolve("text").readText().lines().filterNot { it.startsWith("h\t") || it.startsWith("e\t") }.joinToString("\n")
+        for (language in listOf("es", "en")) {
+            Texts.language = language
+            var foe = 76
+            var heard = "10\tKrista\tNaomi\tBuenos días, Ark. ¿Has dormido bien?\n10\tKrista\t\tLa puerta azul está cerrada.\n" +
+                (1..30).joinToString("") { "11\tEl anciano\tAnciano\tEsta es la frase $it, larga para que tenga que seguir en otra línea y se vea cómo queda.\n" }
+            val game = object : Game by Saved(moment) {
+                override fun text() = told.replace("l\tes", "l\t$language").replace("l\ten", "l\t$language") + "\nh\tArk\ne\t$foe\t31\t88\t12\t20\t30\n"
+                override fun heard() = heard.also { heard = "" }
+            }
+            val log = Sayings(File(activity.cacheDir, "said-$language").also { it.delete() })
+            for ((name, w, h) in listOf(Triple("thor", 1240, 1080), Triple("ancho", 1920, 1080), Triple("alto", 1080, 1920))) {
+                val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
+                view.art = Art(game, null, language == "es").apply { refine(); dress() }
+                view.sayings = { log }
+                activity.setContentView(view)
+                view.start()
+                fun wait() {
+                    // The panel's thread asks again only when this clock moves.
+                    repeat(2) {
+                        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(120))
+                        Thread.sleep(150)
+                    }
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                for (one in if (language == "es" && name == "thor") listOf(76, 98, 1, 90, 55) else listOf(76)) {
+                    foe = one
+                    wait()
+                    shoot(view, w, h, "ficha-$language-$name-enemigo-$one")
+                }
+                view.show(PanelView.Page.GEAR)
+                for (look in Look.entries) {
+                    Quiet.look = look.ordinal
+                    wait()
+                    shoot(view, w, h, "ficha-$language-$name-${look.name.lowercase()}")
+                }
+                Quiet.look = 0
+                view.open = true
+                view.move(0, 1)
+                view.activate()  // from the armour to what there is to wear
+                shoot(view, w, h, "ficha-$language-$name-cambiar")
+                assertTrue(view.back())
+                shoot(view, w, h, "x")
+                view.move(-1, 0)
+                view.activate()
+                assertEquals(1, Quiet.look)
+                Quiet.look = 0
+                assertEquals(false, view.back())
+                view.show(PanelView.Page.GUIDE)
+                shoot(view, w, h, "x")
+                while (view.standing != Texts(Say.SAYINGS)) {
+                    val before = view.standing
+                    view.move(1, 0)
+                    if (view.standing == before) view.move(0, -1)
+                }
+                view.activate()
+                shoot(view, w, h, "ficha-$language-$name-dialogos")
+                view.move(0, -1)
+                shoot(view, w, h, "ficha-$language-$name-dialogos-arriba")
+                view.stop()
+            }
+            assertEquals(32, log.lines().size)
+        }
+    }
+
     /** Where the magic rocks are told, at the left of the gems. */
     private fun w0(view: View) = view.width / 4f - 62
 
@@ -220,7 +305,7 @@ class ScreensTest {
                     override fun text() = told.replace("l\tes", "l\t$language").replace("l\ten", "l\t$language") + "\nf\t" + digits.joinToString("") { it.toString(16) } + "\n"
                 }
                 val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
-                view.art = Art(game, null, language == "es").apply { refine() }
+                view.art = Art(game, null, language == "es").apply { refine(); dress() }
                 activity.setContentView(view)
                 view.start()
                 Thread.sleep(300)
@@ -243,7 +328,7 @@ class ScreensTest {
         Texts.language = State.of(game.text()).language
         for ((w, h, over) in listOf(Triple(1240, 1080, false), Triple(1080, 1080, false), Triple(1920, 1080, false), Triple(1080, 1920, false), Triple(1280, 960, true), Triple(1920, 1080, true), Triple(2400, 1080, true))) {
             val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
-            view.art = Art(game, null, Texts.language == "es").apply { refine() }
+            view.art = Art(game, null, Texts.language == "es").apply { refine(); dress() }
             view.over = over
             view.open = over
             activity.setContentView(view)
@@ -274,7 +359,7 @@ class ScreensTest {
     @Test
     fun touchPad() {
         assumeTrue(moments.isNotEmpty())
-        val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true).apply { refine() } }
+        val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true).apply { refine(); dress() } }
         shoot(pad, 1920, 1080, "mando")
         pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 500f, 700f, 0))
         pad.dispatchTouchEvent(MotionEvent.obtain(0, 9, MotionEvent.ACTION_MOVE, 580f, 640f, 0))
@@ -287,7 +372,7 @@ class ScreensTest {
         assumeTrue(moments.isNotEmpty())
         val game = Saved(moments[0])
         for ((shape, w, h) in listOf(Triple("169", 1920, 1080), Triple("209", 2400, 1080), Triple("43", 1440, 1080))) for (size in PadSize.entries) {
-            val drawn = Art(game, null, true).apply { refine() }
+            val drawn = Art(game, null, true).apply { refine(); dress() }
             val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = drawn; inMenu = true; this.size = size }
             val menu = MenuView(activity).apply { art = drawn; start = true; aside = { pad.layout.side } }
             val border = BorderView(activity).apply { art = drawn; roomy = true; border = Border.TREE }
@@ -323,7 +408,7 @@ class ScreensTest {
         val game = Saved(moments[0])
         for (language in listOf("es", "en")) {
             Texts.language = language
-            val art = Art(game, null, language == "es").apply { refine() }
+            val art = Art(game, null, language == "es").apply { refine(); dress() }
             val menu = MenuView(activity).apply { this.art = art; start = true }
             menu.open(MenuView.Page("") { listOf(Say.CONTINUE, Say.START, Say.LOAD, Say.OPTIONS, Say.EXIT).map { MenuView.Row(Texts(it)) } })
             shoot(menu, 1920, 1080, "menu-inicio-$language")
@@ -349,7 +434,7 @@ class ScreensTest {
             menu.say("${Texts(Say.SAVED)}: ${Slot.QUICK.title}")
             shoot(menu, 1920, 1080, "menu-cargar-$language")
         }
-        val art = Art(game, null, true).apply { refine() }
+        val art = Art(game, null, true).apply { refine(); dress() }
         for (b in Border.entries) {
             val view = BorderView(activity).apply { this.art = art; border = b }
             if (b.scene != null) assertNotNull(b.name, art.load(b.picture!!))
