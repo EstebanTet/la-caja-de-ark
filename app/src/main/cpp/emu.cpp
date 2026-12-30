@@ -56,6 +56,8 @@ extern "C" unsigned dsnes_rom_size();
 extern "C" const unsigned char* dsnes_sram(unsigned* size);
 extern "C" void dsnes_blind(bool on);
 
+#include "wide/wide.h"
+
 #define LOG_TAG "ArkEmu"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -129,11 +131,13 @@ void rewindFrame() {
   g_historyWait = kRewindShow - 1;
   const std::vector<uint8_t>* state = g_history.current();
   if (!state || !retro_unserialize(state->data(), state->size())) return;
+  ark_wide_again();
   g_mute = true;
   retro_run();  // draws it; the next step loads an older state anyway
   g_mute = false;
   // retro_run moved one frame on: leave the console exactly at the state.
   retro_unserialize(state->data(), state->size());
+  ark_wide_again();
   g_history.back();
 }
 
@@ -236,7 +240,7 @@ ark::Deed g_deed;
 int g_deedOn = 0, g_answer = 0;
 bool g_shotOld = false;  // emulation thread only: paused, and what the panel has is of before
 
-// The last picture of the game, 256x224 in RGB565: goes beside each state, in "<state>.pic".
+// The last picture of the game, 256x224 or, where it is wide, 342x224 in RGB565: goes beside each state, in "<state>.pic".
 std::vector<uint16_t> g_lastPicture;  // emulation thread only
 
 void savePicture(const std::string& statePath) {
@@ -254,13 +258,13 @@ void keepPicture(const uint8_t* data, unsigned width, unsigned height, size_t pi
   static int wait = 0;
   if (--wait > 0 || width < 256 || height < 224 || g_pixelFormat != RETRO_PIXEL_FORMAT_XRGB8888) return;
   wait = 10;
-  g_lastPicture.resize(256 * 224);
-  const unsigned sx = width / 256, sy = height / 224;
+  const unsigned times = height / 224, columns = width / times;
+  g_lastPicture.resize(columns * 224);
   for (unsigned y = 0; y < 224; ++y) {
-    const auto* row = reinterpret_cast<const uint32_t*>(data + y * sy * pitch);
-    for (unsigned x = 0; x < 256; ++x) {
-      const uint32_t p = row[x * sx];
-      g_lastPicture[y * 256 + x] = (uint16_t)((p >> 8 & 0xf800) | (p >> 5 & 0x7e0) | (p >> 3 & 0x1f));
+    const auto* row = reinterpret_cast<const uint32_t*>(data + y * times * pitch);
+    for (unsigned x = 0; x < columns; ++x) {
+      const uint32_t p = row[x * times];
+      g_lastPicture[y * columns + x] = (uint16_t)((p >> 8 & 0xf800) | (p >> 5 & 0x7e0) | (p >> 3 & 0x1f));
     }
   }
 }
@@ -304,6 +308,7 @@ bool loadState(const std::string& path) {
   while ((n = std::fread(chunk, 1, sizeof chunk, f)) > 0) buf.insert(buf.end(), chunk, chunk + n);
   std::fclose(f);
   if (buf.empty() || !retro_unserialize(buf.data(), buf.size())) return false;
+  ark_wide_again();
   return true;
 }
 
@@ -670,26 +675,34 @@ class Presenter {
 
 Presenter g_presenter;
 
+// The place for the picture is one of 16:9, and the scenes of 4:3 go in its middle: so the window never changes.
+std::atomic<bool> g_wideAllowed{false};
+std::atomic<bool> g_wideSeen{false};  // the last picture fills it
+
 void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch) {
   if (!data || g_skipOutput) return;  // duplicate or fast-forward frame: keep the last one
   keepPicture(static_cast<const uint8_t*>(data), width, height, pitch);
+  g_wideSeen = ark_wide_on();
+  const unsigned times = height / 224;
+  const unsigned side = g_wideAllowed && !g_wideSeen && width == 256 * times ? ark_wide::kSide * times : 0;
+  const unsigned line = width + 2 * side;
   g_frameW = (int)width;
   g_frameH = (int)height;
   std::vector<uint32_t>& picture = g_presenter.buffer();
-  picture.resize((size_t)width * height);
+  picture.assign((size_t)line * height, 0xFF000000u);
   for (unsigned y = 0; y < height; ++y) {
-    convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * width, width);
+    convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * line + side, width);
   }
 #ifdef DSNES_SHADERS
   {
     std::lock_guard<std::mutex> lock(g_windowMutex);
     if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
-      dsnes_shader::submit(picture.data(), width, height, width);
+      dsnes_shader::submit(picture.data(), line, height, line);
       return;
     }
   }
 #endif
-  g_presenter.submit(width, height);
+  g_presenter.submit(line, height);
 }
 
 void audioSample(int16_t, int16_t) {}
@@ -1027,6 +1040,15 @@ Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {
   g_fine = std::clamp((int)times, 1, 4);
   g_fineMost = 4;
 }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setWide(JNIEnv*, jclass, jboolean on) {
+  g_wideAllowed = on;
+  ark_wide_allow(on);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_wide(JNIEnv*, jclass) { return g_state.load() > 0 && g_wideSeen; }
 
 // [state, fps, coreMs, frameWidth, frameHeight, audioOk, underruns]
 JNIEXPORT jfloatArray JNICALL

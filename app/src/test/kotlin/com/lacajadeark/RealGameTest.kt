@@ -88,6 +88,25 @@ class RealGameTest {
         assertTrue("${Core.stats()[1]} at three times", Core.stats()[1] > 120)
         Core.setSpeed(1)
 
+        // Outside there is ground at the sides: 16:9, also just after loading and going back in time. In the house not.
+        Core.setWide(true)
+        val outside = files.state("es", Slot.S2)
+        File(real, "outside.st").copyTo(File(outside.path), overwrite = true)
+        assertTrue(Core.loadState(outside.path))
+        until("wide") { Core.wide() }
+        Thread.sleep(500)
+        assertTrue(Core.saveState(outside.path))
+        assertEquals(342 * 224 * 2L, files.picture(outside).length())
+        System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-ancho.png") }
+        Core.setRewind(true)
+        Thread.sleep(200)
+        assertTrue(Core.wide())
+        Core.setRewind(false)
+        assertTrue(Core.loadState(kept.path))
+        until("not wide") { !Core.wide() && State.of(Core.text()).map == 0x10 }
+        Thread.sleep(300)
+        System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-casa.png") }
+
         // What the lower screen makes of it.
         val panel = PanelView(activity, Core, { activity.filesDir.resolve(it) }, object : PanelView.Actions {
             override fun quickSave() = Unit

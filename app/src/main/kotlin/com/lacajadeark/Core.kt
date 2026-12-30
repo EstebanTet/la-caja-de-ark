@@ -48,6 +48,11 @@ object Core : Game {
     /** Points of the world, 1 to 4, for each one that the console draws. */
     @JvmStatic external fun setFine(times: Int)
 
+    /** Whether the scenes that have more ground at their sides show it, in 16:9: the picture is then always sent in 16:9, those of 4:3 between black. */
+    @JvmStatic external fun setWide(on: Boolean)
+    /** The last picture fills the 16:9. */
+    @JvmStatic external fun wide(): Boolean
+
     /** 0 nothing, 1 playing, 2 paused. */
     @JvmStatic external fun state(): Int
     /** State (-1: the game did not start), frames a second, milliseconds each, width, height, sound, gaps in it. */

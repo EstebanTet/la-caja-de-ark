@@ -2,16 +2,32 @@ package com.lacajadeark
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 
-/** What fills a wide screen at both sides of a picture of 4:3. [scene]: a place of the game, by its map, column and row. */
-enum class Border(val title: Say, val scene: String? = null) {
+/**
+ * What fills a wide screen at both sides of a picture of 4:3. [drawn]: a picture of ours, in assets/borders.
+ * The rest are the simple ones, made with what the game has; [scene]: a place of it, by its map, column and row.
+ */
+enum class Border(val title: Say, val scene: String? = null, val drawn: String? = null) {
+    CHEST(Say.CHEST, drawn = "chest"),
+    VILLAGE(Say.VILLAGE, drawn = "village"),
+    UNDERWORLD(Say.UNDERWORLD, drawn = "underworld"),
+    TOWERS(Say.TOWERS, drawn = "towers"),
+    TREE(Say.TREE, drawn = "tree"),
+    HIGHLANDS(Say.HIGHLANDS, drawn = "highlands"),
+    MOUNTAIN(Say.MOUNTAIN, drawn = "snow"),
+    FORTRESS(Say.FORTRESS, drawn = "castle"),
+    PROGRESS(Say.PROGRESS, drawn = "progress"),
+    LIGHT(Say.LIGHT, drawn = "light"),
     HALL(Say.HALL),
     ARMOURY(Say.ARMOURY),
     VELVET(Say.VELVET),
@@ -28,6 +44,9 @@ enum class Border(val title: Say, val scene: String? = null) {
 
     /** Fifteen blocks for the widest telephone; 34 are the height of the screen at half a point for each one. */
     val picture get() = scene?.let { "scene:$it:15:34" }
+
+    /** Both sides together; there is a wide one for the telephones that are longer than 16:9. */
+    fun file(wide: Boolean) = drawn?.let { "borders/$it-${if (wide) "wide" else "narrow"}.png" }
 }
 
 /** Drawn in points of the game, 270 from top to bottom. The places are twice as fine, and darker: they are behind. */
@@ -38,11 +57,27 @@ class BorderView(context: Context) : View(context) {
             scene = null
             look()
         }
-    var border = Border.HALL
+    var border = Border.CHEST
         set(value) {
             if (field == value) return
             field = value
             look()
+        }
+
+    /** The place of the picture is one of 16:9. */
+    var roomy = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** The scene that is seen fills it. */
+    var wide = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
         }
 
     private var scene: Pair<Border, Bitmap>? = null
@@ -68,13 +103,24 @@ class BorderView(context: Context) : View(context) {
     private val shade = Paint()
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Art.rgb(0, 0, 0))
-        val art = art ?: return
         val scale = height / MenuView.H
         val w = width / scale
-        val side = (w - 360) / 2  // the picture is 4:3
+        val tall = if (roomy) minOf(MenuView.H, w * 9 / 16) else minOf(MenuView.H, w * 3 / 4)
+        val side = (w - tall * if (roomy && wide) 16f / 9 else 4f / 3) / 2
+        if (side <= 0) return
+        shade.shader = null
+        shade.color = Art.rgb(0, 0, 0)
+        canvas.drawRect(0f, 0f, side * scale, height.toFloat(), shade)
+        canvas.drawRect(width - side * scale, 0f, width.toFloat(), height.toFloat(), shade)
+        val art = art
         if (side < 8 || border == Border.BLACK) return
+        val sides = border.file(side / MenuView.H > 0.32f)?.let(::read)
         canvas.scale(scale, scale)
+        if (sides != null) {
+            drawn(canvas, sides, w, side)
+            return
+        }
+        if (art == null) return
         for (left in listOf(true, false)) {
             val x0 = if (left) 0f else w - side
             val x1 = x0 + side
@@ -91,6 +137,33 @@ class BorderView(context: Context) : View(context) {
                 art.fill(canvas, color, x, 0f, x + 1, MenuView.H)
             }
             canvas.restore()
+        }
+    }
+
+    private var last: Pair<String, Bitmap>? = null
+
+    /** They are small, and only one is kept. */
+    private fun read(file: String): Bitmap? {
+        last?.let { if (it.first == file) return it.second }
+        return context.assets.open(file).use(BitmapFactory::decodeStream)?.also { last = file to it }
+    }
+
+    private val dots = Paint().apply { isFilterBitmap = false }
+
+    /** The two halves of [picture], each filling its side: a little stretched, or cut where it would be too much. */
+    private fun drawn(c: Canvas, picture: Bitmap, w: Float, side: Float) {
+        val half = picture.width / 2
+        val tall = picture.height
+        val across = side / MenuView.H * tall  // columns that would fit
+        val columns = if (across < half * 0.88f) across.toInt() else half
+        val rows = if (across > half * 1.12f) (half / side * MenuView.H).toInt() else tall
+        val top = (tall - rows) / 2
+        c.drawBitmap(picture, Rect(half - columns, top, half, top + rows), RectF(0f, 0f, side, MenuView.H), dots)
+        c.drawBitmap(picture, Rect(half, top, half + columns, top + rows), RectF(w - side, 0f, w, MenuView.H), dots)
+        for (left in listOf(true, false)) {
+            val inner = if (left) side else w - side
+            shade.shader = LinearGradient(inner, 0f, if (left) inner - 6 else inner + 6, 0f, 0xB0000000.toInt(), 0, Shader.TileMode.CLAMP)
+            c.drawRect(if (left) side - 6 else inner, 0f, if (left) side else inner + 6, MenuView.H, shade)
         }
     }
 

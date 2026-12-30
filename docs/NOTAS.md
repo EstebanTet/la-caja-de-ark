@@ -20,9 +20,20 @@ Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden:
 
 Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no llega. En lo demás no hay más detalle que sacar: ahí ayudan los filtros.
 
+## Pantalla ancha
+
+`app/src/main/cpp/wide/`. Son copias de los archivos de `ppu-fast` de bsnes-hd con los cambios marcados (`//ark_wide`), y `wide.cpp`, que decide. El submódulo no se toca.
+
+- Se ven 342 columnas en vez de 256. Los lados salen del mapa que el juego tiene en memoria, no de la VRAM, que ahí guarda restos.
+- Lo decide `prepare` en cada imagen: las salas de menos de 342 puntos, el título y las magias que llenan la pantalla van en 4:3. La forma solo cambia a oscuras, salvo tras cargar un estado (`ark_wide_again`).
+- Los textos y marcadores (BG3) siguen en 256 y se centran.
+- Para que los personajes no desaparezcan en los lados se cambian unos números del código, en la copia de la ROM que hay en memoria. Al volver a 4:3 queda como estaba.
+- El hueco de la pantalla es siempre de 16:9: las escenas de 4:3 van en medio y `BorderView` pinta encima de los lados.
+
 ## Marcos
 
-`BorderView.kt`. Los lugares se piden como `scene:<mapa>:<columna>:<fila>:15:34` y salen de `Rom::scenery`, que carga el mapa de la ROM sin la partida.
+`BorderView.kt`. Los dibujados están en `assets/borders`, los dos lados juntos en cada imagen: `-narrow` para 16:9 y `-wide` para los móviles más largos.
+Los demás son los sencillos. Los lugares se piden como `scene:<mapa>:<columna>:<fila>:15:34` y salen de `Rom::scenery`, que carga el mapa de la ROM sin la partida.
 Para añadir otro basta una línea en `Border`; el mapa debe tener al menos 34 bloques de alto. Los números valen para las dos ROM.
 
 ## Idiomas

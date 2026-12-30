@@ -42,6 +42,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private var busy = false
 
     private lateinit var surface: SurfaceView
+    private lateinit var room: Picture
     private lateinit var border: BorderView
     private lateinit var menu: MenuView
     private lateinit var pad: TouchPad
@@ -86,9 +87,11 @@ class GameActivity : Activity(), PanelView.Actions {
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Core.setSurface(holder.surface)
             override fun surfaceDestroyed(holder: SurfaceHolder) = Core.setSurface(null)
         })
+        room = Picture(this, surface) { applyWide() }
         setContentView(FrameLayout(this).apply {
-            addView(border)
-            addView(Picture(this@GameActivity, surface))
+            setBackgroundColor(Art.rgb(0, 0, 0))
+            addView(room)
+            addView(border)  // over the picture: its sides are empty in the scenes of 4:3
             addView(pad, MATCH_PARENT, MATCH_PARENT)
             addView(over, MATCH_PARENT, MATCH_PARENT)
             addView(menu)
@@ -106,21 +109,57 @@ class GameActivity : Activity(), PanelView.Actions {
         showStart()
     }
 
-    /** Four by three, as tall as the screen allows. */
-    private class Picture(context: Context, inside: View) : ViewGroup(context) {
+    /** The place of the picture, as big as the screen allows: 16:9 or 4:3. */
+    private class Picture(context: Context, inside: View, val onSize: () -> Unit) : ViewGroup(context) {
+        var wide = false
+            set(value) {
+                if (field == value) return
+                field = value
+                requestLayout()
+            }
+
         init {
             addView(inside)
         }
 
+        override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) = onSize()
+
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = minOf(r - l, (b - t) * 4 / 3)
-            val h = w * 3 / 4
+            val across = if (wide) 16 else 4
+            val down = if (wide) 9 else 3
+            val w = minOf(r - l, (b - t) * across / down)
+            val h = w * down / across
             val x = (r - l - w) / 2
             val y = (b - t - h) / 2
             getChildAt(0).run {
                 measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 layout(x, y, x + w, y + h)
             }
+        }
+    }
+
+    /** Wide if it is wanted and the screen is: on one almost square the scenes of 4:3 would be left small. */
+    private fun applyWide() {
+        val on = wide && room.width >= room.height * 1.5f
+        Core.setWide(on)
+        room.post { room.wide = on }  // it may be in the middle of being measured
+        border.roomy = on
+        seeShape()
+    }
+
+    /** The border goes away with the scenes that fill the screen. */
+    private fun seeShape() {
+        border.wide = playing && !choosing && Core.wide()
+    }
+
+    /** The border is being chosen: it is to be seen. */
+    private var choosing = false
+
+    /** Twice in each picture of the game. */
+    private val watchShape = object : Runnable {
+        override fun run() {
+            seeShape()
+            room.postDelayed(this, 8)
         }
     }
 
@@ -246,6 +285,7 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun shutBoard() {
+        choosing = false
         border.border = side
         over.open = false
         over.visibility = View.GONE
@@ -347,8 +387,12 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun pictureOf(file: java.io.File): Bitmap? {
-        if (file.length() != 256 * 224 * 2L) return null
-        return Bitmap.createBitmap(256, 224, Bitmap.Config.RGB_565).apply { copyPixelsFromBuffer(ByteBuffer.wrap(file.readBytes())) }
+        val across = when (file.length()) {
+            256 * 224 * 2L -> 256
+            WIDE * 224 * 2L -> WIDE
+            else -> return null
+        }
+        return Bitmap.createBitmap(across, 224, Bitmap.Config.RGB_565).apply { copyPixelsFromBuffer(ByteBuffer.wrap(file.readBytes())) }
     }
 
     private fun openSlots(save: Boolean) {
@@ -392,8 +436,11 @@ class GameActivity : Activity(), PanelView.Actions {
         get() = Filter.entries.firstOrNull { it.name == prefs.getString("filter", null) } ?: Filter.PIXEL
         set(value) = prefs.edit().putString("filter", value.name).apply()
     private var side: Border
-        get() = Border.entries.firstOrNull { it.name == prefs.getString("border", null) } ?: Border.HALL
+        get() = Border.entries.firstOrNull { it.name == prefs.getString("border", null) } ?: Border.CHEST
         set(value) = prefs.edit().putString("border", value.name).apply()
+    private var wide: Boolean
+        get() = prefs.getBoolean("wide", true)
+        set(value) = prefs.edit().putBoolean("wide", value).apply()
     private var autosave: Boolean
         get() = prefs.getBoolean("autosave", true)
         set(value) = prefs.edit().putBoolean("autosave", value).apply()
@@ -438,6 +485,10 @@ class GameActivity : Activity(), PanelView.Actions {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
                 Core.setFine(fine)
             }))
+            add(MenuView.Row(Texts(Say.SHAPE), Texts(if (wide) Say.WIDE else Say.NARROW), change = {
+                wide = !wide
+                applyWide()
+            }))
             add(MenuView.Row(Texts(Say.BORDER), Texts(side.title)) { openBorders() })
             add(MenuView.Row(Texts(Say.BUTTONS)) { openButtons() })
             add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
@@ -470,14 +521,18 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun openBorders() {
         val behind = over.visibility
         over.visibility = View.GONE
+        choosing = true
+        seeShape()
         val leave = {
+            choosing = false
+            seeShape()
             border.border = side
             over.visibility = behind
             menu.drop()
         }
         menu.open(MenuView.Page(Texts(Say.BORDER), leave = leave, clear = true, onRow = { border.border = Border.entries[it] }) {
             Border.entries.map { b ->
-                MenuView.Row(Texts(b.title), if (b == side) Texts(Say.WORN) else null) {
+                MenuView.Row(Texts(b.title), if (b == side) Texts(Say.WORN) else if (b.drawn == null) Texts(Say.SIMPLE) else null) {
                     side = b
                     leave()
                 }
@@ -850,9 +905,11 @@ class GameActivity : Activity(), PanelView.Actions {
         super.onResume()
         hideBars(window)
         if (playing && !stopped) Core.pause(false)
+        watchShape.run()
     }
 
     override fun onPause() {
+        room.removeCallbacks(watchShape)
         stopKeys()
         stick = emptySet()
         if (playing) Core.pause(true)
@@ -894,6 +951,8 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private companion object {
+        /** Columns of a wide picture: kView of cpp/wide/wide.h. */
+        const val WIDE = 342
         const val PICK_GAME = 1
         const val EXPORT = 2
         const val IMPORT = 3

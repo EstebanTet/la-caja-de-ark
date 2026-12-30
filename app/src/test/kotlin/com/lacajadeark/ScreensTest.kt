@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -157,7 +158,7 @@ class ScreensTest {
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }
             })
-            menu.only(MenuView.Page(Texts(Say.BORDER), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title), if (it == Border.CASTLE) Texts(Say.WORN) else null) } })
+            menu.only(MenuView.Page(Texts(Say.BORDER), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title), if (it == Border.CASTLE) Texts(Say.WORN) else if (it.drawn == null) Texts(Say.SIMPLE) else null) } })
             menu.move(10)
             shoot(menu, 1920, 1080, "menu-marcos-$language")
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
@@ -174,6 +175,18 @@ class ScreensTest {
                 Thread.sleep(15)
                 shadowOf(Looper.getMainLooper()).idle()
             }
+            // Over the scenes of 16:9 there is only border where the screen is even wider.
+            view.roomy = true
+            view.wide = true
+            fun drawn(w: Int, x: Int): Boolean {
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, w, 1080)
+                val dots = Bitmap.createBitmap(w, 1080, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+                return android.graphics.Color.alpha(dots.getPixel(x, 500)) != 0
+            }
+            assertEquals(listOf(false, true, false), listOf(drawn(1920, 2), drawn(2400, 100), drawn(2400, 300)))
+            view.wide = false
+            assertEquals(listOf(true, false, true), listOf(drawn(1920, 2), drawn(1920, 960), drawn(2400, 300)))
             shoot(view, 1920, 1080, "marco-${b.name.lowercase()}")
             shoot(view, 2400, 1080, "marco-ancho-${b.name.lowercase()}")
         }

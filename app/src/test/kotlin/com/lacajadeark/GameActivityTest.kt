@@ -188,7 +188,7 @@ class GameActivityTest {
         withGame()
         down(1)
         key(a)
-        down(4)
+        down(5)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -299,7 +299,7 @@ class GameActivityTest {
         withGame()
         val border = views().filterIsInstance<BorderView>().single()
         val menu = views().filterIsInstance<MenuView>().single()
-        assertEquals(Border.HALL, border.border)
+        assertEquals(Border.CHEST, border.border)
         // Options, and in them the borders.
         key(a)
         panelReads()
@@ -307,25 +307,50 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(if (Core.shadersAvailable()) 2 else 1)
+        down(if (Core.shadersAvailable()) 3 else 2)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
-        assertEquals(Border.VELVET, border.border)
+        assertEquals(Border.UNDERWORLD, border.border)
         key(b)
-        assertEquals(Border.HALL, border.border)
+        assertEquals(Border.CHEST, border.border)
         assertTrue(menu.isOpen)
         key(a)
         down(6)
         key(a)
-        assertEquals(Border.JUNGLE, border.border)
+        assertEquals(Border.MOUNTAIN, border.border)
         // Leaving all at once in the middle keeps the one chosen.
         key(a)
         down(1)
-        assertEquals(Border.NIGHT, border.border)
+        assertEquals(Border.FORTRESS, border.border)
         key(l2)
         assertFalse(menu.isOpen)
-        assertEquals(Border.JUNGLE, border.border)
+        assertEquals(Border.MOUNTAIN, border.border)
+    }
+
+    @Test
+    fun theShape() {
+        assertEquals(listOf("wide"), said().filter { it == "wide" || it == "narrow" }.distinct())
+        withGame()
+        val surface = views().filterIsInstance<android.view.ViewGroup>().map { it.getChildAt(0) }.filterIsInstance<android.view.SurfaceView>().single()
+        assertEquals(1920 to 1080, surface.width to surface.height)
+        key(a)
+        panelReads()
+        key(l2)
+        down(2)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(a)
+        down(if (Core.shadersAvailable()) 2 else 1)
+        said()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("narrow"), said())
+        game.window.decorView.run {
+            measure(android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY))
+            layout(0, 0, 1920, 1080)
+        }
+        assertEquals(1440 to 1080, surface.width to surface.height)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("wide"), said())
     }
 
     // ---- with only one screen ----

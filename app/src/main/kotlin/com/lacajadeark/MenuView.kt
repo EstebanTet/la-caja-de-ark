@@ -202,7 +202,10 @@ class MenuView(context: Context) : View(context) {
         art.edge(c, Art.rgb(214, 168, 84), x - 1, y - 1, x + 113, y + 85)
         art.fill(c, Art.rgb(20, 14, 14), x, y, x + 112, y + 84)
         val row = rows.getOrNull(page.index) ?: return
-        row.picture?.invoke()?.let { art.picture(c, it, null, x, y, x + 112, y + 84, soft = true) }
+        row.picture?.invoke()?.let {
+            val tall = if (it.width > 256) 63f else 84f  // 16:9 or 4:3
+            art.picture(c, it, null, x, y + (84 - tall) / 2, x + 112, y + (84 + tall) / 2, soft = true)
+        }
     }
 
     private fun arrow(c: Canvas, art: Art, x: Float, y: Float, up: Boolean) {

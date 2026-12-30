@@ -8,11 +8,12 @@ F="-D__LIBRETRO__ -DGB_INTERNAL -DDISABLE_DEBUGGER -DDSNES_BSNES_HD -I$B -I$B/bs
 O=$TALLER/obj; mkdir -p "$O"; export F O B
 uno() {
   o=$O/$(echo "${1#"$B/"}" | tr '/' '_').o
-  [ "$o" -nt "$1" ] && return 0
+  # ppu.cpp de wide/ incluye a sus vecinos
+  [ "$o" -nt "$1" ] && [ -z "$(find "$(dirname "$1")" -maxdepth 1 -path "*/wide/*" -newer "$o")" ] && return 0
   case $1 in *.c) gcc $F -c "$1" -o "$o" ;; *) g++ -std=c++17 $F -c "$1" -o "$o" ;; esac
 }
 export -f uno
-L=$(sed -n '/^set(BSNES_SOURCES/,/^)/s/^ *${BSNES}/@/p' "$CPP/bsnes.cmake" | sed "s|^@|$B|")
+L=$(sed -n '/^set(BSNES_SOURCES/,/^)/{s/ *#.*//;s/^ *${BSNES}/@/p;s/^ *${CMAKE_CURRENT_LIST_DIR}/%/p}' "$CPP/bsnes.cmake" | sed "s|^@|$B|;s|^%|$CPP|")
 L="$L $CPP/memory.cpp $*"
 printf '%s\n' $L | xargs -P "$(nproc)" -I{} bash -c 'uno {}'
 g++ -shared -o "$TALLER/core.so" $(for f in $L; do echo "$O/$(echo "${f#"$B/"}" | tr '/' '_').o"; done) -ldl -lpthread

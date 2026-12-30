@@ -1,0 +1,216 @@
+#include "wide.h"
+
+#include <sfc/sfc.hpp>
+
+#include <atomic>
+
+namespace ark_wide {
+
+Frame now;
+
+namespace {
+
+Frame next;
+std::atomic<bool> allowed{false};
+bool wide = false;
+int waited = 0;  // pictures that wait for another shape
+int hurry = 0;   // pictures that do not wait: what is seen is new
+
+int word16(int a) { return SuperFamicom::cpu.wram[a] | SuperFamicom::cpu.wram[a + 1] << 8; }
+int signed16(int a) { return (int16_t)word16(a); }
+
+// The word of the map of [layer] at that point of the place, in pixels.
+unsigned cell(int layer, int x, int y) {
+  const uint8_t* w = SuperFamicom::cpu.wram;
+  const int l = 2 * layer, width = word16(0x826 + l), height = word16(0x82A + l);
+  if (width < 16 || height < 16) return 0;
+  x = (x % width + width) % width;
+  y = (y % height + height) % height;
+  const int at = (word16(0x832 + l) + ((y >> 4) * (width >> 4) + (x >> 4)) * 2) & 0xFFFE;
+  const int block = (w[at] | w[at + 1] << 8) & 0x1FF;
+  const int tile = (word16(0x83A + l) + block * 8 + (y >> 3 & 1) * 4 + (x >> 3 & 1) * 2) & 0xFFFE;
+  return w[tile] | w[tile + 1] << 8;
+}
+
+int near10(int registers, int scroll) { return (int)((unsigned)(registers - scroll) << 22) >> 22; }
+
+// Whether a background shows what the place has in that layer, by looking at some points of the 256 columns.
+bool shows(int background, int layer) {
+  const auto& io = SuperFamicom::ppufast.io;
+  const auto& bg = background ? io.bg2 : io.bg1;
+  if (bg.tileSize) return false;
+  const int sx = signed16(0x81E + 2 * layer), sy = signed16(0x822 + 2 * layer);
+  int same = 0, all = 0;
+  for (int y = 12; y < 224; y += 24) {
+    for (int x = 12; x < 256; x += 24) {
+      const int tx = (sx + x) >> 3, ty = (sy + y) >> 3;
+      unsigned at = (ty & 31) << 5 | (tx & 31);
+      if (bg.screenSize & 1 && tx & 32) at += 0x400;
+      if (bg.screenSize & 2 && ty & 32) at += bg.screenSize & 1 ? 0x800 : 0x400;
+      same += SuperFamicom::ppufast.vram[(bg.screenAddress + at) & 0x7FFF] == cell(layer, sx + x, sy + y);
+      ++all;
+    }
+  }
+  return same * 100 >= all * 80;
+}
+
+// ---- the actors at the sides ----
+
+// Numbers inside of the code that chooses and draws the actors (C0:E9A2-F050, the same in every version
+// sold in Europe): the picture begins [left] columns before the scroll position and has [width].
+struct Patch {
+  int at;
+  int size;
+  uint8_t was[26];
+};
+const Patch kBox[] = {
+#define BOX(a, off1, off2) {a, 24, {0xA5, 0x00, 0x38, 0xED, 0x1E, 0x08, 0xAA, 0x38, 0xE5, 0x18, 0xC9, 0x00, 0x01, 0x90, 0x0B, 0x10, off1, 0x8A, 0x18, 0x65, 0x1C, 0xC9, 0x00, 0x01}}
+    BOX(0xE9B2, 0x7D, 0), BOX(0xEA5A, 0x71, 0), BOX(0xEB34, 0x6C, 0),
+#undef BOX
+};
+const int kPieces[] = {0xEEA0, 0xEF2B, 0xEFB8, 0xF045};  // CMP #$0110, BCS +38, SBC #$000F
+const uint8_t kPiecesWas[] = {0xC9, 0x10, 0x01, 0xB0, 0x38, 0xE9, 0x0F, 0x00};
+const int kOrigin = 0xEC1F;  // LDA scrollX, SEC, SBC #$0010
+const uint8_t kOriginWas[] = {0xAD, 0x1E, 0x08, 0x38, 0xE9, 0x10, 0x00};
+
+const int kNumbers = 0xECB3;  // the sprites that lie on the map: SEC, SBC scrollX, CMP #$0110, BCS +24, SEP #$20
+const uint8_t kNumbersWas[] = {0x38, 0xED, 0x1E, 0x08, 0xC9, 0x10, 0x01, 0xB0, 0x24, 0xE2, 0x20};
+const int kFree = 0xFF10, kFreeSize = 24;  // nothing in the ROM: all the same
+
+uint8_t* rom() { return SuperFamicom::cartridge.rom.data(); }
+
+const uint8_t kScroll[] = {0xED, 0x1E, 0x08};  // SBC scrollX
+
+bool known() {
+  if (SuperFamicom::cartridge.rom.size() < 0x200000) return false;
+  const uint8_t* b = rom() + kBox[2].at;
+  return b[0] == 0xA5 && (!memcmp(b + 3, kScroll, 3) || !memcmp(b + 2, kScroll, 3)) && !memcmp(rom() + kOrigin, kOriginWas, 5);
+}
+
+int doneLeft = 0, doneWidth = 256;
+bool numbersOut = false;
+
+void put16(uint8_t* p, int v) {
+  p[0] = v;
+  p[1] = v >> 8;
+}
+
+void letOut(int left, int width) {
+  if (!known()) return;
+  if (!memcmp(rom() + kPieces[0], kPiecesWas, 3)) doneLeft = 0, doneWidth = 256;  // perhaps the game has just been opened
+  if (left == doneLeft && width == doneWidth) return;
+  // The console must not be in the middle of the code that changes its shape: the next picture will do.
+  const uint32_t pc = SuperFamicom::cpu.r.pc.d & 0x3FFFFF;
+  if (pc >= 0xE900 && pc < 0xFFFF) return;
+  uint8_t* r = rom();
+  const bool plain = !left && width == 256;
+  if (doneLeft == 0 && doneWidth == 256) {  // the first time everything has to be as it was sold
+    for (const auto& p : kBox) if (memcmp(r + p.at, p.was, p.size)) return;
+    for (int a : kPieces) if (memcmp(r + a, kPiecesWas, sizeof kPiecesWas)) return;
+    if (memcmp(r + kOrigin, kOriginWas, sizeof kOriginWas)) return;
+    numbersOut = !memcmp(r + kNumbers, kNumbersWas, sizeof kNumbersWas);
+    for (int i = 1; i <= kFreeSize; ++i) numbersOut &= r[kFree + i] == r[kFree];
+  }
+  doneLeft = left;
+  doneWidth = width;
+  for (const auto& p : kBox) {
+    uint8_t* b = r + p.at;
+    if (plain) {
+      memcpy(b, p.was, p.size);
+      continue;
+    }
+    // The two SEC and the CLC make room for one ADC #left: the last column is not that exact.
+    const uint8_t code[24] = {0xA5, 0x00, 0xED, 0x1E, 0x08, 0x69, (uint8_t)left, (uint8_t)(left >> 8), 0xAA, 0xE5, 0x18,
+                              0xC9, (uint8_t)width, (uint8_t)(width >> 8), 0x90, 0x0A, 0x10, (uint8_t)(p.was[16] - 1),
+                              0x8A, 0x65, 0x1C, 0xC9, (uint8_t)width, (uint8_t)(width >> 8)};
+    memcpy(b, code, sizeof code);
+  }
+  for (int a : kPieces) {
+    put16(r + a + 1, 16 + width);
+    put16(r + a + 6, 15 + left);
+  }
+  put16(r + kOrigin + 5, 16 + left);
+  if (!numbersOut) return;
+  if (plain) {
+    memcpy(r + kNumbers, kNumbersWas, sizeof kNumbersWas);
+    memset(r + kFree, r[kFree + kFreeSize], kFreeSize);
+    return;
+  }
+  const uint8_t jump[11] = {0x20, kFree & 0xFF, kFree >> 8, 0xEA, 0xEA, 0xEA, 0xEA, 0xB0, 0x24, 0xE2, 0x20};
+  // SEC, SBC scrollX, CLC, ADC #left+16, CMP #width+32, BCS +4, SBC #left+15, CLC, RTS
+  uint8_t sub[] = {0x38, 0xED, 0x1E, 0x08, 0x18, 0x69, 0, 0, 0xC9, 0, 0, 0xB0, 0x04, 0xE9, 0, 0, 0x18, 0x60};
+  put16(sub + 6, left + 16);
+  put16(sub + 9, width + 32);
+  put16(sub + 14, left + 15);
+  memcpy(r + kFree, sub, sizeof sub);
+  memcpy(r + kNumbers, jump, sizeof jump);
+}
+
+}  // namespace
+
+unsigned word(int background, unsigned hoffset, unsigned voffset, int x, int y) {
+  const int l = now.layer[background], sx = now.scroll[l][0], sy = now.scroll[l][1];
+  return cell(l, sx + near10(hoffset, sx) + x, sy + near10(voffset, sy) + y);
+}
+
+void prepare(bool dark, int mode) {
+  Frame f;
+  const uint8_t* w = SuperFamicom::cpu.wram;
+  const int map = word16(0x47E);
+  const bool playing = w[0x656] >= 1 && w[0x656] <= 60 && word16(0x657) > 0 && map > 1 && map != 4;
+  const bool world = playing && mode == 7 && w[0x48B] & 0x40;
+  const bool swapped = w[0x86A] & 0x80;
+  const int left = signed16(0x874), right = signed16(0x878);
+  bool can = false;
+  if (allowed && playing && known()) {
+    if (world) {
+      can = true;
+    } else if (mode == 1 && right - left >= kView && word16(0x826) >= kView) {
+      f.layer[swapped] = 0;
+      can = shows(swapped, 0);
+      if (word16(0x828) >= 256 && shows(!swapped, 1)) f.layer[!swapped] = 1;
+    }
+  }
+  // In the dark nobody sees the change. In the light only if it is for long: a spell is not.
+  if (can == wide) waited = 0;
+  else if (dark || hurry || !allowed || ++waited > 25) wide = can, waited = 0;
+  if (hurry) --hurry;
+  if (!wide) {
+    letOut(0, 256);
+    next = Frame{};
+    return;
+  }
+  if (world) {
+    f.margin = kSide;
+    f.crop = 0;
+    letOut(0, 256);
+    next = f;
+    return;
+  }
+  for (int l = 0; l < 2; ++l) {
+    f.scroll[l][0] = signed16(0x81E + 2 * l);
+    f.scroll[l][1] = signed16(0x822 + 2 * l);
+  }
+  const int from = std::max(-2 * kSide, std::min(0, std::max(left, std::min(right - kView, f.scroll[0][0] - kSide)) - f.scroll[0][0]));
+  f.margin = 2 * kSide;
+  f.crop = f.margin + from;
+  f.shift = from + kSide;
+  f.overlay = word16(0x10CA0) / 4;
+  letOut(-from, kView);
+  next = f;
+}
+
+void begin() { now = next; }
+
+void again() {
+  const auto& io = SuperFamicom::ppufast.io;
+  hurry = 3;
+  prepare(false, io.bgMode);
+  begin();
+}
+
+}  // namespace ark_wide
+
+extern "C" void ark_wide_allow(bool on) { ark_wide::allowed = on; }
+extern "C" void ark_wide_again() { ark_wide::again(); }
+extern "C" bool ark_wide_on() { return ark_wide::now.margin > 0; }

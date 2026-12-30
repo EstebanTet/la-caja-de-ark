@@ -8,7 +8,7 @@ En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o N
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.3.0)
+## Qué hace ahora (0.4.0)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
@@ -18,7 +18,8 @@ en la consola, al momento: aquí no hay ni un gráfico suyo.
 - Retroceder (L3), acelerar (R2) y velocidad fija ×2 y ×3.
 - Todos los botones se pueden cambiar.
 - Mundo en HD (hasta ×4), ocho formas de ver la imagen.
-- Trece marcos para llenar la pantalla ancha: la sala de la Caja, la armería, la magia, el pergamino y siete lugares del juego. Se ven puestos mientras se eligen.
+- Pantalla ancha: donde la zona da para más, se ve en 16:9, con más terreno a los lados. Los sitios pequeños y las pantallas fijas siguen en 4:3. También se puede dejar siempre en 4:3.
+- Diez marcos dibujados para las escenas de 4:3, y trece sencillos hechos con lo que hay en el juego. Se ven puestos mientras se eligen.
 - Traer y sacar la partida del cartucho (`.srm`).
 
 Select abre el menú y L2 lo abre por «Más». L1 y R1 pasan de página, A elige y B vuelve.
@@ -26,7 +27,7 @@ La caja original sigue en «Más», para el plano de las torres y los libros de 
 
 ## Qué falta
 
-- Modo «Arranged», museo, ilustraciones, reproductor de música y pantalla ancha.
+- Modo «Arranged», museo, ilustraciones y reproductor de música.
 
 ## Otros proyectos
 

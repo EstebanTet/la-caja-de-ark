@@ -45,6 +45,8 @@ CORE(jboolean, saveState)(JNIEnv* e, jclass, jstring p) {
 CORE(jboolean, loadState)(JNIEnv* e, jclass, jstring p) { note("load " + name(str(e, p))); return JNI_TRUE; }
 CORE(jint, act)(JNIEnv*, jclass, jint what, jint thing) { note("act " + std::to_string(what) + " " + std::to_string(thing)); return thing == 99 ? 2 : 0; }
 CORE(jint, signs)(JNIEnv*, jclass) { return g_state ? std::atoi(std::getenv("ARK_FAKE_SIGNS") ? std::getenv("ARK_FAKE_SIGNS") : "3") : 0; }
+CORE(void, setWide)(JNIEnv*, jclass, jboolean on) { note(on ? "wide" : "narrow"); }
+CORE(jboolean, wide)(JNIEnv*, jclass) { return JNI_FALSE; }
 CORE(void, setFine)(JNIEnv*, jclass, jint n) { note("fine " + std::to_string(n)); }
 CORE(jstring, tell)(JNIEnv* e, jclass, jint) { return e->NewStringUTF("0\t4\t0\t0\t0\t0\tUn texto"); }
 CORE(jboolean, reset)(JNIEnv*, jclass) { note("reset"); return JNI_TRUE; }

@@ -19,7 +19,8 @@ set(BSNES_SOURCES
   ${BSNES}/bsnes/sfc/smp/smp.cpp
   ${BSNES}/bsnes/sfc/dsp/dsp.cpp
   ${BSNES}/bsnes/sfc/ppu/ppu.cpp
-  ${BSNES}/bsnes/sfc/ppu-fast/ppu.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/wide/ppu.cpp  # ours, for the wide picture
+  ${CMAKE_CURRENT_LIST_DIR}/wide/wide.cpp
   ${BSNES}/bsnes/sfc/expansion/expansion.cpp
   ${BSNES}/bsnes/sfc/coprocessor/coprocessor.cpp
   ${BSNES}/bsnes/sfc/slot/slot.cpp
