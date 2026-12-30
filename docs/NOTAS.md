@@ -29,6 +29,8 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - Orden: red, luz (`scene.h` dice dónde hay sombra, si es de día y si es al aire libre), brillo, desenfoque, y los textos encima.
 - Si la consola tarda más de 17 ms seis veces seguidas, primero se quita la luz y luego el aumento (`tooMuch`).
 - `enlarge.h` es la misma red en el procesador, para los dibujos del menú: basta pedir `x4:<nombre>` o `x2:<nombre>`.
+- Qué es una luz lo dice la forma del dibujo, no el color: `ark_lamps.inc` guarda la huella de los bloques de 16×16 que son llamas, lámparas, cosas que brillan solas y ventanas. Lo hace `tools/taller/lamparas.cpp` con la lista `lamparas.txt`, y vale igual para las dos ROM. En cada imagen `Lamps::near` busca los que se ven, y solo ellos tienen halo.
+- La luz de cada lámpara en el suelo y las sombras que echa se calculan en pequeño (`kPools`); las ventanas se proyectan en el suelo de día.
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
 
 ## Movimiento fluido
@@ -120,4 +122,5 @@ Con el juego ya en su pantalla de partidas (`playTheme`), `SongPlayer` duerme la
 - `ark_museum.h` lee de la ROM a todos los que se mueven: 521 registros en tres bloques, cada uno con sus movimientos, dibujos y colores. Algunos comparten lo del vecino y solos no se pueden pintar; en `Museum.kt` van los que sí.
 - La fila de datos de un monstruo (nivel, vida, experiencia, gemas) sale de la tabla del juego. Los textos y los nombres que el juego no da son nuestros.
 - «Descubierto» es haber estado en uno de los mapas de la ficha. El juego apunta los que ha pisado desde el $100 (línea `k` del panel); de los de antes, que son los pueblos, lo apunta la aplicación mientras se juega (`Travels`, un archivo por idioma). Con una partida empezada en otra versión, los pueblos ya visitados se llenan al volver a pasar.
+- «Así se hizo» cuenta la historia del juego; las fuentes de cada dato, en [ASI-SE-HIZO.md](ASI-SE-HIZO.md).
 - Nada se guarda dibujado: cada imagen se hace al mirarla, primero como es y luego aumentada.

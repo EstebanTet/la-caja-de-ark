@@ -9,7 +9,7 @@ En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o N
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.8.0)
+## Qué hace ahora (0.9.0)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
@@ -19,14 +19,17 @@ en la consola, al momento: aquí no hay ni un gráfico suyo.
 - Guardar y cargar en cualquier momento: seis huecos, uno rápido, tres automáticos y «Continuar».
 - Retroceder (L3), acelerar (R2) y velocidad fija ×2 y ×3.
 - Todos los botones se pueden cambiar.
-- HD-2D: los dibujos del juego aumentados con el trazo fino, y encima luz, sombras, lámparas que brillan y desenfoque de lejanía. También se puede tener solo el aumento, o los píxeles de siempre y los filtros clásicos.
+- HD-2D: los dibujos del juego aumentados con el trazo fino, y encima luz, sombras y desenfoque de lejanía. Las luces del juego se reconocen una por una: antorchas, faroles, neones y ventanas tienen su halo, alumbran el suelo y echan sombras. También se puede tener solo el aumento, o los píxeles de siempre y los filtros clásicos.
 - Movimiento fluido: el juego calcula 50 imágenes por segundo y la aplicación dibuja las de en medio, hasta 60, 90 o 120 según la pantalla. El juego no va más rápido.
 - Letras, iconos, mapas y dibujos del menú y de la pantalla inferior, también aumentados.
 - Mundo en HD (hasta ×4).
 - Pantalla ancha: donde la zona da para más, se ve en 16:9, con más terreno a los lados. Los sitios pequeños y las pantallas fijas siguen en 4:3. También se puede dejar siempre en 4:3.
 - En el menú de antes de jugar suena la música del propio juego (se quita en «Opciones»), y se maneja con mando, con el dedo o con los botones en la pantalla.
 - Caja de música: un reproductor con las 57 canciones y sintonías del juego, tocadas por su propio chip de sonido. Carátula de cada sitio, los ocho canales en directo, barra para ir a cualquier punto, repetir y mezclar.
-- Museo: cuatro salas (personajes, bestiario, lugares y el mundo real) que se llenan con lo que se descubre jugando. Cada personaje y cada monstruo se ve aumentado y con todos sus movimientos; los monstruos, con su nivel, vida, experiencia y gemas.
+- Guía: qué toca hacer ahora, con más detalle si se pide, y avisos de lo que se puede perder.
+- La última magia y el cambio de arma, con un botón. Dificultad equilibrada u original.
+- Letra de los diálogos más pequeña, con su cuadro (se elige).
+- Museo: cinco salas (personajes, bestiario, lugares, el mundo real y cómo se hizo el juego) que se llenan con lo que se descubre jugando. Cada personaje y cada monstruo se ve aumentado y con todos sus movimientos; los monstruos, con su nivel, vida, experiencia y gemas.
 - Diez marcos dibujados para las escenas de 4:3, y trece sencillos hechos con lo que hay en el juego. Se ven puestos mientras se eligen.
 - Traer y sacar la partida del cartucho (`.srm`).
 
@@ -36,7 +39,7 @@ La caja original sigue en «Más», para el plano de las torres y los libros de 
 ## Qué falta
 
 - Modo «Arranged».
-- Las láminas de «El mundo real» (de dominio público). La lista de las que hacen falta y cómo ponerlas, en [docs/LAMINAS.md](docs/LAMINAS.md).
+- Las láminas de la sala «Mundo real» (de dominio público). La lista de las que hacen falta y cómo ponerlas, en [docs/LAMINAS.md](docs/LAMINAS.md).
 
 ## Otros proyectos
 

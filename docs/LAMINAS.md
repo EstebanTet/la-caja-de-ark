@@ -1,4 +1,4 @@
-# Láminas de «El mundo real»
+# Láminas de «Mundo real»
 
 Cada ficha de esa sala admite una lámina del mundo real, que se ve al lado de la vista del juego. Sin ella se ve solo la del juego.
 

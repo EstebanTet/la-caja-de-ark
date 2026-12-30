@@ -16,7 +16,7 @@ import java.util.concurrent.Executor
 import kotlin.math.abs
 
 /**
- * The museum: four halls, the pieces of each on its wall, and each piece with its picture and what is told of it. What has
+ * The museum: five halls, the pieces of each on its wall, and each piece with its picture and what is told of it. What has
  * not been seen while playing is a gap in the wall. In points of the game. [work]: where the pictures are made, one by one.
  */
 @SuppressLint("ViewConstructor")
@@ -82,7 +82,10 @@ class MuseumView(
     fun move(x: Int, y: Int) {
         when {
             piece != null -> if (y != 0) turn(y) else change(x)
-            hall == null -> on = (on + x + y * (if (square) 2 else 0)).mod(Hall.entries.size)
+            hall == null -> {
+                val to = on + x + y * (if (square) 2 else 0)
+                on = if (y == 0) to.mod(Hall.entries.size) else if (to in Hall.entries.indices) to else if (y > 0 && on < Hall.entries.lastIndex - 1) Hall.entries.lastIndex else on
+            }
             else -> {
                 val to = on + x + y * columns
                 if (to in pieces.indices) on = to else if (y > 0 && on / columns < pieces.lastIndex / columns) on = pieces.lastIndex
@@ -220,7 +223,7 @@ class MuseumView(
     private var left = 0f
     private var top = 0f
     private var right = 0f
-    /** The four halls two by two. */
+    /** The halls two by two, and not all in a row. */
     private var square = false
     private var columns = 1
     internal val spots = LinkedHashMap<String, RectF>()
@@ -278,13 +281,14 @@ class MuseumView(
 
     private fun halls(c: Canvas) {
         square = tall > 300
-        val across = if (square) 2 else 4
-        val rows = 4 / across
+        val across = if (square) 2 else Hall.entries.size
+        val rows = (Hall.entries.size + across - 1) / across
         val wide = (right - left - 8 * (across - 1)) / across
         val high = minOf((tall - BAR - 24 - 8 * rows) / rows, wide * 1.7f)
         val y0 = top + BAR + 8 + (tall - BAR - 24 - (high + 8) * rows) / 2
         for (h in Hall.entries) {
-            val x = left + h.ordinal % across * (wide + 8)
+            val alone = across == 2 && h.ordinal == Hall.entries.lastIndex && h.ordinal % 2 == 0
+            val x = left + h.ordinal % across * (wide + 8) + if (alone) (wide + 8) / 2 else 0f
             val y = y0 + h.ordinal / across * (high + 8)
             val chosen = h.ordinal == on
             art.wood(c, x, y, x + wide, y + high, chosen = chosen)

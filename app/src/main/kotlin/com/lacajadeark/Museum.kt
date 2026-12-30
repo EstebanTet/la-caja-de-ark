@@ -24,6 +24,7 @@ enum class Hall(val title: Say, val pieces: List<Piece>) {
     MONSTERS(Say.MONSTERS, MONSTER_PIECES),
     PLACES(Say.PLACES, PLACE_PIECES),
     REAL(Say.REAL_WORLD, REAL_PIECES),
+    STORY(Say.BACKSTAGE, STORY_PIECES),
 }
 
 /** Where somebody has been with a language, in any of the games: a digit for each four maps, as cpp/ark_panel.h says it. */
@@ -350,4 +351,40 @@ private val REAL_PIECES = listOf(
         "They say that she appears in the mirror if she is called three times. The nickname was that of Mary I, queen from 1553 to 1558.", maps(0x277), "471:8:20:48:40", plate = "mary"),
     Piece("Tokio", "Tokyo", "Hasta 1868 se llamó Edo. Es hoy la capital de Japón y una de las ciudades más pobladas del mundo.",
         "It was called Edo until 1868. Today it is the capital of Japan and one of the most populous cities in the world.", maps(0x3D8), "984:8:6:48:40", plate = "tokyo"),
+)
+
+/** About the game itself. Where each thing comes from: docs/ASI-SE-HIZO.md. */
+private val STORY_PIECES = listOf(
+    Piece("Cielo y tierra", "Heaven and earth", "En Japón salió el 20 de octubre de 1995 y se llama Tenchi Sozo: la creación del cielo y la tierra. Terranigma junta \"terra\" y \"enigma\".",
+        "In Japan it came out on 20 October 1995 as Tenchi Sozo: the creation of heaven and earth. Terranigma joins \"terra\" and \"enigma\".", maps(), "71:14:4:48:40"),
+    Piece("Quintet", "Quintet", "Un estudio pequeño con una obsesión: devolver la vida al mundo. Ya lo hizo en Soul Blazer e Illusion of Time. Este es el tercero, y muchos los ven como una trilogía.",
+        "A small studio with one obsession: to bring the world back to life. It had done so in Soul Blazer and Illusion of Time. This is the third, and many see a trilogy.", maps(), "984:0:47:17:14"),
+    Piece("El dibujante", "The artist", "Los personajes son de Kamui Fujiwara, autor de manga. El director, Tomoyoshi Miyazaki, no es familia del de las películas de Totoro.",
+        "The characters are by Kamui Fujiwara, a manga artist. The director is Tomoyoshi Miyazaki: not the one of the Totoro films.", maps(), "10:4:0:48:40"),
+    Piece("La música", "The music", "Es de Miyoko Takaoka y Masanori Hikichi. El disco salió en Japón cinco días después que el juego. Lo tienes entero en el reproductor.",
+        "It is by Miyoko Takaoka and Masanori Hikichi. The record came out in Japan five days after the game. You have it all in the music player.", maps(), "956:2:8:44:37"),
+    Piece("El que no llegó a América", "The one America missed", "Nintendo lo trajo a Europa en diciembre de 1996, y también en español. En América no salió: la oficina de Enix allí ya había cerrado.",
+        "Nintendo brought it to Europe in December 1996, in several languages. America never got it: the office of Enix there had already closed.", maps(), "843:0:14:32:27"),
+    Piece("Un mundo en 4 megas", "A world in 4 megabytes", "El cartucho español ocupa 4 MB: mapas, monstruos, música y toda la historia. Una sola foto del móvil suele ocupar más o menos lo mismo.",
+        "The whole cartridge is 4 MB: maps, monsters, music and all the story. One photo of a telephone often takes about as much.", maps(), "70:0:0:32:27"),
+    Piece("El mapa es el nuestro", "The map is ours", "Mira bien el mundo de arriba: son los continentes de verdad. Por eso el Sahara o Australia están donde te los esperas.",
+        "Look well at the world above: the continents are the real ones. That is why the Sahara or Australia are where you expect them.", maps(0x47, 0x48), "76:8:14:40:33"),
+    Piece("Naomi o Elle", "Elle or Naomi", "La amiga de Ark se llama Naomi en español y Elle en inglés. También cambian los pueblos: Liberita es Freedom, y Costasol, Suncoast.",
+        "Ark's friend is Elle in English and Naomi in Spanish. Towns change too: Freedom is Liberita, and Suncoast, Costasol.", maps(0x0F, 0x100), "10:4:0:48:40"),
+    Piece("Un voto decide", "One vote decides", "En las elecciones de Loira gana siempre quien tú votas, y siempre por 25 a 24. Nunca un voto valió tanto.",
+        "In the election of Loire whoever you vote for always wins, and always by 25 to 24. Never was a vote worth so much.", maps(0xD3, 0xF0), "190:0:0:48:40"),
+    Piece("Los autores, en casa", "The makers at home", "En Neotokio hay una oficina de Quintet, y dentro están los autores. Se ríen de sí mismos: hay quien dice que no salen ni para ducharse.",
+        "There is an office of Quintet in Neotokio, with the makers in it. They laugh at themselves: some say they never leave, not even for a shower.", maps(0x3D8), "984:0:47:17:14"),
+    Piece("El neón de Enix", "The neon of Enix", "De noche, en Yamei, brilla un letrero morado: ENIX. Era la editora del juego, y se puso su propio anuncio.",
+        "At night, in Yunkou, there shines a purple sign: ENIX. It was the publisher, with an advert of its own.", maps(0x3C8), "968:0:16:32:27"),
+    Piece("El dado trucado", "The loaded die", "Cada golpe debía variar un poco. Por una sola orden equivocada en el programa, varía el doble. Y así se quedó.",
+        "Every blow was meant to vary a little. One wrong instruction in the program makes it vary twice as much. And so it stayed.", maps(0x101), "257:0:0:16:13"),
+    Piece("El mando secreto", "The secret pad", "En el programa queda una ayuda de los autores: con un segundo mando, vida llena y a través de las paredes. En el juego no se puede encender.",
+        "A help for the makers is still in the program: with a second pad, full life and through the walls. In the game it is off.", maps(0x101), "600:8:8:48:40"),
+    Piece("Escenas perdidas", "Lost scenes", "En el cartucho duermen unas treinta escenas que nadie ve: un guardia de más, otro encuentro con Meilin, un muro de hielo en Grecliff.",
+        "Some thirty scenes sleep in the cartridge and nobody sees them: one more guard, another meeting with Meilin, a wall of ice in Grecliff.", maps(0x88), "471:8:20:48:40"),
+    Piece("Nadie lo olvida", "Nobody forgets", "En 2021 hubo una petición para que volviera, y la apoyaron el dibujante y la compositora. Veinticinco años después seguían queriéndolo.",
+        "In 2021 there was a petition to bring it back, and the artist and the composer stood by it. Twenty-five years on, they loved it still.", maps(), "144:0:2:32:27"),
+    Piece("La vuelta", "The return", "Su regreso oficial se anunció para enero de 2027, y con él su estreno en América. Treinta y un años tarde, pero llega.",
+        "Its official return was announced for January 2027, and with it, its first time in America. Thirty-one years late, but it comes.", maps(), "942:4:2:44:37"),
 )
