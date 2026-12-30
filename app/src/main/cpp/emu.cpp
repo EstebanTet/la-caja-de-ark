@@ -56,6 +56,7 @@ extern "C" unsigned dsnes_rom_size();
 extern "C" const unsigned char* dsnes_sram(unsigned* size);
 extern "C" void dsnes_blind(bool on);
 
+#include "ark_plan.h"
 #include "wide/wide.h"
 
 #define LOG_TAG "ArkEmu"
@@ -1086,6 +1087,7 @@ Java_com_lacajadeark_Core_game(JNIEnv* env, jclass) {
 struct Art {
   ark::Bytes data;
   ark::Rom rom;
+  std::unique_ptr<const ark::Planner> planner;
 };
 std::mutex g_artMutex;
 std::shared_ptr<const Art> g_art;
@@ -1104,6 +1106,7 @@ Java_com_lacajadeark_Core_look(JNIEnv* env, jclass, jstring path) {
     std::fclose(f);
   }
   if (!art->rom.ok()) return env->NewStringUTF("");
+  art->planner = std::make_unique<const ark::Planner>(art->rom);
   const bool spanish = art->rom.language() == ark::Language::kSpanish;
   std::lock_guard<std::mutex> lock(g_artMutex);
   g_art = std::move(art);
@@ -1115,6 +1118,22 @@ JNIEXPORT jstring JNICALL
 Java_com_lacajadeark_Core_tell(JNIEnv* env, jclass, jint thing) {
   std::lock_guard<std::mutex> lock(g_artMutex);
   return env->NewStringUTF(g_art ? ark::describe(g_art->rom, thing).c_str() : "");
+}
+
+// The plan of where the game is, see ark_plan.h. Not from the main thread.
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_paths(JNIEnv* env, jclass) {
+  std::shared_ptr<const Art> art;
+  {
+    std::lock_guard<std::mutex> lock(g_artMutex);
+    art = g_art;
+  }
+  ark::Bytes ram;
+  if (g_state.load() == 1) {
+    std::lock_guard<std::mutex> lock(g_shotMutex);
+    if (g_shotLight > 11) ram = g_shotRam;  // not halfway from one place to another
+  }
+  return env->NewStringUTF(art && !ram.empty() ? ark::planText(art->rom, *art->planner, ram.data()).c_str() : "");
 }
 
 // A picture, from the ROM ("icon:16", "box"...) or from the game ("area", "world"): width and height, four bytes

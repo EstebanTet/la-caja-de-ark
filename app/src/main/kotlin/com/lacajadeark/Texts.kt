@@ -79,6 +79,8 @@ enum class Say(val es: String, val en: String) {
     WOOD("Madera", "Wood"),
     PARCHMENT("Pergamino", "Parchment"),
     VELVET("Terciopelo", "Velvet"),
+    CLOSE("Cerrar", "Close"),
+    CHESTS("Cofres", "Chests"),
     SIMPLE("Sencillo", "Simple"),
     CHEST("La Caja", "The Box"),
     VILLAGE("La aldea subterránea", "The underground village"),

@@ -107,10 +107,7 @@ class Game {
         small[t * 4 + q] = 0xFF000000u | sum[2] / 16 << 16 | sum[1] / 16 << 8 | sum[0] / 16;
       }
     }
-    Bytes cells((size_t)w * h);
-    const uint32_t bank = byte(0x884) << 16;
-    for (int i = 0; i < w * h; ++i) cells[i] = i < 0x8000 ? rom_.at(bank | i) : rom_.at(0xDB0000 | i);
-    pieces(cells, w, h);
+    const Bytes cells = worldCells();
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
         for (int i = 0; i < 16; ++i) {
@@ -120,6 +117,23 @@ class Game {
       }
     }
     return p;
+  }
+
+  /// The blocks of the world as the story has left it, row by row.
+  Bytes worldCells() const {
+    const int w = width(), h = height();
+    if (!world() || w > 256 || h > 256) return {};
+    Bytes cells((size_t)w * h);
+    const uint32_t bank = byte(0x884) << 16;
+    for (int i = 0; i < w * h; ++i) cells[i] = i < 0x8000 ? rom_.at(bank | i) : rom_.at(0xDB0000 | i);
+    pieces(cells, w, h);
+    return cells;
+  }
+
+  /// Someone has been in that map. The game only notes it from number $100 on.
+  bool visited(int map) const {
+    if (map == this->map() || map < 0x100) return true;
+    return map < 0x480 && w_[0x180E0 + (map - 0x100) / 8] >> (map & 7) & 1;
   }
 
   /// Who is played as drawn right now, 32x40 with the feet at (16, 36). The game keeps those tiles for it.

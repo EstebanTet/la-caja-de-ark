@@ -1,6 +1,7 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
 #include "../ark_panel.h"
+#include "../ark_plan.h"
 
 #include <cassert>
 #include <cstdio>
@@ -45,6 +46,7 @@ void nothingPlayed() {
   // Memory full of nonsense must never read out of place.
   const Bytes d = blank("TERRANIGMA P");
   const Rom r(d.data(), d.size());
+  const Planner planner(r);
   uint32_t seed = 1;
   for (int turn = 0; turn < 60; ++turn) {
     Bytes ram(0x20000), vram(0x10000);
@@ -54,7 +56,8 @@ void nothingPlayed() {
     if (turn & 1) ram[0x656] = 5, ram[0xDEA] = 0, ram[0xDEB] = 0x10, ram[0x47F] = 0, ram[0x47E] = 0x20;
     if (turn & 2) ram[0x826] = 0, ram[0x827] = (uint8_t)(turn % 9), ram[0x82A] = 0, ram[0x82B] = (uint8_t)(turn % 7);
     panelText(r, ram.data(), vram.data(), 15);
-    for (const char* name : {"area", "world", "hero", "icon:300", "icon:-1", "x"}) panelPicture(r, name, ram, vram);
+    planText(r, planner, ram.data());
+    for (const char* name : {"area", "world", "hero", "icon:300", "icon:-1", "x", "ground:20:0:0:9:9:16", "ground:9999:-4:7:900:9:8", "ground:3:0:0:1:1:3"}) panelPicture(r, name, ram, vram);
   }
 }
 
@@ -72,6 +75,26 @@ void real(const char* path) {
     assert(p.w > 0 && p.rgba.size() == (size_t)p.w * p.h);
     assert(std::set<uint32_t>(p.rgba.begin(), p.rgba.end()).size() > 2);
   }
+  // Every map there is has its plan, and says it without reading out of place.
+  const Planner planner(r);
+  Bytes ram(0x20000);
+  ram[0x656] = 5, ram[0x657] = 30, ram[0xDEB] = 0x10;
+  std::fill(ram.begin() + 0x180E0, ram.begin() + 0x18150, 0xFF);
+  int plans = 0, towns = 0;
+  for (int map = 0x10; map < Rom::kMaps; ++map) {
+    ram[0x47E] = (uint8_t)map, ram[0x47F] = (uint8_t)(map >> 8);
+    const std::string t = planText(r, planner, ram.data());
+    plans += t.find("\nr\t") != std::string::npos;
+    towns += t.rfind("p\t1", 0) == 0;
+  }
+  assert(plans > 500 && towns > 100);
+  const auto none = [](int) { return false; };
+  int door = -1;
+  assert(planner.town(0x10, none, &door) == 0xA && door > 0);  // the house of the Elder is in Krista
+  assert(planner.plan(0x10, none).name == (es ? "Krista" : "Crysta"));
+  const Plan tower = planner.plan(0x101, none);
+  assert(!tower.town && tower.rooms.size() > 2 && !tower.links.empty());
+  std::printf("%d plans, %d of towns\n", plans, towns);
   std::printf("%s: %s\n", path, es ? "Spanish" : "English");
 }
 

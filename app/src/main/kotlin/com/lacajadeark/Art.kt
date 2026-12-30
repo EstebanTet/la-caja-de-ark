@@ -1,11 +1,15 @@
 package com.lacajadeark
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import java.text.Normalizer
 
@@ -218,35 +222,43 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     /** The marble hall of the Box, as wide as it is asked, with its top at [y]. */
-    fun hall(on: Canvas, width: Float, y: Float, main: Boolean, rows: Float) {
-        val b = box
-        if (b == null) {
-            fill(on, rgb(24, 16, 14), 0f, y, width, y + rows)
-            return
-        }
-        val sx = if (main) 0 else 256
-        val sy = if (main) HALL_TOP else 256 + HALL_TOP
-        val start = Math.round((width - 256) / 2).toFloat()
-        val tall = minOf(rows, 216f)
-        // At the sides, the same hall in a mirror.
-        for ((x, turned) in listOf(start - 256 to true, start + 256 to true, start to false)) {
-            on.save()
-            if (turned) on.scale(-1f, 1f, x + 128, 0f)
-            piece(on, b, if (turned) 256 else sx, if (turned) 256 + HALL_TOP else sy, 256f, tall, x, y)
-            on.restore()
-        }
+    fun hall(on: Canvas, x0: Float, x1: Float, y: Float, main: Boolean, rows: Float) {
+        val b = box ?: return fill(on, rgb(24, 16, 14), x0, y, x1, y + rows)
+        mirrored(on, b, x0, x1, y, rows, 216f, if (main) 0 else 256, if (main) HALL_TOP else 256 + HALL_TOP, 256)
     }
 
-    /** The red velvet of the spells, 256 wide and 178 tall, with more velvet at the sides. */
-    fun velvet(on: Canvas, width: Float, y: Float, rows: Float = 178f) {
-        val s = spells ?: return fill(on, rgb(120, 12, 12), 0f, y, width, y + rows)
-        val x = Math.round((width - 256) / 2).toFloat()
-        for ((at, turned) in listOf(x - 256 to true, x + 256 to true, x to false)) {
+    /** The red velvet of the spells, 256 wide and 178 tall, with more velvet at the sides; larger if it has to be taller. */
+    fun velvet(on: Canvas, x0: Float, x1: Float, y: Float, rows: Float) {
+        val s = spells ?: return fill(on, rgb(120, 12, 12), x0, y, x1, y + rows)
+        cloth(on, x0, y, x1, y + rows)
+        // The rings are only once, between their two posts: more of them at the sides would look like more spells.
+        val size = velvetSize(x1 - x0, rows)
+        val half = 152 * size
+        val middle = (x0 + x1) / 2
+        val top = y + (rows - VELVET * size) / 2
+        mirrored(on, s, maxOf(x0, middle - half), minOf(x1, middle + half), top, VELVET * size, VELVET, 0, HALL_TOP, 0)
+    }
+
+    fun velvetSize(width: Float, rows: Float) = minOf(rows / VELVET, width / 256).coerceAtLeast(1f)
+
+    /** A piece 256 wide in the middle, and itself in a mirror at the sides as many times as it takes; [other], the mirror begins there in the picture. */
+    private fun mirrored(on: Canvas, picture: Bitmap, x0: Float, x1: Float, y: Float, rows: Float, most: Float, sx: Int, sy: Int, other: Int) {
+        val size = maxOf(1f, rows / most)
+        val middle = Math.round((x0 + x1) / 2).toFloat()
+        val times = Math.ceil(((x1 - x0) / 2 / size - 128) / 256.0).toInt().coerceAtLeast(0)
+        on.save()
+        on.clipRect(x0, y, x1, y + rows)
+        on.translate(middle, y)
+        on.scale(size, size)
+        for (i in -times..times) {
+            val x = -128f + 256 * i
+            val turned = i % 2 != 0
             on.save()
-            if (turned) on.scale(-1f, 1f, at + 128, 0f)
-            piece(on, s, 0, HALL_TOP, 256f, rows, at, y)
+            if (turned) on.scale(-1f, 1f, x + 128, 0f)
+            piece(on, picture, if (turned && other != 0) other else sx, if (turned && other != 0) other + HALL_TOP else sy, 256f, minOf(most, Math.ceil(rows / size.toDouble()).toFloat()), x, 0f)
             on.restore()
         }
+        on.restore()
     }
 
     /** Only cloth, for the borders. */
@@ -280,9 +292,21 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         on.drawBitmap(picture, null, to, sharp)
     }
 
-    fun picture(on: Canvas, picture: Bitmap, part: Rect?, x0: Float, y0: Float, x1: Float, y1: Float, soft: Boolean) {
+    fun picture(on: Canvas, picture: Bitmap, part: Rect?, x0: Float, y0: Float, x1: Float, y1: Float, soft: Boolean, tint: ColorFilter? = null) {
         to.set(x0, y0, x1, y1)
-        on.drawBitmap(picture, part, to, if (soft) smooth else sharp)
+        val paint = if (soft) smooth else sharp
+        paint.colorFilter = tint
+        on.drawBitmap(picture, part, to, paint)
+        paint.colorFilter = null
+    }
+
+    /** [tile] over and over in [where], as if one of them began at ([x], [y]), [size] times as large. */
+    fun tiles(on: Canvas, tile: Bitmap, where: RectF, x: Float, y: Float, size: Float, soft: Boolean, tint: ColorFilter?) {
+        val paint = Paint().apply { isFilterBitmap = soft; colorFilter = tint }
+        paint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+            setLocalMatrix(Matrix().apply { setScale(size, size); postTranslate(x, y) })
+        }
+        on.drawRect(where, paint)
     }
 
     /** A cut gem, 9 by 11. Not the game's: ours. */
@@ -306,6 +330,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
 
         /** The game shows the rooms of the Box from this row on. */
         private const val HALL_TOP = 5
+        const val VELVET = 178f
         private const val GAP = 5
         private val WOOD = Rect(50, 81, 78, 91)
         private val PAPER = Rect(48, 400, 208, 640)

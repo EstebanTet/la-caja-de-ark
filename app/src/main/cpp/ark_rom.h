@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -35,6 +36,7 @@ struct Tables {
   uint32_t spellPalette, spellBlocks, spellMap1, spellMap2;
   uint32_t descriptions;       // 192 words, in bank D2; the byte before each text: it cannot be thrown away
   uint32_t equipment, bonus;   // 4 bytes for each weapon and armour, and for each set of what they add
+  uint32_t chests;             // a word for each map, in bank D9
   uint32_t castScript;         // where the game's menu sends who casts a spell
 };
 
@@ -42,12 +44,12 @@ inline const Tables kSpanishTables = {
     0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
     0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
     0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0,
-    0xD28D32, 0xCDBA61, 0xC5F6BD, 0x8DD938};
+    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938};
 inline const Tables kEnglishTables = {
     0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
     0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
     0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71,
-    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0x8DD95A};
+    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A};
 
 class Rom {
  public:
@@ -254,7 +256,7 @@ class Rom {
   Picture parchment() const;
 
   /// A part of any map as it is before anyone comes in, from column [x] and row [y] on, in blocks of 16.
-  Picture scenery(int map, int x, int y, int w, int h) const;
+  Picture scenery(int map, int x, int y, int w, int h, int size = 16, const std::function<bool(int)>& flag = nullptr) const;
 
   /// The roll at both ends of the parchment, 240x24.
   Picture roll() const {
@@ -298,19 +300,106 @@ class Rom {
     return (read(2 * y) >> b & 1) | (read(2 * y + 1) >> b & 1) << 1 | (read(2 * y + 16) >> b & 1) << 2 | (read(2 * y + 17) >> b & 1) << 3;
   }
 
+  // ---- the ways from one map to another ----
+
+  static constexpr int kMaps = 1110;
+
+  struct Goal {
+    int flag, map, x, y;  // the place there in pixels; flag 0: always
+  };
+  struct Exit {
+    int x, y, w, h;  // in blocks
+    int way;         // how one walks out: 5 down, 6 up, 7 left, 8 right; others for stairs and holes
+    bool clear;      // the flags count when they are not set
+    std::vector<Goal> goals;
+  };
+
+  std::vector<Exit> exits(int map) const {
+    std::vector<Exit> out;
+    const int list = map >= 0 && map < kMaps ? word(0xC18000 + 2 * map) : 0;
+    if (!list) return out;
+    for (uint32_t a = 0xC10000 | list; at(a) != 0xFF && out.size() < 64; a += 12) {
+      Exit e{at(a), at(a + 1), at(a + 2), at(a + 3), at(a + 7) & 15, (at(a + 6) & 0x80) != 0, {}};
+      const int to = word(a + 4);
+      if (to & 0x8000) {
+        for (uint32_t g = 0xC10000 | to; word(g) != 0xFFFF && e.goals.size() < 8; g += 10) {
+          if (e.goals.empty()) e.way = at(g + 5) & 15;
+          e.goals.push_back({word(g), word(g + 2), word(g + 6), word(g + 8)});
+          if (!word(g)) break;
+        }
+      } else {
+        e.clear = false;
+        e.goals.push_back({0, to, word(a + 8), word(a + 10)});
+      }
+      out.push_back(e);
+    }
+    return out;
+  }
+
+  struct Chest {
+    int x, y, flag;
+  };
+
+  std::vector<Chest> chests(int map) const {
+    std::vector<Chest> out;
+    if (map < 0 || map >= kMaps) return out;
+    for (uint32_t a = 0xD90000 | word(tables().chests + 2 * map); at(a) != 0xFF && out.size() < 32;) {
+      const int kind = at(a + 2);
+      Chest c{at(a), at(a + 1), 0};
+      a += 3 + (kind & 0x80 ? 2 : 0) + (kind & 0x40 ? 4 : 0) + 2;
+      c.flag = 0x500 + word(a);
+      a += 2;
+      out.push_back(c);
+    }
+    return out;
+  }
+
+  /// The list of who is in a map: the byte of its flags first. 0: there is none.
+  uint32_t people(int map) const {
+    if (map < 0 || map >= kMaps) return 0;
+    if (const int a = word(0xC28000 + 2 * map)) return 0xC20000 | a;
+    if (const int a = word(0xC38000 + 2 * map)) return 0xC30000 | a;
+    return 0;
+  }
+
+  /// There are fights in it.
+  bool fights(int map) const { return at(people(map)) & 0x80 && people(map); }
+
+  /// The name that is shown on coming in: it stands behind the list of who is there. Most have none.
+  std::string mapName(int map) const {
+    uint32_t a = people(map);
+    if (!a) return {};
+    a += 2;
+    for (int i = 0; i < 400; ++i) {
+      const int k = at(a);
+      if (k == 0xFF) return trimmed(text(a + 1));
+      if (k == 0xFC) a += 1;
+      else if (k == 0xFE || k == 0xFB) a += 5;
+      else if (k == 0xFD || k == 0xF0) a += 7;
+      else if (k == 0xFA) {
+        for (a += 1; word(a) & 0xF800 && !(word(a) & 0x8000); a += 2) {}
+        a += 4;
+      } else a += (at(a + 3) & 0xC0) == 0xC0 ? 16 : 10;
+    }
+    return {};
+  }
+
   // ---- maps, by their load script ----
 
   /// What a map loads, as the console would have it in its memory.
   struct Loaded {
     Bytes vram = Bytes(0x10000), blocks[2] = {Bytes(0x1000), Bytes(0x1000)}, words[2];
     int w[2] = {0, 0}, h[2] = {0, 0};  // in blocks of 16
+    Bytes kinds = Bytes(512);          // what each block of the first layer is to who walks
     std::vector<uint32_t> colors = std::vector<uint32_t>(256, 0xFF000000);
   };
 
-  Loaded load(int map) const {
+  /// [flag]: what has happened in the story; without it, nothing yet.
+  Loaded load(int map, const std::function<bool(int)>& flag = nullptr) const {
     Loaded m;
     uint32_t p = pointer(0xC6959C + 3 * map);
     int then = 0;  // the script that goes after this one
+    std::vector<std::pair<uint32_t, bool>> back;  // where calls come back to; those that do it at the next label
     for (int steps = 0; p && steps < 400; ++steps) {
       const uint8_t command = at(p++);
       if (!command) {
@@ -335,10 +424,14 @@ class Rom {
         const bool plain = at(p) & 0x80;
         const uint32_t source = asset(p + 4);
         p += 7;
-        if (layer & 0x80) continue;
         Bytes blocks;
         if (plain) for (int i = 0; i < to * 64; ++i) blocks.push_back(at(source + i));
         else blocks = unpack(source);
+        if (layer & 0x80) {
+          if (!(layer & 1)) continue;
+          for (size_t i = (size_t)from * 64, o = (size_t)first * 64; i < std::min<size_t>(blocks.size(), (size_t)to * 64) && o < 512; ++i, ++o) m.kinds[o] = blocks[i];
+          continue;
+        }
         for (int l = 0; l < 2; ++l) {
           if (!(layer & (1 << l))) continue;
           for (size_t i = (size_t)from * 64, o = (size_t)first * 64; i < std::min<size_t>(blocks.size(), (size_t)to * 64) && o < 0x1000; ++i, ++o) m.blocks[l][o] = blocks[i];
@@ -360,12 +453,27 @@ class Rom {
         p += 6;
       } else if (command == 0x08) {
         const uint8_t what = at(p++);
-        if (what == 0xFF) p = pointer(0xC6A28C + 3 * word(p));
+        const bool returns = what == 0xF8 || ((what == 0xFE || what == 0xFF) && !back.empty() && back.back().second);
+        if (returns) {
+          if (back.empty()) break;
+          p = back.back().first;
+          back.pop_back();
+        }
+        else if (what == 0xFF) p = pointer(0xC6A28C + 3 * word(p));
         else if (what == 0xFE || what == 0xFC) p += 2;
         else if (what == 0xFA) then = word(p), p += 2;
-        else if (what == 0xFD) p += 4;
+        else if (what == 0xFD) {
+          const int f = word(p), to = word(p + 2);
+          const bool set = flag && flag(f & 0x7FFF);
+          p = set == ((f & 0x8000) != 0) ? pointer(0xC6A28C + 3 * to) : p + 4;
+        }
+        else if (what == 0xF9) {
+          const int to = word(p);
+          back.push_back({p + 2, (to & 0x8000) != 0});
+          p = pointer(0xC6A28C + 3 * (to & 0x7FFF));
+        }
         else if (what == 0x00) p += 2;
-        else if (what != 0xFB) break;  // calls: not in the maps drawn here
+        else if (what != 0xFB) break;
       } else {
         break;
       }
@@ -471,12 +579,13 @@ inline Picture Rom::parchment() const {
   return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[0].data()}, {m.words[0].data(), nullptr}, m.w[0], m.h[0], 0, 0, m.colors.data()}, 0, 0, m.w[0], m.h[0]);
 }
 
-inline Picture Rom::scenery(int map, int x, int y, int w, int h) const {
-  if (map < 0 || map > 0x2FF || x < 0 || y < 0 || w < 1 || h < 1) return {};
-  Loaded m = load(map);
+inline Picture Rom::scenery(int map, int x, int y, int w, int h, int size, const std::function<bool(int)>& flag) const {
+  if (map < 0 || map >= kMaps || x < 0 || y < 0 || w < 1 || h < 1) return {};
+  Loaded m = load(map, flag);
+  m.colors[0] = 0xFF000000;  // what is behind everything: the lists leave a pink there that is never seen
   if (x + w > m.w[0] || y + h > m.h[0]) return {};
   for (int l = 0; l < 2; ++l) m.words[l].resize((size_t)m.w[l] * m.h[l] * 2);
-  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data()}, x, y, w, h);
+  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data()}, x, y, w, h, size);
 }
 
 }  // namespace ark

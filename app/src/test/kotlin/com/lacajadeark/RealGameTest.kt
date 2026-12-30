@@ -107,6 +107,10 @@ class RealGameTest {
         Thread.sleep(300)
         System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-casa.png") }
 
+        // The plan is the town's, with the house where he is.
+        val plan = Plan.of(Core.plan())!!
+        assertTrue(plan.town && plan.inside != null && plan.rooms.isNotEmpty() && plan.doors.count { it.name.isNotEmpty() } > 5)
+
         // What the lower screen makes of it.
         val panel = PanelView(activity, Core, { activity.filesDir.resolve(it) }, object : PanelView.Actions {
             override fun quickSave() = Unit

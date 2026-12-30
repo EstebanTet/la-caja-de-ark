@@ -132,7 +132,7 @@ class MenuView(context: Context) : View(context) {
             canvas.drawColor(Art.rgb(16, 16, 22))
             canvas.save()
             canvas.scale(1.5f, 1.5f)  // six pixels of the Thor for each one
-            art.hall(canvas, w / 1.5f, 0f, true, 216f)
+            art.hall(canvas, 0f, w / 1.5f, 0f, true, 216f)
             canvas.restore()
             art.fill(canvas, 0x60000000, 0f, 0f, w, H)
         } else if (isOpen || waits) {

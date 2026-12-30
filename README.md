@@ -2,17 +2,19 @@
 
 Terranigma en Android con **un solo menú**: el interior de la Caja de Ark, con el mapa, los objetos, el equipo, la magia y las partidas.
 En consolas de dos pantallas (AYN Thor) está siempre abajo; en las de una, y en el móvil, se abre sobre el juego.
+Se rehace a la forma de cada pantalla: cuadrada, 4:3, 16:9 o alargada.
 En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o Nintendo.
 
 **La aplicación no lleva el juego dentro.** Hace falta tu propia copia, la europea en español o en inglés
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.4.0)
+## Qué hace ahora (0.5.0)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
-- Mapa de la zona y del mundo con Ark, vida, experiencia que falta y gemas.
+- Mapas de verdad, no una copia de la pantalla del juego. En las torres y cuevas, el plano de todas las salas donde se ha estado, unidas por sus puertas, con los cofres abiertos y cerrados y un «?» donde falta por entrar. En los pueblos, el plano entero con el nombre de cada casa. En el mundo, los nombres de los sitios.
+- Vida, experiencia que falta y gemas siempre a la vista.
 - Mando en la pantalla con joystick flotante: aparece donde se apoya el pulgar izquierdo. Menú y Start van arriba, separados.
 - Guardar y cargar en cualquier momento: seis huecos, uno rápido, tres automáticos y «Continuar».
 - Retroceder (L3), acelerar (R2) y velocidad fija ×2 y ×3.

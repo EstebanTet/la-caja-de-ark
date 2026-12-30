@@ -15,6 +15,9 @@ interface Game {
 
     /** What it is, by its number: see [Tale]. */
     fun describe(thing: Int): String
+
+    /** The plan of the place, see [Plan] and cpp/ark_plan.h. Not from the main thread. */
+    fun plan(): String = ""
 }
 
 /** The emulator, cpp/emu.cpp. */
@@ -62,6 +65,7 @@ object Core : Game {
     @JvmStatic external fun look(path: String): String
     @JvmStatic private external fun game(): String
     @JvmStatic private external fun tell(thing: Int): String
+    @JvmStatic private external fun paths(): String
     @JvmStatic private external fun pixels(name: String): ByteArray?
 
     @JvmStatic external fun shadersAvailable(): Boolean
@@ -70,6 +74,7 @@ object Core : Game {
 
     override fun text() = game()
     override fun describe(thing: Int) = tell(thing)
+    override fun plan() = paths()
     override fun picture(name: String) = pixels(name)?.let(::bitmapOf)
 }
 

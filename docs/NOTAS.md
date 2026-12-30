@@ -68,3 +68,19 @@ Lo que ninguna prueba cubre: el sonido, los filtros y la fluidez en la propia Th
 Las de C++ (`app/src/main/cpp/tests`) se compilan con `g++ -std=c++17 -fsanitize=address,undefined -I.`; `ark_test` acepta ROM como argumentos.
 
 Nada de lo que sale de la ROM entra en el repositorio.
+
+## Los mapas
+
+`ark_plan.h` dibuja el plano con los datos de la ROM: las salidas de cada mapa (`C1:8000`), los cofres (`D9:D87F` en español, `D9:D859` en inglés),
+quién hay en él (si hay peleas es mazmorra) y qué es cada bloque para quien camina. `planText` lo dice en líneas, con lo que la partida ha cambiado.
+
+- Mazmorra: cada trozo de suelo unido es una sala, y las salas se colocan siguiendo sus puertas. Solo salen las visitadas (el juego lo apunta en `$7F:80E0`, del mapa `$100` en adelante); lo demás es un «?».
+- Pueblo: la lámina de la calle con el nombre de cada casa. Dentro de una casa, Ark sale en su puerta.
+- Mundo: los sitios con su nombre, menos los que siguen bajo el mar.
+
+`Plan.kt` lo pinta a la resolución de la pantalla. Un pueblo o un mundo llena siempre su marco; si el mundo acaba en mar abierto, el mar sigue.
+
+## Formas de pantalla
+
+`PanelView` no tiene forma fija: usa al menos 310×270 puntos y reparte lo que sobra (más casillas, mapa más grande). No deja bandas: detrás de la muesca
+y de las esquinas redondas siguen las paredes. `ScreensTest.everyShape` lo prueba en 5:4,5, 1:1, 4:3, 16:9, 20:9 y vertical, abajo y encima del juego.

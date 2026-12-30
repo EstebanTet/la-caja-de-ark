@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +31,7 @@ import java.time.Duration
 class ScreensTest {
     private class Saved(private val dir: File) : Game {
         override fun text() = File(dir, "text").readText()
+        override fun plan() = File(dir, "plan").takeIf { it.exists() }?.readText().orEmpty()
         override fun picture(name: String) = File(dir, name).takeIf { it.exists() }?.let { bitmapOf(it.readBytes()) }
         override fun describe(thing: Int) = File(dir, "tales").takeIf { it.exists() }?.readLines()?.getOrNull(thing).orEmpty()
     }
@@ -78,7 +81,7 @@ class ScreensTest {
             view.art = Art(game, null, Texts.language == "es")
             activity.setContentView(view)
             view.start()
-            Thread.sleep(150)
+            Thread.sleep(700)  // the plan is painted meanwhile
             shadowOf(Looper.getMainLooper()).idle()
             val pages = if (moment.name.startsWith("full")) listOf("mapa", "objetos", "equipo", "magia", "mas") else listOf("mapa")
             pages.forEachIndexed { i, page ->
@@ -107,6 +110,43 @@ class ScreensTest {
             }
             view.stop()
         }
+    }
+
+    /** Other lower screens than the Thor's, and the menu over the game: every point of them is painted, to the edges. */
+    @Test
+    fun everyShape() {
+        val moment = moments.firstOrNull { it.name.startsWith("full") }
+        assumeTrue(moment != null)
+        val game = Saved(moment!!)
+        Texts.language = State.of(game.text()).language
+        for ((w, h, over) in listOf(Triple(1240, 1080, false), Triple(1080, 1080, false), Triple(1920, 1080, false), Triple(1080, 1920, false), Triple(1280, 960, true), Triple(1920, 1080, true), Triple(2400, 1080, true))) {
+            val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
+            view.art = Art(game, null, Texts.language == "es")
+            view.over = over
+            view.open = over
+            activity.setContentView(view)
+            view.start()
+            Thread.sleep(500)
+            shadowOf(Looper.getMainLooper()).idle()
+            for (page in PanelView.Page.entries) {
+                view.show(page)
+                val shot = shoot(view, w, h, "forma-${w}x$h${if (over) "-encima" else ""}-${page.name.lowercase()}")
+                // No band at any side: what is behind the page is not seen.
+                for (x in listOf(0, w - 1)) assertTrue("$w x $h $page", (h / 8 until h * 3 / 4).none { shot.getPixel(x, it) == Art.rgb(16, 16, 22) })
+            }
+            view.stop()
+        }
+    }
+
+    @Test
+    fun planAsItIsSaid() {
+        assertNull(Plan.of(""))
+        val p = Plan.of("p\t0\t0\tTorre 1\nr\t257\t4\t6\t3\t2\t10\t20\t1\t111011\nc\t11\t20\t1\nk\t1.5\t2\t3\t4\t1\nd\t10.5\t20\t\nr\t1\t0\t0\t2\t2\t0\t0\t0\t1\n")!!
+        assertEquals(1, p.rooms.size)  // the second one says less than it is
+        assertEquals("Torre 1" to Plan.Chest(11, 20, true), p.name to p.chests.single())
+        // Column 5, row 6 of the map 257, that starts at (4, 6) and is drawn at (10, 20).
+        assertEquals(11.5f to 20.5f, p.spot(257, 88, 104))
+        assertTrue(p.links.single().unknown && !p.town)
     }
 
     @Test
