@@ -253,6 +253,9 @@ class Rom {
   /// The parchments of the saved games: 256x768.
   Picture parchment() const;
 
+  /// A part of any map as it is before anyone comes in, from column [x] and row [y] on, in blocks of 16.
+  Picture scenery(int map, int x, int y, int w, int h) const;
+
   /// The roll at both ends of the parchment, 240x24.
   Picture roll() const {
     const Bytes tiles = unpack(0xC8777E);
@@ -466,6 +469,14 @@ inline Picture Rom::parchment() const {
   std::copy(tiles.begin(), tiles.end(), m.vram.begin());
   m.words[0].resize((size_t)m.w[0] * m.h[0] * 2);
   return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[0].data()}, {m.words[0].data(), nullptr}, m.w[0], m.h[0], 0, 0, m.colors.data()}, 0, 0, m.w[0], m.h[0]);
+}
+
+inline Picture Rom::scenery(int map, int x, int y, int w, int h) const {
+  if (map < 0 || map > 0x2FF || x < 0 || y < 0 || w < 1 || h < 1) return {};
+  Loaded m = load(map);
+  if (x + w > m.w[0] || y + h > m.h[0]) return {};
+  for (int l = 0; l < 2; ++l) m.words[l].resize((size_t)m.w[l] * m.h[l] * 2);
+  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data()}, x, y, w, h);
 }
 
 }  // namespace ark

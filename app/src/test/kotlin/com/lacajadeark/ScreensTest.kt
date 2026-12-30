@@ -157,10 +157,26 @@ class ScreensTest {
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }
             })
+            menu.only(MenuView.Page(Texts(Say.BORDER), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title), if (it == Border.CASTLE) Texts(Say.WORN) else null) } })
+            menu.move(10)
+            shoot(menu, 1920, 1080, "menu-marcos-$language")
+            menu.only(MenuView.Page(Texts(Say.LOAD)) {
+                Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }
+            })
             menu.say("${Texts(Say.SAVED)}: ${Slot.QUICK.title}")
             shoot(menu, 1920, 1080, "menu-cargar-$language")
         }
-        for (b in Border.entries) shoot(BorderView(activity).apply { art = Art(game, null, true); border = b }, 1920, 1080, "marco-${b.name.lowercase()}")
+        val art = Art(game, null, true)
+        for (b in Border.entries) {
+            val view = BorderView(activity).apply { this.art = art; border = b }
+            if (b.scene != null) assertNotNull(b.name, art.load(b.picture!!))
+            repeat(10) {
+                Thread.sleep(15)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            shoot(view, 1920, 1080, "marco-${b.name.lowercase()}")
+            shoot(view, 2400, 1080, "marco-ancho-${b.name.lowercase()}")
+        }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
     }
 }

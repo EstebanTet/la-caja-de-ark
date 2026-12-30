@@ -294,6 +294,40 @@ class GameActivityTest {
         assertTrue(shown.window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
     }
 
+    @Test
+    fun theBorders() {
+        withGame()
+        val border = views().filterIsInstance<BorderView>().single()
+        val menu = views().filterIsInstance<MenuView>().single()
+        assertEquals(Border.HALL, border.border)
+        // Options, and in them the borders.
+        key(a)
+        panelReads()
+        key(l2)
+        down(2)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(a)
+        down(if (Core.shadersAvailable()) 2 else 1)
+        key(a)
+        // Each one is seen while going down; B leaves the one there was.
+        down(2)
+        assertEquals(Border.VELVET, border.border)
+        key(b)
+        assertEquals(Border.HALL, border.border)
+        assertTrue(menu.isOpen)
+        key(a)
+        down(6)
+        key(a)
+        assertEquals(Border.JUNGLE, border.border)
+        // Leaving all at once in the middle keeps the one chosen.
+        key(a)
+        down(1)
+        assertEquals(Border.NIGHT, border.border)
+        key(l2)
+        assertFalse(menu.isOpen)
+        assertEquals(Border.JUNGLE, border.border)
+    }
+
     // ---- with only one screen ----
 
     private fun alone() {

@@ -22,6 +22,8 @@ int main(int n, char** a) {
   for (int i = 0; i < 0xC0; ++i) tales << ark::describe(rom, i) << '\n';
   std::vector<std::string> names = {"font", "box", "spells", "parchment", "roll", "area", "world", "hero"};
   for (int i = 1; i < 0xC0; ++i) names.push_back("icon:" + std::to_string(i));
+  // Those of Border in Kotlin.
+  for (const char* s : {"10:4:20", "350:10:14", "412:2:8", "373:17:14", "531:35:2", "471:0:2", "558:4:16"}) names.push_back(std::string("scene:") + s + ":15:34");
   for (const std::string& name : names) {
     const ark::Picture p = ark::panelPicture(rom, name, ram, vram);
     if (p.rgba.empty()) continue;

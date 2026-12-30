@@ -16,7 +16,8 @@ class MenuView(context: Context) : View(context) {
     /** [value]: what is chosen now, which [change] moves to the next (1) or the one before (-1). [picture]: beside the list. */
     class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val act: () -> Unit = {})
 
-    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val rows: () -> List<Row>) {
+    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. */
+    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
         var index = 0
     }
 
@@ -62,8 +63,12 @@ class MenuView(context: Context) : View(context) {
     fun back() {
         val page = pages.lastOrNull() ?: return
         page.leave?.let { return it() }
-        if (pages.size == 1) return onClose()
-        pages.removeAt(pages.lastIndex)
+        if (pages.size == 1) onClose() else drop()
+    }
+
+    /** Only the last list goes. */
+    fun drop() {
+        pages.removeLastOrNull()
         update()
     }
 
@@ -79,6 +84,7 @@ class MenuView(context: Context) : View(context) {
         val page = pages.lastOrNull() ?: return
         if (rows.isEmpty()) return
         page.index = (page.index + by + rows.size) % rows.size
+        page.onRow?.invoke(page.index)
         invalidate()
     }
 
@@ -120,7 +126,9 @@ class MenuView(context: Context) : View(context) {
         val w = width / scale
         canvas.save()
         canvas.scale(scale, scale)
-        if (start) {
+        if (pages.lastOrNull()?.clear == true) {
+            // Nothing over what is being chosen.
+        } else if (start) {
             canvas.drawColor(Art.rgb(16, 16, 22))
             canvas.save()
             canvas.scale(1.5f, 1.5f)  // six pixels of the Thor for each one
@@ -211,6 +219,7 @@ class MenuView(context: Context) : View(context) {
         val i = places.firstOrNull { it.first.contains(event.x / scale, event.y / scale) }?.second ?: return true
         if (event.actionMasked == MotionEvent.ACTION_UP && page.index == i) return true.also { activate() }
         page.index = i
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) page.onRow?.invoke(i)
         invalidate()
         return true
     }
@@ -221,50 +230,3 @@ class MenuView(context: Context) : View(context) {
     }
 }
 
-/** What is at both sides of the picture. */
-enum class Border(val title: Say) { HALL(Say.HALL), WOOD(Say.WOOD), PARCHMENT(Say.PARCHMENT), VELVET(Say.VELVET), BLACK(Say.BLACK) }
-
-class BorderView(context: Context) : View(context) {
-    var art: Art? = null
-        set(value) {
-            field = value
-            invalidate()
-        }
-    var border = Border.HALL
-        set(value) {
-            field = value
-            invalidate()
-        }
-
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Art.rgb(0, 0, 0))
-        val art = art ?: return
-        val scale = height / MenuView.H
-        val w = width / scale
-        val side = (w - 360) / 2  // the picture is 4:3
-        if (side < 8 || border == Border.BLACK) return
-        canvas.scale(scale, scale)
-        for ((x0, x1) in listOf(0f to side, w - side to w)) {
-            canvas.save()
-            canvas.clipRect(x0, 0f, x1, MenuView.H)
-            when (border) {
-                Border.WOOD -> art.planks(canvas, x0, 0f, x1, MenuView.H)
-                Border.PARCHMENT -> art.paper(canvas, x0, 0f, x1, MenuView.H)
-                Border.VELVET -> art.cloth(canvas, x0, 0f, x1, MenuView.H)
-                else -> {
-                    canvas.scale(2f, 2f)
-                    val middle = (x0 + x1) / 4
-                    art.fill(canvas, Art.rgb(16, 16, 22), x0 / 2, 0f, x1 / 2, MenuView.H)
-                    art.column(canvas, middle - 10, MenuView.H / 2 - 178)
-                }
-            }
-            canvas.restore()
-            val inner = if (x0 == 0f) x1 else x0
-            val out = if (x0 == 0f) -1 else 1
-            listOf(Art.rgb(40, 20, 16), Art.GOLDS[3], Art.GOLDS[1], Art.rgb(40, 20, 16)).forEachIndexed { i, color ->
-                val x = if (out < 0) inner - i - 1 else inner + i
-                art.fill(canvas, color, x, 0f, x + 1, MenuView.H)
-            }
-        }
-    }
-}

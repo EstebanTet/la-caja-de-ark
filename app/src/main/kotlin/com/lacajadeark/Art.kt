@@ -252,10 +252,17 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     /** Only cloth, for the borders. */
     fun cloth(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) = tile(on, spells, CLOTH, x0, y0, x1, y1, rgb(150, 16, 16))
 
-    /** A column of the hall, for the borders: 20 wide, 178 tall. */
-    fun column(on: Canvas, x: Float, y: Float) {
-        box?.let { piece(on, it, 256, 256 + HALL_TOP, 20f, 178f, x, y) }
+    /** For the borders: one side of the main room, with its door in the middle and what is before it; 216 tall. */
+    fun door(on: Canvas, middle: Float, y: Float, left: Boolean) {
+        val b = box ?: return
+        // From the wall to where the desk begins.
+        val at = if (left) 0 else 130
+        val wide = 132
+        piece(on, b, at, HALL_TOP, wide.toFloat(), 216f, middle - (if (left) 66 else 202 - 130), y)
     }
+
+    /** Not from the main thread: a place of the game takes its time. */
+    fun load(name: String): Bitmap? = game?.picture(name)
 
     /** Something of the main room: the parchment on its easel, the chest, the open book. */
     fun thing(on: Canvas, what: Rect, middle: Float, centre: Float) {

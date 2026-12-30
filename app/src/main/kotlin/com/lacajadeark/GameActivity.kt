@@ -246,6 +246,7 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun shutBoard() {
+        border.border = side
         over.open = false
         over.visibility = View.GONE
         panel?.view?.open = false
@@ -437,10 +438,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
                 Core.setFine(fine)
             }))
-            add(MenuView.Row(Texts(Say.BORDER), Texts(side.title), change = {
-                side = next(Border.entries, side, it)
-                border.border = side
-            }))
+            add(MenuView.Row(Texts(Say.BORDER), Texts(side.title)) { openBorders() })
             add(MenuView.Row(Texts(Say.BUTTONS)) { openButtons() })
             add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
                 padWhen = next(PadWhen.entries, padWhen, it)
@@ -467,6 +465,25 @@ class GameActivity : Activity(), PanelView.Actions {
             add(MenuView.Row(Texts(Say.ABOUT)) { openCredits() })
         }
     })
+
+    /** Each one is seen in its place while going down the list; A keeps it and B leaves the one there was. */
+    private fun openBorders() {
+        val behind = over.visibility
+        over.visibility = View.GONE
+        val leave = {
+            border.border = side
+            over.visibility = behind
+            menu.drop()
+        }
+        menu.open(MenuView.Page(Texts(Say.BORDER), leave = leave, clear = true, onRow = { border.border = Border.entries[it] }) {
+            Border.entries.map { b ->
+                MenuView.Row(Texts(b.title), if (b == side) Texts(Say.WORN) else null) {
+                    side = b
+                    leave()
+                }
+            }
+        }.apply { index = side.ordinal })
+    }
 
     private fun applyFilter(new: Filter) {
         filter = new

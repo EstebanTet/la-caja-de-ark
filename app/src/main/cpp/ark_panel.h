@@ -1,6 +1,7 @@
 // What the bottom screen asks for: the game in lines of text, and pictures by their name.
 #pragma once
 
+#include <cstdio>
 #include <cstdlib>
 
 #include "ark_hands.h"
@@ -48,10 +49,12 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
   return out;
 }
 
-/// "icon:<number>", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
+/// "scene:<map>:<column>:<row>:<columns>:<rows>", "icon:<number>", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
 inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes& ram, const Bytes& vram) {
   if (!rom.ok()) return {};
   if (name.rfind("icon:", 0) == 0) return rom.icon(std::atoi(name.c_str() + 5));
+  int at[5];
+  if (std::sscanf(name.c_str(), "scene:%d:%d:%d:%d:%d", at, at + 1, at + 2, at + 3, at + 4) == 5) return rom.scenery(at[0], at[1], at[2], at[3], at[4]);
   if (name == "font") return rom.font();
   if (name == "box") return rom.box();
   if (name == "spells") return rom.spells();

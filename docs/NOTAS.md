@@ -20,6 +20,11 @@ Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden:
 
 Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no llega. En lo demás no hay más detalle que sacar: ahí ayudan los filtros.
 
+## Marcos
+
+`BorderView.kt`. Los lugares se piden como `scene:<mapa>:<columna>:<fila>:15:34` y salen de `Rom::scenery`, que carga el mapa de la ROM sin la partida.
+Para añadir otro basta una línea en `Border`; el mapa debe tener al menos 34 bloques de alto. Los números valen para las dos ROM.
+
 ## Idiomas
 
 El idioma se reconoce por el título de la ROM: `TERRANIGMA S` o `TERRANIGMA P`. Cada una se copia a la carpeta privada
