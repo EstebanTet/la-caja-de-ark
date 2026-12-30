@@ -23,7 +23,7 @@ int main(int n, char** v) {
   EGLint some;
   eglChooseConfig(display, want, &config, 1, &some);
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
-  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain, kSaid}) {
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid}) {
     const std::string s = std::string(kHead) + t;
     const char* c = s.c_str();
     const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -61,6 +61,8 @@ int main(int n, char** v) {
       s.points.resize((size_t)s.w * s.h);
       said.read(reinterpret_cast<char*>(s.points.data()), s.points.size() * 4);
     }
+    std::ifstream glows(std::string(v[i]) + ".luces");  // x, y y clase de cada bloque que da luz
+    for (int x, y, what; glows >> x >> y >> what;) m.glows.push_back({(int16_t)x, (int16_t)y, (uint8_t)what});
     light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);
     light.draw(1, lit, 12.5, buffer, w, h);
     std::vector<uint32_t> out((size_t)w * h);

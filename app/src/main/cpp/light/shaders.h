@@ -101,24 +101,20 @@ void main() {
   }
 })";
 
-/// What gives light of its own: pure colours and white spots; less by day. Small and soft.
+/// What gives light of its own: only what the game's lights are (scene.h), and spells; less by day. Small and soft.
 inline const char* const kGlowing = R"(
 uniform sampler2D from, mask;
 uniform float day;
 out vec4 to;
 void main() {
   vec3 s = vec3(0.);
-  ivec2 p = ivec2(gl_FragCoord.xy) * 2, m = textureSize(from, 0) - 1;
+  ivec2 p = ivec2(gl_FragCoord.xy) * 2, m = textureSize(from, 0) - 1, k = textureSize(from, 0) / textureSize(mask, 0);
   for (int i = 0; i < 4; ++i) {
-    ivec2 q = min(p + ivec2(i & 1, i >> 1), m);
-    vec3 c = texelFetch(from, q, 0).rgb;
-    float over = texelFetch(mask, q, 0).b, top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
-    float pure = smoothstep(.45, .8, top - low) * smoothstep(.55, .9, top), white = smoothstep(.72, .95, low);
-    // Red, yellow and violet things shine; grass, water and sky do not.
-    float cool = smoothstep(0., .25, max(c.g - c.r, c.b * .8 - c.r));
-    s += c * c * max(pure * (1. - .7 * cool), white * .5) * (1. - over);
+    ivec2 q = p + ivec2(i & 1, i >> 1);
+    vec3 c = texelFetch(from, min(q * k, m), 0).rgb;
+    s += c * c * texelFetch(mask, min(q, textureSize(mask, 0) - 1), 0).b;
   }
-  to = vec4(s * .25 * mix(1., .12, day), 1.);
+  to = vec4(s * .25 * mix(1., .3, day), 1.);
 })";
 
 /// Half the size: 4 points of the bigger one, softly.
@@ -140,11 +136,52 @@ void main() {
   to = texture(from, at) * .227 + (texture(from, at + d * 1.385) + texture(from, at - d * 1.385)) * .3162 + (texture(from, at + d * 3.231) + texture(from, at - d * 3.231)) * .0703;
 })";
 
+/// The pools of light of the lamps and, in the alpha, the shadow in them of whoever stands there. As big as the console's.
+inline const char* const kPools = R"(
+uniform sampler2D shade, flow;
+uniform float time, left;
+uniform vec2 size;
+uniform int lamps;
+uniform vec4 lampAt[10], lampIs[10];  // x, y, how much, whether it flickers; colour
+out vec4 to;
+void main() {
+  vec2 here = at * size, on = at + (texture(flow, at).ba * 255. - 128.) * left / size;
+  float actor = smoothstep(.3, .6, texture(shade, on).r);
+  vec3 light = vec3(0.);
+  // Each lamp by itself: a pool of light on the floor below it, and the shadows of who stands in it, away from the lamp.
+  float shaded = 0.;
+  for (int i = 0; i < lamps; ++i) {
+    vec4 l = lampAt[i];
+    vec2 way = l.xy + vec2(0., 14.) - here;  // it hangs: its light falls a bit further down
+    way.y *= way.y > 0. ? 1.7 : 1.15;        // and less up the wall
+    float far = length(way);
+    float fall = smoothstep(140., 0., far);
+    if (fall <= 0.) continue;
+    float fire = 1. + l.w * (.10 * sin(time * 9.1 + float(i) * 2.) + .07 * sin(time * 14.7 + l.x) + .05 * sin(time * 23.));
+    // From here towards the lamp: whoever has the feet in between.
+    vec2 foot = l.xy + vec2(0., 20.) - here;
+    float long_ = length(foot), hid = 0.;
+    vec2 step_ = foot / max(long_, 1.);
+    float much = min(long_ - 6., 44.);
+    for (int j = 1; j <= 11; ++j) {
+      float s = float(j) * 4.;
+      if (s > much) break;
+      hid = max(hid, textureLod(shade, on + step_ * s / size, 0.).a * (1. - s / 52.));
+    }
+    hid *= 1. - actor;
+    shaded = max(shaded, smoothstep(.10, .55, hid) * smoothstep(0., .3, fall) * l.z);
+    light += lampIs[i].rgb * (fall * fall * 1.7 * l.z * fire * (1. - .92 * smoothstep(.12, .55, hid)));
+  }
+  to = vec4(light, shaded);
+})";
+
 /// The light falls on the picture.
 inline const char* const kLit = R"(
-uniform sampler2D drawn, shade, near, wide, flow;
+uniform sampler2D drawn, shade, near, wide, flow, mask, pools;
 uniform float day, open, time, left;
 uniform vec2 size, scroll, hero;
+uniform int lamps, windows;
+uniform vec4 windowAt[4];  // left, right, sill, how much
 out vec4 to;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -165,7 +202,7 @@ void main() {
   vec2 r = -vec2(texture(shade, on + vec2(k.x, 0.)).r - texture(shade, on - vec2(k.x, 0.)).r, texture(shade, on + vec2(0., k.y)).r - texture(shade, on - vec2(0., k.y)).r);
   n = mix(n, r * 1.3 + n * .35, actor);
   n = clamp(n, -1., 1.);
-  float dark = texture(shade, on).g * (1. - actor);
+  float dark = texture(shade, on).g * (1. - actor) * (lamps > 0 ? mix(.75, 1., day) : 1.);  // in the dark, the shadows are the lamps'
   vec2 sun = vec2(.65, -.75);
   float lean = clamp(1. + dot(n, sun) * mix(.45, .75, day), .35, 1.7);
   vec3 sky = mix(vec3(.50, .56, .82), mix(vec3(.62, .58, .60), vec3(.44, .54, .70), open), day);
@@ -174,7 +211,7 @@ void main() {
   vec2 place = at * size + scroll;
   float cloud = smoothstep(.30, .62, noise(place / 74. + time * .045) * .65 + noise(place / 31. - time * .03) * .35);
   beam *= mix(1., .55 + .6 * cloud, open * day);
-  vec3 light = sky * (1. - .5 * dark) + beam * lean * (1. - dark);
+  vec3 light = sky * (1. - .62 * dark) + beam * lean * (1. - dark);
   // The lamps, the fire, the lava: what shines colours what is around, from where it comes.
   vec2 g = 6. / size;
   vec3 w = texture(wide, at).rgb;
@@ -182,23 +219,45 @@ void main() {
   vec2 from = vec2(dot(texture(wide, at + vec2(g.x, 0.)).rgb - texture(wide, at - vec2(g.x, 0.)).rgb, lum), dot(texture(wide, at + vec2(0., g.y)).rgb - texture(wide, at - vec2(0., g.y)).rgb, lum));
   float some = length(from);
   float face = some > 1e-5 ? clamp(1. + dot(n, from / some) * .8, .2, 1.8) : 1.;
-  light += (w * 9. + texture(near, at).rgb * 2.5) * face * mix(1., .35, day);
+  light += (w * 6. + texture(near, at).rgb * 2.5) * face * mix(1., .35, day);
+  vec4 pool = texture(pools, at);
+  light += pool.rgb * face * mix(1., .38, day);
+  vec2 here = at * size;
+  // The day through a window: its panes on the floor, leaning with the sun.
+  for (int i = 0; i < windows; ++i) {
+    vec4 l = windowAt[i];
+    float down = here.y - l.z - 20.;
+    if (down < -4. || down > 56.) continue;
+    float wide_ = l.y - l.x, x = (here.x - l.x + down * .55) / wide_, soft = (1.5 + down * .07) / wide_;
+    float in_ = smoothstep(-soft, soft, x) * smoothstep(1. + soft, 1. - soft, x) * smoothstep(-3., 2., down) * smoothstep(52., 30., down);
+    vec2 bar = abs(fract(vec2(x * 3., down / 15.)) - .5);
+    float pane = 1. - .45 * max(smoothstep(.40, .47, bar.x), smoothstep(.40, .47, bar.y));
+    light += vec3(.95, .82, .58) * (in_ * pane * l.w * 1.5 * (1. - .8 * dark) * mix(1., .45, actor));
+  }
   // In the dark he sees what is near him.
   vec2 v = (at - hero) * vec2(size.x / size.y, 1.2);
   light += vec3(.62, .46, .28) * exp(-dot(v, v) * 9.) * (1. - day) * step(0., hero.x);
-  vec3 o = mix(c * light, pow(max(e.rgb, 0.), vec3(2.2)), over);
+  // Several lamps wash each other's shadows out; a little of the nearest stays, and where the feet touch.
+  light *= (1. - .42 * pool.a * (1. - actor)) * (1. - .30 * dark);
+  // White cloth is lit, but it is no lamp: only what shines goes over the top.
+  vec3 done = c * light;
+  float top = max(done.r, max(done.g, done.b)), lamp = texture(mask, at).b;
+  if (top > .7) done *= mix((.7 + .3 * (1. - exp((.7 - top) * 2.))) / top, 1., lamp);
+  done += c * lamp * .5;
+  vec3 o = mix(done, pow(max(e.rgb, 0.), vec3(2.2)), over);
   float left = 1. - over;
   to = vec4(o * left, left);  // the texts leave a hole: nothing blurred may have a bit of them
 })";
 
-/// What is so bright that it runs over.
+/// What is so bright that it runs over: the lamps and what is against them.
 inline const char* const kRuns = R"(
-uniform sampler2D from;
+uniform sampler2D from, near;
 out vec4 to;
 void main() {
   vec4 c = texture(from, at);
-  float top = max(c.r, max(c.g, c.b));
-  to = vec4(min(c.rgb * smoothstep(.55, 1.3, top), vec3(4.)), c.a);
+  vec3 l = texture(near, at).rgb;
+  float top = max(c.r, max(c.g, c.b)), lamp = smoothstep(.01, .12, max(l.r, max(l.g, l.b)));
+  to = vec4(min(c.rgb * smoothstep(.45, 1.1, top) * lamp, vec3(4.)), c.a);
 })";
 
 /// The end: out of focus above and below like a model, glow, sun rays, dust, colour; and the texts on top as they are.

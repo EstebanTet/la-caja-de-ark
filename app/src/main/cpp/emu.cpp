@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "ark_balance.h"
+#include "ark_lamps.h"
 #include "ark_panel.h"
 #include "light/enlarge.h"
 #include "ark_song.h"
@@ -727,6 +728,9 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   m.scrollX = (int16_t)g.word(0x81E) - (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : (int)side);
   m.scrollY = (int16_t)g.word(0x822);
   if (g.world()) return m;
+  static ark::Lamps lamps;
+  const int over = m.scrollX - (int16_t)g.word(0x81E), left[2] = {(int)m.scrollX, (int16_t)g.word(0x820) + over}, top[2] = {(int)m.scrollY, (int16_t)g.word(0x824)};
+  for (const auto& l : lamps.near(g_rom, g, dsnes_wram(), left, top, (int)columns, 5)) m.glows.push_back({(int16_t)l.x, (int16_t)l.y, (uint8_t)l.what});
   const auto& gone = ark_wide::motion;
   m.moves = gone.known && times == 1 && !m.cut && g_speed == 1 && !g_rewind;
   if (m.moves) {

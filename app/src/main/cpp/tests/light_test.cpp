@@ -20,7 +20,8 @@ static void shadows() {
   s.look(p.data(), w, h, 1, true);
   const auto at = [&](int x, int y, int c) { return (int)s.mask[((size_t)y * w + x) * 4 + c]; };
   assert(at(35, 20, 0) == 255 && !at(20, 20, 0));
-  assert(at(3, 0, 2) == 255 && !at(35, 20, 2));
+  assert(!at(3, 0, 2) && !at(35, 20, 2) && !at(10, 40, 2));  // nothing shines by itself
+  assert(at(35, 29, 3) == 255 && !at(35, 12, 3));               // the feet
   assert(at(35, 29, 1) > 100 && at(28, 34, 1) > 100 && !at(60, 34, 1));  // at the feet, and to the left and below
   assert(s.day > .9f && s.open > .9f);
   // Without a cut the light changes little by little; a black room is not the open air.
@@ -35,6 +36,32 @@ static void shadows() {
   s.look(p.data(), w, h, 1, false);
   s.look(p.data(), w, h, 4, false);
   assert(s.width == w / 4 && s.height == h / 4);
+}
+
+// Only the lights the game has give light, though there be things as yellow.
+static void lamps() {
+  const int w = 128, h = 96;
+  std::vector<uint32_t> p((size_t)w * h, dot(90, 80, 70, kGround));
+  const auto paint = [&](int x0, int y0, int wide, int high, uint32_t c) { for (int y = 0; y < high; ++y) for (int x = 0; x < wide; ++x) p[(size_t)(y0 + y) * w + x0 + x] = c; };
+  paint(20, 20, 8, 8, dot(255, 180, 20, kGround));   // a torch
+  paint(80, 20, 8, 8, dot(255, 180, 20, kGround));   // a pot of honey
+  paint(48, 64, 32, 16, dot(255, 255, 255, kGround));  // a window, in two blocks
+  const auto g = [](int x, int y, int what) { return Glow{(int16_t)x, (int16_t)y, (uint8_t)what}; };
+  Scene s;
+  const auto shines = [&](int x, int y) { return s.mask[((size_t)y * w + x) * 4 + 2] > 200; };
+  s.look(p.data(), w, h, 1, true, {g(16, 16, Glow::kFlame), g(48, 64, Glow::kWindow), g(64, 64, Glow::kWindow)});
+  assert(shines(24, 24) && !shines(84, 24) && !shines(17, 17) && shines(60, 70));
+  assert(s.lamps.size() == 1 && s.lamps[0].flame && std::abs(s.lamps[0].x - 24) < 1 && s.lamps[0].r > s.lamps[0].b * 2);
+  assert(s.windows.size() == 1 && s.windows[0].left == 48 && s.windows[0].right == 80 && s.windows[0].sill == 80);
+  // Put out, it is none; outside the picture it still is; and there may be many.
+  paint(20, 20, 8, 8, dot(40, 40, 40, kGround));
+  s.look(p.data(), w, h, 1, false, {g(16, 16, Glow::kFlame), g(-40, 16, Glow::kLamp)});
+  assert(s.lamps.size() == 1 && s.lamps[0].x == -32);
+  std::vector<Glow> many;
+  for (int i = 0; i < 40; ++i) many.push_back(g(-600 + i * 40, -20, Glow::kFlame));
+  s.look(p.data(), w, h, 1, false, many);
+  assert(s.lamps.size() == Scene::kLamps);
+  for (const auto& l : s.lamps) assert(l.much >= 0 && l.much <= 1);
 }
 
 static void larger() {
@@ -57,6 +84,7 @@ static void larger() {
 
 int main() {
   shadows();
+  lamps();
   larger();
   std::puts("ok");
 }

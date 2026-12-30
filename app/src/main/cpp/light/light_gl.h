@@ -43,7 +43,7 @@ class Light {
       pass(drawn_, kAsItIsAt, {&source_});
     }
     take(m.words);
-    scene_.look(picture, w, h, t, m.cut);
+    scene_.look(picture, w, h, t, m.cut, m.glows);
     if (!light || m.flat) return;
     load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
     softly(mask_, shade_, shadeB_, .55f);
@@ -135,6 +135,31 @@ class Light {
       glUniform2f(where(p, "size"), scene_.width, scene_.height);
       glUniform2f(where(p, "scroll"), m.scrollX - m.ground[0][0] * left, m.scrollY - m.ground[0][1] * left);
     };
+    float at[Scene::kLamps * 4] = {}, is[Scene::kLamps * 4] = {}, in[Scene::kWindows * 4] = {};
+    const float bx = m.ground[0][0] * left, by = m.ground[0][1] * left;  // they are of the last picture
+    for (size_t i = 0; i < scene_.lamps.size(); ++i) {
+      const Scene::Lamp& l = scene_.lamps[i];
+      const float a[4] = {l.x + bx, l.y + by, l.much, l.flame ? 1.f : 0.f}, c[4] = {l.r * l.r, l.g * l.g, l.b * l.b, 0};
+      std::copy(a, a + 4, at + i * 4);
+      std::copy(c, c + 4, is + i * 4);
+    }
+    for (size_t i = 0; i < scene_.windows.size(); ++i) {
+      const Scene::Window& l = scene_.windows[i];
+      const float a[4] = {l.left + bx, l.right + bx, l.sill + by, l.much};
+      std::copy(a, a + 4, in + i * 4);
+    }
+    {
+      const GLuint p = program_[kPoolsAt];
+      use(p, pools_);
+      bind(0, shade_.tex[0], p, "shade");
+      bind(1, flow_.tex[0], p, "flow");
+      glUniform1f(where(p, "left"), left);
+      common(p);
+      glUniform1i(where(p, "lamps"), (GLint)scene_.lamps.size());
+      glUniform4fv(where(p, "lampAt"), Scene::kLamps, at);
+      glUniform4fv(where(p, "lampIs"), Scene::kLamps, is);
+      triangle();
+    }
     {
       const GLuint p = program_[kLitAt];
       use(p, lit_);
@@ -143,16 +168,24 @@ class Light {
       bind(2, glowNear_.tex[0], p, "near");
       bind(3, glowWide_.tex[0], p, "wide");
       bind(4, flow_.tex[0], p, "flow");
+      bind(5, mask_.tex[0], p, "mask");
+      bind(6, pools_.tex[0], p, "pools");
       glUniform1f(where(p, "left"), left);
       common(p);
       glUniform2f(where(p, "hero"), m.heroX, m.heroY);
+      glUniform1i(where(p, "lamps"), (GLint)scene_.lamps.size());
+      glUniform1i(where(p, "windows"), (GLint)scene_.windows.size());
+      glUniform4fv(where(p, "windowAt"), Scene::kWindows, in);
       triangle();
     }
     pass(less_[0], kLessAt, {&lit_});
     pass(less_[1], kLessAt, {&less_[0]});
     softly(less_[0], soft_, softB_, 1);
     softly(less_[1], softer_, softerB_, 1.2f);
-    pass(run_[0], kRunsAt, {&softer_});
+    use(program_[kRunsAt], run_[0]);
+    bind(0, softer_.tex[0], program_[kRunsAt], "from");
+    bind(1, glowNear_.tex[0], program_[kRunsAt], "near");
+    triangle();
     pass(run_[1], kLessAt, {&run_[0]});
     pass(run_[2], kLessAt, {&run_[1]});
     softly(run_[0], bloom_, bloomB_, 1.2f);
@@ -177,7 +210,7 @@ class Light {
     moment_.cut = false;
   }
 
-  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kPrograms };
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kPrograms };
   static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
 
   struct Target {
@@ -187,7 +220,7 @@ class Light {
   };
 
   std::vector<Target*> all() {
-    return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
+    return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &soft_, &softB_, &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_};
   }
@@ -270,6 +303,7 @@ class Light {
     make(mask_, cw, ch, false, true);
     make(shade_, cw, ch, false, true);
     make(shadeB_, cw, ch, false, true);
+    make(pools_, cw, ch, true, true);
     for (int i = 0; i < 4; ++i) make(glow_[i], cw >> (i + 1), ch >> (i + 1), true, true);
     make(glowNear_, cw >> 2, ch >> 2, true, true);
     make(glowNearB_, cw >> 2, ch >> 2, true, true);
@@ -458,7 +492,7 @@ class Light {
   }
 
   bool build() {
-    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain, kSaid};
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid};
     glGenVertexArrays(1, &vao_);
     for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
     const Net net;
@@ -495,7 +529,7 @@ class Light {
   Scene scene_;
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_;
-  Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
+  Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
   Target lit_, less_[2], soft_, softB_, softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };
 

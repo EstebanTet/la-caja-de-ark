@@ -14,6 +14,13 @@ struct Words {
   bool operator==(const Words& o) const { return w == o.w && h == o.h && points == o.points; }
 };
 
+/// A light of the place: a block of 16 points of the console.
+struct Glow {
+  enum What : uint8_t { kFlame = 1, kLamp, kShine, kWindow };
+  int16_t x = 0, y = 0;  // its corner, in points of the picture; it may be out of it
+  uint8_t what = 0;
+};
+
 /// What goes with a picture, from the game.
 struct Moment {
   int times = 1;                  // points of the picture for each one of the console
@@ -25,6 +32,7 @@ struct Moment {
   bool moves = false;
   int ground[2][2] = {};          // the scroll of both backgrounds
   std::vector<int8_t> actors;     // x and y for each point where there is an actor
+  std::vector<Glow> glows;
   Words words;
 };
 
