@@ -24,6 +24,7 @@ import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import java.nio.ByteBuffer
 import java.text.DateFormat
@@ -43,7 +44,11 @@ class GameActivity : Activity(), PanelView.Actions {
     private lateinit var surface: SurfaceView
     private lateinit var border: BorderView
     private lateinit var menu: MenuView
+    private lateinit var pad: TouchPad
+    /** The menu of the game: on the lower screen, or over the game when there is no other. */
+    private lateinit var over: PanelView
     private var panel: Panel? = null
+    private val board get() = panel?.view ?: over
 
     /** "es" or "en"; null while there is no game. */
     private var language: String? = null
@@ -58,7 +63,19 @@ class GameActivity : Activity(), PanelView.Actions {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         surface = SurfaceView(this)
         border = BorderView(this)
-        menu = MenuView(this).apply { onClose = ::closeMenu }
+        // The lists come over the menu of the game, and go back to it.
+        menu = MenuView(this).apply { onClose = { if (board.open) closeAll() else closeMenu() } }
+        over = PanelView(this, Core, ::worldFile, this).apply {
+            over = true
+            visibility = View.GONE
+        }
+        pad = TouchPad(this, ::touched) {
+            ways = it
+            push()
+        }.apply {
+            size = padSize
+            onWake = { if (padWhen == PadWhen.AUTOMATIC && panel == null) wakePad(true) }
+        }
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 // 50 a second: the screen may go at a rate that divides well, if it changes without a blink.
@@ -72,13 +89,17 @@ class GameActivity : Activity(), PanelView.Actions {
         setContentView(FrameLayout(this).apply {
             addView(border)
             addView(Picture(this@GameActivity, surface))
+            addView(pad, MATCH_PARENT, MATCH_PARENT)
+            addView(over, MATCH_PARENT, MATCH_PARENT)
             addView(menu)
         })
+        padAwake = !hasPad()
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
         Core.setFastForwardVolume(if (fastSound) 100 else 0)
         Core.setShader(filter.path(this))
+        Core.setFine(fine)
         val ready = files.languages()
         val before = prefs.getString("language", null)
         take(before?.takeIf { it in ready } ?: ready.firstOrNull())
@@ -116,6 +137,8 @@ class GameActivity : Activity(), PanelView.Actions {
         art = Art(Core.takeIf { ok }, letters, spoken == "es").also {
             menu.art = it
             border.art = it
+            pad.art = it
+            over.art = it
             panel?.view?.art = it
         }
         border.border = side
@@ -144,6 +167,8 @@ class GameActivity : Activity(), PanelView.Actions {
     // ---- before playing ----
 
     private fun showStart() {
+        shutBoard()
+        showPad()
         menu.start = true
         menu.visibility = View.VISIBLE
         menu.only(MenuView.Page("", language.let { if (it == null) "${Texts(Say.WELCOME)} ${Texts(Say.WELCOME_2)}" else "" }, leave = ::finish) {
@@ -154,7 +179,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 } else {
                     if (files.canContinue(now)) add(MenuView.Row(Texts(Say.CONTINUE)) { play(Slot.LAST) })
                     add(MenuView.Row(Texts(Say.START)) { play(null) })
-                    if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { openLoad() })
+                    if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { listLoad() })
                     add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
                 }
                 add(MenuView.Row(Texts(Say.EXIT)) { finish() })
@@ -198,44 +223,102 @@ class GameActivity : Activity(), PanelView.Actions {
         }
     }
 
-    // ---- the pause menu ----
+    // ---- the menu of the game ----
 
-    override fun openMenu() {
+    /** Something is open, and the game waits. */
+    private val stopped get() = menu.isOpen || board.open
+    private var menuAt = 0L
+    /** The menu was open on the lower screen when the app was left. */
+    private var openBelow = false
+
+    private fun openMenu(page: PanelView.Page? = null) {
         if (!playing || busy) return
         val now = SystemClock.uptimeMillis()
         if (now - menuAt < 250) return  // the same press, told twice
         menuAt = now
-        if (menu.isOpen) return closeMenu()
+        if (stopped) return closeMenu()
         stopKeys()
         Core.pause(true)
-        menu.only(MenuView.Page(Texts(Say.PAUSE)) {
-            listOf(
-                MenuView.Row(Texts(Say.CONTINUE)) { closeMenu() },
-                MenuView.Row(Texts(Say.SAVE)) { openSlots(save = true) },
-                MenuView.Row(Texts(Say.LOAD_NOW)) { openSlots(save = false) },
-                MenuView.Row(Texts(Say.SPEED), "x$speed", change = { setSpeed((speed - 1 + it + MOST_SPEED) % MOST_SPEED + 1) }),
-                MenuView.Row(Texts(Say.OPTIONS)) { openOptions() },
-                MenuView.Row(Texts(Say.RESTART)) {
-                    askSure(Say.SURE_RESTART) { inBackground({ Core.reset() }) { closeMenu() } }
-                },
-                MenuView.Row(Texts(Say.SAVE_EXIT)) { leave(true, ::showStart) },
-                MenuView.Row(Texts(Say.EXIT_ONLY)) { leave(false, ::showStart) },
-            )
-        })
+        page?.let { board.show(it) }
+        board.open = true
+        if (board === over) over.visibility = View.VISIBLE else menu.waits = true
+        showPad()
     }
 
-    private var menuAt = 0L
+    private fun shutBoard() {
+        over.open = false
+        over.visibility = View.GONE
+        panel?.view?.open = false
+        menu.waits = false
+    }
 
-    private fun closeMenu() {
+    override fun closeMenu() {
         if (!playing || busy) return
+        menuAt = SystemClock.uptimeMillis()
         menu.closeAll()
+        shutBoard()
         stopKeys()
         Core.setSpeed(speed)
+        showPad()
         if (visible) Core.pause(false)
     }
 
+    /** Stops the game for a list asked for from the lower screen while it was being played. */
+    private fun halt() {
+        if (!stopped) openMenu()
+    }
+
+    override fun openSave() {
+        halt()
+        openSlots(save = true)
+    }
+
+    override fun openLoad() {
+        halt()
+        openSlots(save = false)
+    }
+
+    override fun restart() {
+        halt()
+        askSure(Say.SURE_RESTART) { inBackground({ Core.reset() }) { closeMenu() } }
+    }
+
+    override fun exit(save: Boolean) {
+        halt()
+        if (save) leave(true, ::showStart) else askSure(Say.SURE_EXIT) { leave(false, ::showStart) }
+    }
+
+    override fun openOptions() {
+        if (playing) halt()
+        listOptions()
+    }
+
+    /** The game's own box, for what this menu does not have: the plan of the towers and the books of attacks. */
+    override fun openOldBox() {
+        closeMenu()
+        tapped = 1 shl Button.SELECT.bit
+        push()
+        menu.postDelayed({
+            tapped = 0
+            push()
+        }, 160)
+    }
+
+    override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) {
+        if (!playing) return
+        inBackground({ Core.act(deed.ordinal, thing) }) {
+            val answer = Answer.entries.getOrElse(it) { Answer.NOT_NOW }
+            then(answer)
+            // To see it happen the game must go on.
+            if (answer == Answer.DONE && (deed == Deed.USE || deed == Deed.CAST) && stopped) closeMenu()
+            if (answer == Answer.DONE && deed == Deed.USE) menu.postDelayed({
+                if (Core.signs() and IN_VAIN != 0) menu.say(Texts(Say.USELESS))
+            }, 600)
+        }
+    }
+
     private fun askSure(what: Say, yes: () -> Unit): Unit = menu.open(MenuView.Page(Texts(what)) {
-        listOf(MenuView.Row(Texts(Say.NO)) { menu.back() }, MenuView.Row(Texts(Say.YES)) { yes() })
+        listOf(MenuView.Row(Texts(Say.NO)) { if (menu.isOpen) menu.back() }, MenuView.Row(Texts(Say.YES)) { yes() })
     })
 
     private fun goBack() {
@@ -243,6 +326,7 @@ class GameActivity : Activity(), PanelView.Actions {
             busy -> Unit
             waitingKey != null -> endWait()
             menu.isOpen -> menu.back()
+            board.open -> if (!board.back()) closeMenu()
             else -> openMenu()
         }
     }
@@ -283,7 +367,7 @@ class GameActivity : Activity(), PanelView.Actions {
         menu.open(MenuView.Page(Texts(if (save) Say.SAVE else Say.LOAD_NOW)) { page })
     }
 
-    private fun openLoad() {
+    private fun listLoad() {
         val rows = files.used(language ?: return).map { slot -> slotRow(slot) { play(slot) } }
         menu.open(MenuView.Page(Texts(Say.LOAD)) { rows })
     }
@@ -293,7 +377,7 @@ class GameActivity : Activity(), PanelView.Actions {
         val path = files.state(language ?: return, slot).path
         if (!save && !java.io.File(path).exists()) return menu.say(Texts(Say.NONE_SAVED))
         inBackground({ if (save) Core.saveState(path) else Core.loadState(path) }) { ok ->
-            if (ok && menu.isOpen) closeMenu()
+            if (ok && stopped) closeMenu()
             menu.say(if (ok) "${Texts(if (save) Say.SAVED else Say.LOADED)}: ${slot.title}" else Texts(Say.FAILED))
         }
     }
@@ -316,11 +400,25 @@ class GameActivity : Activity(), PanelView.Actions {
         get() = prefs.getBoolean("fast_sound", true)
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
 
+    private var fine: Int
+        get() = prefs.getInt("fine", 2)
+        set(value) = prefs.edit().putInt("fine", value).apply()
+    private var padWhen: PadWhen
+        get() = PadWhen.entries.firstOrNull { it.name == prefs.getString("pad", null) } ?: PadWhen.AUTOMATIC
+        set(value) = prefs.edit().putString("pad", value.name).apply()
+    private var padSize: PadSize
+        get() = PadSize.entries.firstOrNull { it.name == prefs.getString("pad_size", null) } ?: PadSize.NORMAL
+        set(value) = prefs.edit().putString("pad_size", value.name).apply()
+    /** The menu over the game also where there is a lower screen. */
+    private var alwaysOver: Boolean
+        get() = prefs.getBoolean("always_over", false)
+        set(value) = prefs.edit().putBoolean("always_over", value).apply()
+
     private fun onOff(on: Boolean) = Texts(if (on) Say.ON else Say.OFF)
 
     private fun <T> next(all: List<T>, now: T, by: Int) = all[(all.indexOf(now) + by + all.size) % all.size]
 
-    private fun openOptions(): Unit = menu.open(MenuView.Page(Texts(Say.OPTIONS)) {
+    private fun listOptions(): Unit = menu.open(MenuView.Page(Texts(Say.OPTIONS)) {
         buildList {
             if (!playing) {
                 val ready = files.languages()
@@ -328,18 +426,35 @@ class GameActivity : Activity(), PanelView.Actions {
                     add(MenuView.Row(Texts(Say.LANGUAGE), NAMES[language], change = {
                         take(next(ready, language ?: ready[0], it))
                         showStart()
-                        openOptions()
+                        listOptions()
                     }))
                 } else {
                     add(MenuView.Row(Texts(Say.ADD_VERSION)) { pickGame() })
                 }
             }
             if (Core.shadersAvailable()) add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title), change = { applyFilter(next(Filter.entries, filter, it)) }))
+            add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
+                fine = next(listOf(1, 2, 3, 4), fine, it)
+                Core.setFine(fine)
+            }))
             add(MenuView.Row(Texts(Say.BORDER), Texts(side.title), change = {
                 side = next(Border.entries, side, it)
                 border.border = side
             }))
             add(MenuView.Row(Texts(Say.BUTTONS)) { openButtons() })
+            add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
+                padWhen = next(PadWhen.entries, padWhen, it)
+                padAwake = !hasPad()
+                showPad()
+            }))
+            add(MenuView.Row(Texts(Say.TOUCH_SIZE), Texts(padSize.title), change = {
+                padSize = next(PadSize.entries, padSize, it)
+                pad.size = padSize
+            }))
+            if (!playing && otherScreen() != null) add(MenuView.Row(Texts(Say.PANEL_AT), Texts(if (alwaysOver) Say.ABOVE else Say.BELOW), change = {
+                alwaysOver = !alwaysOver
+                if (alwaysOver) hidePanel() else showPanel()
+            }))
             add(MenuView.Row(Texts(Say.AUTOSAVE), onOff(autosave), change = {
                 autosave = !autosave
                 Core.setAutosave(autosave)
@@ -440,21 +555,81 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun setSpeed(new: Int) {
         speed = new
         applySpeed()
-        panel?.view?.invalidate()
+        board.invalidate()
     }
 
     private fun applySpeed() = Core.setSpeed(if (fast) minOf(speed + 1, MOST_SPEED) else speed)
     override fun nextSpeed() = setSpeed(speed % MOST_SPEED + 1)
 
-    override fun rewind(on: Boolean) = Core.setRewind(on && playing && !menu.isOpen)
+    override fun rewind(on: Boolean) = Core.setRewind(on && playing && !stopped)
 
     // ---- keys and sticks ----
 
     private val held = HashSet<Int>()
     private var stick = emptySet<Int>()
 
+    /** What the screen has pressed: buttons, the ways of its stick, and the one that the menu presses by itself. */
+    private val fingers = HashSet<Button>()
+    private var ways = 0
+    private var tapped = 0
+    /** Where the pad's stick points. */
+    private var lean = 0
+
+    // ---- the buttons on the screen ----
+
+    private var padAwake = false
+
+    /** Whether there is a pad with a cross or a stick. Some phones say that their fingerprint reader is one: that is not enough. */
+    private fun hasPad() = InputDevice.getDeviceIds().any { id ->
+        val device = InputDevice.getDevice(id) ?: return@any false
+        !device.isVirtual && device.supportsSource(InputDevice.SOURCE_GAMEPAD) &&
+            (device.getMotionRange(MotionEvent.AXIS_X) != null || device.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_UP).all { it })
+    }
+
+    private fun wakePad(on: Boolean) {
+        if (padAwake == on) return
+        padAwake = on
+        showPad()
+    }
+
+    private fun showPad() {
+        val wanted = padWhen == PadWhen.ALWAYS || padWhen == PadWhen.AUTOMATIC && padAwake && panel == null
+        pad.asleep = !wanted
+        pad.visibility = if (playing && !stopped && padWhen != PadWhen.NEVER) View.VISIBLE else View.GONE
+        if (pad.visibility == View.GONE) pad.release()
+    }
+
+    private fun touched(button: Button, down: Boolean) {
+        if (down) fingers += button else fingers -= button
+        if (stopped && down) return
+        when (button) {
+            Button.MENU -> if (down) menuButton()
+            Button.REWIND -> rewind(down)
+            Button.FAST -> {
+                fast = down
+                applySpeed()
+            }
+            else -> push()
+        }
+    }
+
+    /** One menu for all: this one, but inside the game's own box, that is left with the same button. */
+    private fun menuButton() {
+        if (Core.signs() and IN_OLD_BOX == 0) return openMenu()
+        tapped = 1 shl Button.SELECT.bit
+        push()
+        menu.postDelayed({
+            tapped = 0
+            push()
+        }, 160)
+    }
+
     private fun stopKeys() {
         held.clear()
+        fingers.clear()
+        ways = 0
+        tapped = 0
+        if (pad.visibility == View.VISIBLE) pad.release()
         fast = false
         rewind(false)
         Core.setButtons(0)
@@ -477,13 +652,15 @@ class GameActivity : Activity(), PanelView.Actions {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return super.onGenericMotionEvent(event)
         fun axis(vararg which: Int) = which.map { event.getAxisValue(it) }.maxByOrNull { Math.abs(it) } ?: 0f
-        val x = axis(MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_X)
-        val y = axis(MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_Y)
+        val x = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        lean = Stick.ways(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), .35f, lean)
+        fun leans(b: Button) = lean and (1 shl b.bit) != 0
         val now = buildSet {
-            if (x < -.5f) add(KeyEvent.KEYCODE_DPAD_LEFT)
-            if (x > .5f) add(KeyEvent.KEYCODE_DPAD_RIGHT)
-            if (y < -.5f) add(KeyEvent.KEYCODE_DPAD_UP)
-            if (y > .5f) add(KeyEvent.KEYCODE_DPAD_DOWN)
+            if (x < -.5f || leans(Button.LEFT)) add(KeyEvent.KEYCODE_DPAD_LEFT)
+            if (x > .5f || leans(Button.RIGHT)) add(KeyEvent.KEYCODE_DPAD_RIGHT)
+            if (y < -.5f || leans(Button.UP)) add(KeyEvent.KEYCODE_DPAD_UP)
+            if (y > .5f || leans(Button.DOWN)) add(KeyEvent.KEYCODE_DPAD_DOWN)
             if (axis(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE) > .5f) add(KeyEvent.KEYCODE_BUTTON_L2)
             if (axis(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS) > .5f) add(KeyEvent.KEYCODE_BUTTON_R2)
         }
@@ -501,6 +678,22 @@ class GameActivity : Activity(), PanelView.Actions {
             return endWait()
         }
         val button = keys.of(key)
+        if (padWhen == PadWhen.AUTOMATIC) wakePad(false)
+        if (!menu.isOpen && board.open) {
+            if (busy) return
+            when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> board.move(0, -1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> board.move(0, 1)
+                KeyEvent.KEYCODE_DPAD_LEFT -> board.move(-1, 0)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> board.move(1, 0)
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (!again) board.activate()
+                KeyEvent.KEYCODE_BUTTON_B -> if (!again && !board.back()) closeMenu()
+                KeyEvent.KEYCODE_BUTTON_L1 -> board.turn(-1)
+                KeyEvent.KEYCODE_BUTTON_R1 -> board.turn(1)
+                else -> if (!again && (button == Button.MENU || button == Button.SELECT || button == Button.START)) openMenu()
+            }
+            return
+        }
         if (menu.isOpen) {
             if (busy) return
             when (key) {
@@ -510,7 +703,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> menu.change(1)
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (!again) menu.activate()
                 KeyEvent.KEYCODE_BUTTON_B -> if (!again) menu.back()
-                else -> if (!again && button == Button.MENU) openMenu()
+                else -> if (!again && button == Button.MENU && playing) closeMenu()
             }
             return
         }
@@ -522,7 +715,8 @@ class GameActivity : Activity(), PanelView.Actions {
                 fast = true
                 applySpeed()
             }
-            Button.MENU -> openMenu()
+            Button.MENU -> openMenu(PanelView.Page.MORE)
+            Button.SELECT -> if (Core.signs() and (HAS_BOX or IN_OLD_BOX) == HAS_BOX) openMenu() else push()
             Button.QUICK_SAVE -> quickSave()
             Button.QUICK_LOAD -> quickLoad()
             else -> push()
@@ -543,12 +737,15 @@ class GameActivity : Activity(), PanelView.Actions {
         }
     }
 
-    private fun push() = Core.setButtons(held.mapNotNull { keys.of(it) }.filter { it.bit >= 0 }.fold(0) { all, b -> all or (1 shl b.bit) })
+    private fun push() =
+        Core.setButtons((held.mapNotNull { keys.of(it) } + fingers).filter { it.bit >= 0 }.fold(ways or tapped) { all, b -> all or (1 shl b.bit) })
+
+    private fun worldFile(language: String) = filesDir.resolve("world-$language.png")
 
     // ---- the lower screen ----
 
     private class Panel(host: GameActivity, display: Display) : Presentation(host, display) {
-        val view = PanelView(context, Core, { host.filesDir.resolve("world-$it.png") }, host)
+        val view = PanelView(context, Core, host::worldFile, host)
 
         init {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -588,16 +785,33 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun showPanel() {
-        if (panel != null || !visible) return
-        @Suppress("DEPRECATION") val here = windowManager.defaultDisplay.displayId
-        val other = displays.displays.firstOrNull { it.displayId != here && it.flags and Display.FLAG_PRIVATE == 0 } ?: return
+        if (panel != null || !visible || alwaysOver) return
+        val other = otherScreen() ?: return
+        if (over.open) closeMenu()
         panel = runCatching { Panel(this, other).also { it.view.art = art; it.show() } }.getOrNull()
+        if (panel != null) over.stop()
+        showPad()
+    }
+
+    private fun otherScreen(): Display? {
+        @Suppress("DEPRECATION") val here = windowManager.defaultDisplay.displayId
+        return displays.displays.firstOrNull { it.displayId != here && it.flags and Display.FLAG_PRIVATE == 0 }
     }
 
     private fun hidePanel() {
         rewind(false)
+        val had = board.open
         panel?.dismiss()
         panel = null
+        menu.waits = false
+        if (!visible) return
+        over.start()
+        // The menu was there: it goes on here.
+        if (had && playing) {
+            over.open = true
+            over.visibility = View.VISIBLE
+        }
+        showPad()
     }
 
     // ---- Android ----
@@ -607,12 +821,18 @@ class GameActivity : Activity(), PanelView.Actions {
         visible = true
         displays.registerDisplayListener(displayNews, null)
         showPanel()
+        if (panel == null) over.start()
+        if (openBelow && playing) {
+            openBelow = false
+            board.open = true
+            if (board === over) over.visibility = View.VISIBLE else menu.waits = true
+        }
     }
 
     override fun onResume() {
         super.onResume()
         hideBars(window)
-        if (playing && !menu.isOpen) Core.pause(false)
+        if (playing && !stopped) Core.pause(false)
     }
 
     override fun onPause() {
@@ -625,7 +845,9 @@ class GameActivity : Activity(), PanelView.Actions {
     override fun onStop() {
         visible = false
         displays.unregisterDisplayListener(displayNews)
+        openBelow = panel?.view?.open == true
         hidePanel()
+        over.stop()
         // Android may close the app from here on: this very moment stays for "Continue".
         val now = language
         if (playing && now != null) work.execute { Core.saveState(files.state(now, Slot.LAST).path) }
@@ -659,6 +881,9 @@ class GameActivity : Activity(), PanelView.Actions {
         const val EXPORT = 2
         const val IMPORT = 3
         const val MOST_SPEED = 3
+        const val HAS_BOX = 2
+        const val IN_OLD_BOX = 4
+        const val IN_VAIN = 8
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
         val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "terranigma-disasm", "GPLv3")

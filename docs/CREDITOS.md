@@ -10,4 +10,6 @@
 | Dónde guarda sus datos el juego | terranigma-disasm. Se han leído sus notas; no hay código suyo | MIT |
 | Letra Pixelify Sans (`fonts`) | Stefie Justprince | OFL 1.1 |
 
+Se han leído, sin tomar código, las notas de Quintet-Recomp (ucraneo83) y Terranigma-Recomp (Benexdrake), PolyForm Noncommercial.
+
 El icono y la gema del panel están dibujados para esta aplicación.

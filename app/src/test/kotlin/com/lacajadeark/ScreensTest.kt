@@ -29,6 +29,7 @@ class ScreensTest {
     private class Saved(private val dir: File) : Game {
         override fun text() = File(dir, "text").readText()
         override fun picture(name: String) = File(dir, name).takeIf { it.exists() }?.let { bitmapOf(it.readBytes()) }
+        override fun describe(thing: Int) = File(dir, "tales").takeIf { it.exists() }?.readLines()?.getOrNull(thing).orEmpty()
     }
 
     private object Quiet : PanelView.Actions {
@@ -36,8 +37,15 @@ class ScreensTest {
         override fun quickLoad() = Unit
         override fun nextSpeed() = Unit
         override fun rewind(on: Boolean) = Unit
-        override fun openMenu() = Unit
         override val speed = 1
+        override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = then(Answer.DONE)
+        override fun openSave() = Unit
+        override fun openLoad() = Unit
+        override fun openOptions() = Unit
+        override fun openOldBox() = Unit
+        override fun restart() = Unit
+        override fun exit(save: Boolean) = Unit
+        override fun closeMenu() = Unit
     }
 
     private val shots = System.getenv("ARK_SHOTS")?.let(::File)
@@ -82,8 +90,32 @@ class ScreensTest {
                 touch(view, 100f, 120f)
                 shoot(view, 1240, 1080, "${moment.name}-ancho")
             }
+            if (pages.size > 1) {
+                // With the pad, over the game.
+                view.over = true
+                view.open = true
+                for ((i, page) in PanelView.Page.entries.withIndex()) {
+                    view.show(page)
+                    shoot(view, 1920, 1080, "x")
+                    repeat(i) { view.move(1, 0) }
+                    if (page != PanelView.Page.MORE) view.activate() else view.move(0, 1)
+                    if (page == PanelView.Page.ITEMS) view.move(0, 1)
+                    shoot(view, 1920, 1080, "encima-${page.name.lowercase()}")
+                    if (page == PanelView.Page.ITEMS) view.say(Texts(Say.USELESS))
+                }
+            }
             view.stop()
         }
+    }
+
+    @Test
+    fun touchPad() {
+        assumeTrue(moments.isNotEmpty())
+        val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true) }
+        shoot(pad, 1920, 1080, "mando")
+        pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 500f, 700f, 0))
+        pad.dispatchTouchEvent(MotionEvent.obtain(0, 9, MotionEvent.ACTION_MOVE, 580f, 640f, 0))
+        shoot(pad, 1920, 1080, "mando-tocado")
     }
 
     @Test
@@ -96,6 +128,7 @@ class ScreensTest {
         val panel = PanelView(activity, object : Game {
             override fun text() = ""
             override fun picture(name: String): Bitmap? = null
+            override fun describe(thing: Int) = ""
         }, { File(activity.cacheDir, "none") }, Quiet)
         panel.art = Art(null, letters, true)
         shoot(panel, 1240, 1080, "panel-sin-juego")

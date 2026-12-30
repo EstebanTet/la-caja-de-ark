@@ -33,16 +33,21 @@ struct Tables {
   uint32_t weaponAttack;
   uint32_t boxPalette, boxBlocks, boxMap1, boxMap2, itemPalettes, wearPalette;
   uint32_t spellPalette, spellBlocks, spellMap1, spellMap2;
+  uint32_t descriptions;       // 192 words, in bank D2; the byte before each text: it cannot be thrown away
+  uint32_t equipment, bonus;   // 4 bytes for each weapon and armour, and for each set of what they add
+  uint32_t castScript;         // where the game's menu sends who casts a spell
 };
 
 inline const Tables kSpanishTables = {
     0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
     0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
-    0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0};
+    0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0,
+    0xD28D32, 0xCDBA61, 0xC5F6BD, 0x8DD938};
 inline const Tables kEnglishTables = {
     0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
     0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
-    0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71};
+    0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71,
+    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0x8DD95A};
 
 class Rom {
  public:

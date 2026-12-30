@@ -94,8 +94,15 @@ class RealGameTest {
             override fun quickLoad() = Unit
             override fun nextSpeed() = Unit
             override fun rewind(on: Boolean) = Unit
-            override fun openMenu() = Unit
             override val speed = 1
+            override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = Unit
+            override fun openSave() = Unit
+            override fun openLoad() = Unit
+            override fun openOptions() = Unit
+            override fun openOldBox() = Unit
+            override fun restart() = Unit
+            override fun exit(save: Boolean) = Unit
+            override fun closeMenu() = Unit
         })
         panel.art = Art(Core, null, true)
         activity.setContentView(panel)

@@ -10,6 +10,7 @@ enum class Filter(val title: Say, val preset: String?) {
     TV(Say.TV, "crt/crt-easymode.slangp"),
     TV_FAST(Say.TV_FAST, "crt/zfast-crt.slangp"),
     DRAWN(Say.DRAWN, "edge-smoothing/scalefx/scalefx.slangp"),
+    ROUND(Say.ROUND, "edge-smoothing/xbrz/4xbrz-linear.slangp"),
     SOFT(Say.SOFT, "anti-aliasing/smaa-bicubic-sharp.slangp"),
     LCD(Say.LCD, "handheld/zfast-lcd.slangp");
 

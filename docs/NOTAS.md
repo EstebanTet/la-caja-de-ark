@@ -5,10 +5,20 @@
 - `app/src/main/cpp/emu.cpp`: el emulador. Hilo del juego, sonido, imagen, estados, retroceso. Lo que Kotlin le pide está en `Core.kt`.
 - `ark_rom.h`: lee la ROM (textos, letras, iconos, salas de la Caja, pergamino). `Tables` tiene las direcciones de cada idioma.
 - `ark_game.h`: lee la memoria del juego. Es igual en los dos idiomas.
+- `ark_hands.h`: lo que el menú hace en el juego. Usar un objeto es ponerlo en X y pulsar X; lanzar una magia, arrancar el mismo guion que la caja del juego.
 - `ark_panel.h`: las dos cosas anteriores, en líneas de texto y dibujos con nombre.
-- `Art.kt` pinta con esos dibujos; `PanelView.kt` es la pantalla de abajo, `MenuView.kt` los menús y los marcos, `GameActivity.kt` lo demás.
+- `Art.kt` pinta con esos dibujos; `PanelView.kt` es el menú (abajo o sobre el juego), `MenuView.kt` las listas y los marcos, `TouchPad.kt` el mando de la pantalla, `GameActivity.kt` lo demás.
 
 Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor cada uno) y 270 de alto arriba.
+
+## El menú
+
+Es uno solo: Select no llega al juego si ya se tiene la caja. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
+Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden: siempre se busca por número.
+
+## Mundo en HD
+
+Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no llega. En lo demás no hay más detalle que sacar: ahí ayudan los filtros.
 
 ## Idiomas
 

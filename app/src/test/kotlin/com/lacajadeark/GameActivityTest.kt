@@ -51,9 +51,20 @@ class GameActivityTest {
         if (::control.isInitialized && !game.isDestroyed) control.pause().stop().destroy()
     }
 
-    private fun settle() = repeat(12) {
-        Thread.sleep(8)
-        shadowOf(Looper.getMainLooper()).idle()
+    private val paper = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888))
+
+    /** Here nothing is drawn by itself, and the menu goes by what it has drawn. */
+    private fun draw() {
+        val below = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView
+        for (view in listOfNotNull(game.window.decorView, below)) view.draw(paper)
+    }
+
+    private fun settle() {
+        repeat(12) {
+            Thread.sleep(8)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        draw()
     }
 
     private fun said() = log!!.readLines().also { log.writeText("") }
@@ -103,6 +114,7 @@ class GameActivityTest {
     fun playPauseSaveAndGoOn() {
         withGame()
         key(a)
+        panelReads()
         assertTrue(said().let { it.contains("start terranigma-es.sfc") && it.contains("go") })
         // The console's buttons: A is bit 8, up is bit 4.
         key(a, KeyEvent.ACTION_DOWN)
@@ -114,17 +126,16 @@ class GameActivityTest {
         assertEquals(listOf("rewind", "forward"), said())
         key(KeyEvent.KEYCODE_BUTTON_R2)
         assertEquals(listOf("speed 2", "speed 1"), said())
-        // Pause, Save, slot 1.
+        // The menu, on its last page: Save, slot 1.
         key(l2)
         assertTrue("pause" in said())
-        down(1)
         key(a)
         down(1)
         key(a)
         assertTrue(said().let { it.contains("save es.s1") && it.last() == "go" })
         // Save and exit; then the first thing is to go on.
         key(l2)
-        down(6)
+        down(4)
         key(a)
         assertTrue(said().let { it.contains("save es.last") && it.contains("stop") })
         key(a)
@@ -136,6 +147,7 @@ class GameActivityTest {
         withGame()
         key(a)
         said()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
         // The trigger comes as a key and as an axis.
         game.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, l2, 0, 0, 0, 0, 0, InputDevice.SOURCE_GAMEPAD))
         ShadowSystemClock.advanceBy(Duration.ofMillis(20))
@@ -174,23 +186,83 @@ class GameActivityTest {
     @Test
     fun anotherButton() {
         withGame()
+        down(1)
         key(a)
-        key(l2)
         down(4)
-        key(a)
-        down(2)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
         key(KeyEvent.KEYCODE_BUTTON_Y)
         key(b)
         key(b)
-        key(b)
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(a)
         said()
         key(KeyEvent.KEYCODE_BUTTON_Y)
         assertEquals(listOf("buttons 256", "buttons 0"), said())
         key(a)
         assertEquals(listOf("buttons 2", "buttons 0"), said())
+    }
+
+    private val r1 = KeyEvent.KEYCODE_BUTTON_R1
+    private val select = KeyEvent.KEYCODE_BUTTON_SELECT
+
+    /** The state comes from a thread of its own. */
+    private fun panelReads() = repeat(5) {
+        Thread.sleep(40)
+        settle()
+    }
+
+    @Test
+    fun oneMenuForAll() {
+        withGame()
+        key(a)
+        panelReads()
+        said()
+        // Select opens it, and the console does not get to know.
+        key(select)
+        assertEquals("pause", said().last())
+        key(r1)
+        key(a)
+        key(a)
+        // The bulb is used, and the game goes on to see it.
+        assertTrue(said().let { it.first() == "act 0 16" && it.last() == "go" })
+        // The next thing goes to the button X; the menu stays.
+        key(select)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(a)
+        down(1)
+        key(a)
+        assertEquals(listOf("act 1 48"), said().filter { it.startsWith("act") || it == "go" })
+        // To throw it away it asks first.
+        down(1)
+        key(a)
+        assertTrue(said().none { it.startsWith("act") })
+        key(a)
+        assertEquals(listOf("act 2 48"), said().filter { it.startsWith("act") })
+        // B goes back from the thing, and then closes.
+        key(a)
+        key(b)
+        assertFalse("go" in said())
+        key(b)
+        assertEquals("go", said().last())
+        key(select)
+        key(r1)
+        key(r1)
+        key(a)
+        key(a)
+        assertTrue(said().let { it.contains("act 3 1") && it.last() == "go" })
+        // The game's own box is still there, from the last page.
+        key(l2)
+        down(3)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(a)
+        assertEquals("buttons 4", said().last())
+        repeat(20) {
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        }
+        assertEquals("buttons 0", said().last())
     }
 
     @Test
@@ -204,6 +276,15 @@ class GameActivityTest {
         control.restart().start().resume()
         settle()
         assertTrue("go" in said())
+        // With the menu open it comes back open.
+        key(select)
+        said()
+        control.pause().stop()
+        control.restart().start().resume()
+        settle()
+        assertFalse("go" in said())
+        key(b)
+        assertEquals("go", said().last())
     }
 
     @Test
@@ -211,5 +292,108 @@ class GameActivityTest {
         val shown = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertTrue(shown is android.app.Presentation && shown.isShowing)
         assertTrue(shown.window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+    }
+
+    // ---- with only one screen ----
+
+    private fun alone() {
+        close()
+        ShadowDisplayManager.removeDisplay(game.getSystemService(android.hardware.display.DisplayManager::class.java).displays.last().displayId)
+        control = Robolectric.buildActivity(GameActivity::class.java).setup()
+        settle()
+        withGame()
+        key(a)
+        panelReads()
+        repeat(5) { panelReads() }
+        said()
+    }
+
+    private fun views() = (game.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).let { all -> List(all.childCount) { all.getChildAt(it) } }
+
+    @Test
+    fun theMenuComesOverTheGame() {
+        alone()
+        val over = views().filterIsInstance<PanelView>().single()
+        val pad = views().filterIsInstance<TouchPad>().single()
+        assertEquals(android.view.View.GONE, over.visibility)
+        key(select)
+        assertEquals(android.view.View.VISIBLE, over.visibility)
+        assertEquals(android.view.View.GONE, pad.visibility)
+        key(r1)
+        key(a)
+        key(a)
+        assertTrue(said().let { it.contains("act 0 16") && it.last() == "go" })
+        assertEquals(android.view.View.GONE, over.visibility)
+    }
+
+    private fun finger(pad: TouchPad, action: Int, vararg at: Pair<Float, Float>) {
+        val p = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = i } }
+        val c = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = at[i].first; y = at[i].second } }
+        pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, at.size, p, c, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0))
+        settle()
+    }
+
+    @Test
+    fun theFingers() {
+        alone()
+        val pad = views().filterIsInstance<TouchPad>().single()
+        // The keys of a pad have hidden it: a touch brings it back, and does nothing else.
+        assertTrue(pad.asleep)
+        finger(pad, MotionEvent.ACTION_DOWN, 300f to 700f)
+        assertFalse(pad.asleep)
+        assertEquals(emptyList<String>(), said())
+        finger(pad, MotionEvent.ACTION_UP, 300f to 700f)
+        // Wherever the left thumb comes down, that is the middle of the stick.
+        for ((x, y) in listOf(200f to 400f, 700f to 900f)) {
+            finger(pad, MotionEvent.ACTION_DOWN, x to y)
+            assertEquals(emptyList<String>(), said())
+            finger(pad, MotionEvent.ACTION_MOVE, x + 90 to y)
+            finger(pad, MotionEvent.ACTION_MOVE, x + 70 to y + 70)
+            finger(pad, MotionEvent.ACTION_MOVE, x to y + 90)
+            finger(pad, MotionEvent.ACTION_MOVE, x - 90 to y)
+            finger(pad, MotionEvent.ACTION_UP, x - 90 to y)
+            // Right 128, down 32, left 64.
+            assertEquals(listOf("buttons 128", "buttons 160", "buttons 32", "buttons 64", "buttons 0"), said())
+        }
+        // Walking with one and A with the other.
+        val key = pad.layout.keys.first { it.button == Button.A }.let { it.x to it.y }
+        finger(pad, MotionEvent.ACTION_DOWN, 300f to 700f)
+        finger(pad, MotionEvent.ACTION_MOVE, 400f to 700f)
+        finger(pad, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 400f to 700f, key)
+        assertEquals("buttons 384", said().last())
+        val menu = pad.layout.keys.first { it.button == Button.MENU }.let { it.x to it.y }
+        finger(pad, MotionEvent.ACTION_CANCEL, 400f to 700f, key)
+        assertEquals("buttons 0", said().last())
+        finger(pad, MotionEvent.ACTION_DOWN, menu)
+        assertTrue("pause" in said())
+        assertEquals(android.view.View.GONE, pad.visibility)
+    }
+
+    @Test
+    fun startAndMenuAreFarFromTheThumbs() {
+        for ((w, h) in listOf(1920f to 1080f, 2400f to 1080f, 1240f to 1080f, 2800f to 1260f)) for (size in PadSize.entries) {
+            val pad = PadLayout(w, h, size.times)
+            val alone = pad.keys.filter { it.button == Button.MENU || it.button == Button.START }
+            assertTrue(alone[1].x - alone[0].x > 4 * pad.unit)
+            for (k in pad.keys) {
+                assertTrue("${k.button} $w $size", k.x - k.halfW >= 0 && k.x + k.halfW <= w && k.y - k.halfH >= 0 && k.y + k.halfH <= h)
+                for (o in pad.keys) if (o !== k) {
+                    assertTrue("${k.button} ${o.button} $w $size", Math.abs(o.x - k.x) >= o.halfW + k.halfW || Math.abs(o.y - k.y) >= o.halfH + k.halfH || Math.hypot((o.x - k.x).toDouble(), (o.y - k.y).toDouble()) >= o.halfW + k.halfW)
+                }
+            }
+            for (k in alone) assertTrue(k.y < h * .15f)
+        }
+    }
+
+    @Test
+    fun theStick() {
+        fun at(degrees: Int, before: Int = 0) = Math.toRadians(degrees.toDouble()).let { Stick.ways(Math.cos(it).toFloat(), Math.sin(it).toFloat(), .3f, before) }
+        assertEquals(listOf(128, 160, 32, 96, 64, 80, 16, 144), (0 until 360 step 45).map { at(it) })
+        assertEquals(128, at(20))
+        assertEquals(160, at(25))
+        // What it was saying stays a little longer.
+        assertEquals(128, at(25, before = 128))
+        assertEquals(160, at(29, before = 128))
+        assertEquals(0, Stick.ways(.2f, .1f, .3f))
     }
 }

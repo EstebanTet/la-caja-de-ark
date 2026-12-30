@@ -12,6 +12,9 @@ interface Game {
 
     /** By its name in cpp/ark_panel.h. Not from the main thread while playing: it may take some milliseconds. */
     fun picture(name: String): Bitmap?
+
+    /** What it is, by its number: see [Tale]. */
+    fun describe(thing: Int): String
 }
 
 /** The emulator, cpp/emu.cpp. */
@@ -38,6 +41,13 @@ object Core : Game {
     @JvmStatic external fun loadState(path: String): Boolean
     @JvmStatic external fun reset(): Boolean
 
+    /** [what] is the place of a [Deed]; the answer, that of an [Answer]. Not from the main thread: it waits for the frame. */
+    @JvmStatic external fun act(what: Int, thing: Int): Int
+    /** 1 playing, 2 the box is there, 4 inside the game's own box, 8 the last thing used did nothing. */
+    @JvmStatic external fun signs(): Int
+    /** Points of the world, 1 to 4, for each one that the console draws. */
+    @JvmStatic external fun setFine(times: Int)
+
     /** 0 nothing, 1 playing, 2 paused. */
     @JvmStatic external fun state(): Int
     /** State (-1: the game did not start), frames a second, milliseconds each, width, height, sound, gaps in it. */
@@ -46,6 +56,7 @@ object Core : Game {
     /** Takes the pictures from this ROM. "es" or "en"; empty when it is not the game. */
     @JvmStatic external fun look(path: String): String
     @JvmStatic private external fun game(): String
+    @JvmStatic private external fun tell(thing: Int): String
     @JvmStatic private external fun pixels(name: String): ByteArray?
 
     @JvmStatic external fun shadersAvailable(): Boolean
@@ -53,6 +64,7 @@ object Core : Game {
     @JvmStatic external fun setShader(path: String)
 
     override fun text() = game()
+    override fun describe(thing: Int) = tell(thing)
     override fun picture(name: String) = pixels(name)?.let(::bitmapOf)
 }
 

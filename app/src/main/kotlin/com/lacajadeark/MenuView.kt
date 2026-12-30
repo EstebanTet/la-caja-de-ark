@@ -29,6 +29,13 @@ class MenuView(context: Context) : View(context) {
     /** The hall of the Box behind, instead of the game. */
     var start = false
 
+    /** The game waits, with the menu on the other screen. */
+    var waits = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private val pages = ArrayList<Page>()
     private var rows = emptyList<Row>()
     val isOpen get() = pages.isNotEmpty()
@@ -120,17 +127,20 @@ class MenuView(context: Context) : View(context) {
             art.hall(canvas, w / 1.5f, 0f, true, 216f)
             canvas.restore()
             art.fill(canvas, 0x60000000, 0f, 0f, w, H)
-        } else if (isOpen) {
-            art.fill(canvas, 0xA0000000.toInt(), 0f, 0f, w, H)
+        } else if (isOpen || waits) {
+            art.fill(canvas, if (isOpen) 0xA0000000.toInt() else 0x70000000, 0f, 0f, w, H)
+            if (!isOpen && word.isEmpty()) sign(canvas, art, Texts(Say.PAUSE), w)
         }
         pages.lastOrNull()?.let { list(canvas, art, it, w) }
-        if (word.isNotEmpty()) {
-            val half = art.width(word) / 2 + 12
-            val middle = Math.round(w / 2).toFloat()
-            art.wood(canvas, middle - half, 238f, middle + half, 262f)
-            art.centred(canvas, word, middle, 242f)
-        }
+        if (word.isNotEmpty()) sign(canvas, art, word, w)
         canvas.restore()
+    }
+
+    private fun sign(c: Canvas, art: Art, text: String, w: Float) {
+        val half = art.width(text) / 2 + 12
+        val middle = Math.round(w / 2).toFloat()
+        art.wood(c, middle - half, 238f, middle + half, 262f)
+        art.centred(c, text, middle, 242f)
     }
 
     private fun list(c: Canvas, art: Art, page: Page, w: Float) {

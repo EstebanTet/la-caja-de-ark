@@ -43,6 +43,10 @@ CORE(jboolean, saveState)(JNIEnv* e, jclass, jstring p) {
   return JNI_TRUE;
 }
 CORE(jboolean, loadState)(JNIEnv* e, jclass, jstring p) { note("load " + name(str(e, p))); return JNI_TRUE; }
+CORE(jint, act)(JNIEnv*, jclass, jint what, jint thing) { note("act " + std::to_string(what) + " " + std::to_string(thing)); return thing == 99 ? 2 : 0; }
+CORE(jint, signs)(JNIEnv*, jclass) { return g_state ? std::atoi(std::getenv("ARK_FAKE_SIGNS") ? std::getenv("ARK_FAKE_SIGNS") : "3") : 0; }
+CORE(void, setFine)(JNIEnv*, jclass, jint n) { note("fine " + std::to_string(n)); }
+CORE(jstring, tell)(JNIEnv* e, jclass, jint) { return e->NewStringUTF("0\t4\t0\t0\t0\t0\tUn texto"); }
 CORE(jboolean, reset)(JNIEnv*, jclass) { note("reset"); return JNI_TRUE; }
 CORE(jint, state)(JNIEnv*, jclass) { return g_state; }
 CORE(jfloatArray, stats)(JNIEnv* e, jclass) { return e->NewFloatArray(7); }
@@ -53,7 +57,7 @@ CORE(jstring, look)(JNIEnv* e, jclass, jstring p) {
   if (f) std::fclose(f);
   return e->NewStringUTF(c == 's' ? "es" : c == 'e' ? "en" : "");
 }
-CORE(jstring, game)(JNIEnv* e, jclass) { return e->NewStringUTF(""); }
+CORE(jstring, game)(JNIEnv* e, jclass) { return e->NewStringUTF(g_state ? "l\tes\ns\t1\t0\t1\t1\t3\t20\t28\t0\t38\t5\t16\na\t0\t128\t0\nv\t4\t0\t9\t5\t3\ni\t0\t0\t16\t2\tBulbo\ni\t0\t1\t48\t1\tAloe\ni\t1\t0\t128\t1\tCetro\ni\t3\t0\t1\t2\tAnillo\n" : ""); }
 CORE(jbyteArray, pixels)(JNIEnv*, jclass, jstring) { return nullptr; }
 CORE(jboolean, shadersAvailable)(JNIEnv*, jclass) { return JNI_TRUE; }
 CORE(void, setShader)(JNIEnv* e, jclass, jstring p) { note("shader " + name(str(e, p))); }

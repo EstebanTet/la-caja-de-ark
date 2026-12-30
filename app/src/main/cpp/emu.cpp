@@ -151,19 +151,24 @@ int g_shotLight = 0;
 
 constexpr int kShotEvery = 6;
 
-void followGame() {
-  static int wait = 0;
-  if (g_asked <= 0 || --wait > 0) return;
-  wait = kShotEvery;
-  --g_asked;
+void takeShot() {
   std::lock_guard<std::mutex> lock(g_shotMutex);
   g_shotRam.assign(dsnes_wram(), dsnes_wram() + dsnes_wram_size());
   g_shotVram.assign(dsnes_vram(), dsnes_vram() + 0x10000);
   g_shotLight = dsnes_screen_light();
 }
 
+void followGame() {
+  static int wait = 0;
+  if (g_asked <= 0 || --wait > 0) return;
+  wait = kShotEvery;
+  --g_asked;
+  takeShot();
+}
+
 bool saveState(const std::string& path);
 void saveBattery();
+bool handsBusy();
 
 // ---- states saved by themselves ----
 
@@ -178,7 +183,7 @@ void autosave() {
   ++ticks;
   if (!g_autosave || g_autosavePrefix.empty() || ticks % 10 || ticks < kMinute) return;
   const ark::Game game(g_rom, dsnes_wram());
-  if (!game.playing() || dsnes_screen_light() < 15 || !game.free()) return;
+  if (!game.playing() || dsnes_screen_light() < 15 || !game.free() || handsBusy()) return;
   if (game.map() == saved && ticks < 4 * kMinute) return;
   std::string path;
   time_t oldest = 0;
@@ -219,12 +224,17 @@ void saveBattery() {
   lastPath = g_batteryPath;
 }
 
-enum class StateOp { None, Save, Load, Reset };
+enum class StateOp { None, Save, Load, Reset, Act };
 std::mutex g_stateMutex;
 std::condition_variable g_stateCv;
 StateOp g_stateOp = StateOp::None;
 std::string g_statePath;
 bool g_stateOk = false;
+ark::Hands g_hands;  // emulation thread only
+bool handsBusy() { return g_hands.busy(); }
+ark::Deed g_deed;
+int g_deedOn = 0, g_answer = 0;
+bool g_shotOld = false;  // emulation thread only: paused, and what the panel has is of before
 
 // The last picture of the game, 256x224 in RGB565: goes beside each state, in "<state>.pic".
 std::vector<uint16_t> g_lastPicture;  // emulation thread only
@@ -304,12 +314,18 @@ void serviceStateRequest() {
   if (g_stateOp == StateOp::Reset) {
     retro_reset();  // like the console's reset button
     g_stateOk = true;
+    g_hands.forget();
     LOGI("reset");
+  } else if (g_stateOp == StateOp::Act) {
+    g_answer = g_hands.act(g_rom, dsnes_wram_mut(), g_deed, g_deedOn);
+    g_stateOk = true;
   } else {
+    if (g_stateOp == StateOp::Load) g_hands.forget();
     g_stateOk = g_stateOp == StateOp::Save ? saveState(g_statePath) : loadState(g_statePath);
     LOGI("%s state %s: %s", g_stateOp == StateOp::Save ? "save" : "load", g_statePath.c_str(),
          g_stateOk ? "ok" : "failed");
   }
+  g_shotOld = true;
   g_stateOp = StateOp::None;
   g_stateCv.notify_all();
 }
@@ -419,6 +435,33 @@ void logPrintf(enum retro_log_level level, const char* fmt, ...) {
   va_end(args);
 }
 
+// The world, that the console draws leaning, with more points than it had: only there, that it costs.
+std::atomic<int> g_fine{1};    // points for each one of the console, 1 to 4
+std::atomic<int> g_fineMost{4};  // what this machine has shown that it can do
+int g_fineNow = 1;             // emulation thread only, as the next one
+bool g_newVariables = false;
+
+void setFine(int n) {
+  if (n == g_fineNow) return;
+  g_fineNow = n;
+  g_variables["bsnes_mode7_scale"] = n > 1 ? std::to_string(n) + "x" : "disable";
+  g_variables["bsnes_mode7_igwin"] = n > 1 ? "outside" : "none";
+  g_newVariables = true;
+}
+
+void minePicture() {
+  const ark::Game game(g_rom, dsnes_wram());
+  setFine(game.world() ? std::min(g_fine.load(), g_fineMost.load()) : 1);
+}
+
+// What the buttons of the app need to know, at every frame.
+std::atomic<int> g_signs{0};
+void tellSigns() {
+  const ark::Game game(g_rom, dsnes_wram());
+  const bool playing = game.playing();
+  g_signs = playing | (playing && game.flag(0xFE)) << 1 | (playing && game.word(0x97C) & 0x800 ? 4 : 0) | (playing && g_hands.vain() ? 8 : 0);
+}
+
 bool environment(unsigned cmd, void* data) {
   switch (cmd) {
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
@@ -475,7 +518,8 @@ bool environment(unsigned cmd, void* data) {
       return true;
     }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-      *static_cast<bool*>(data) = false;
+      *static_cast<bool*>(data) = g_newVariables;
+      g_newVariables = false;
       return true;
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
       *static_cast<bool*>(data) = false;
@@ -658,11 +702,12 @@ size_t audioSampleBatch(const int16_t* data, size_t frames) {
   g_sound.write(data, (uint32_t)frames, vol);
   return frames;
 }
-void inputPoll() {}
+uint32_t g_pressed = 0;  // emulation thread only
+void inputPoll() { g_pressed = g_hands.buttons(dsnes_wram_mut(), g_buttons.load(std::memory_order_relaxed)); }
 
 int16_t inputState(unsigned port, unsigned device, unsigned, unsigned id) {
   if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
-  const uint32_t b = g_buttons.load(std::memory_order_relaxed);
+  const uint32_t b = g_pressed;
   if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)(b & 0xffff);
   return id < 16 && (b & (1u << id)) ? 1 : 0;
 }
@@ -713,6 +758,10 @@ void emuThread(std::string romPath) {
   bool wasRewinding = false;
   g_history.clear();
   g_historyWait = 0;
+  g_hands.forget();
+  g_fineNow = 1;
+  g_newVariables = false;
+  g_signs = 0;
   g_romPatches.forget();
   g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
   g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
@@ -732,7 +781,12 @@ void emuThread(std::string romPath) {
     if (g_paused) {
       if (!wasPaused) closeAudio();  // some phones do not go on well with a stream left waiting
       if (!wasPaused) saveBattery();  // the system may close the app from here on
+      if (!wasPaused) g_shotOld = true;
       wasPaused = true;
+      if (g_shotOld && g_asked > 0) {
+        g_shotOld = false;
+        takeShot();
+      }
       std::this_thread::sleep_for(std::chrono::milliseconds(16));
       next = clock::now();
       continue;
@@ -758,11 +812,13 @@ void emuThread(std::string romPath) {
         ++frames;
       }
       applyCheats();
+      minePicture();
       retro_run();
       autosave();
       recordHistory();
     }
     followGame();
+    tellSigns();
     coreTotal += std::chrono::duration<double, std::milli>(clock::now() - t0).count();
     ++frames;
 
@@ -771,6 +827,8 @@ void emuThread(std::string romPath) {
     if (elapsed >= 1.0) {
       g_fps = (float)(frames / elapsed);
       g_coreMs = (float)(coreTotal / frames);
+      // Better a plainer world than one that goes by jerks.
+      if (g_fineNow > 1 && g_speed == 1 && g_coreMs > 15) g_fineMost = g_fineNow - 1;
       frames = 0;
       coreTotal = 0;
       statStart = now;
@@ -947,6 +1005,29 @@ Java_com_lacajadeark_Core_reset(JNIEnv*, jclass) {
   return requestState(StateOp::Reset, std::string()) ? JNI_TRUE : JNI_FALSE;
 }
 
+// What: 0 use, 1 wear, 2 throw away, 3 cast. The answers are those of ark_hands.h.
+JNIEXPORT jint JNICALL
+Java_com_lacajadeark_Core_act(JNIEnv*, jclass, jint what, jint thing) {
+  if (what < 0 || what > 3) return ark::kNotNow;
+  {
+    std::lock_guard<std::mutex> lock(g_stateMutex);
+    if (g_stateOp != StateOp::None) return ark::kNotNow;
+    g_deed = (ark::Deed)what;
+    g_deedOn = thing;
+  }
+  return requestState(StateOp::Act, std::string()) ? g_answer : ark::kNotNow;
+}
+
+// 1 playing, 2 the box is there, 4 inside the game's own box, 8 the last thing used did nothing.
+JNIEXPORT jint JNICALL
+Java_com_lacajadeark_Core_signs(JNIEnv*, jclass) { return g_state.load() == 1 ? g_signs.load() : 0; }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {
+  g_fine = std::clamp((int)times, 1, 4);
+  g_fineMost = 4;
+}
+
 // [state, fps, coreMs, frameWidth, frameHeight, audioOk, underruns]
 JNIEXPORT jfloatArray JNICALL
 Java_com_lacajadeark_Core_stats(JNIEnv* env, jclass) {
@@ -1005,6 +1086,13 @@ Java_com_lacajadeark_Core_look(JNIEnv* env, jclass, jstring path) {
   std::lock_guard<std::mutex> lock(g_artMutex);
   g_art = std::move(art);
   return env->NewStringUTF(spanish ? "es" : "en");
+}
+
+// What the game says of a thing, see ark_hands.h.
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_tell(JNIEnv* env, jclass, jint thing) {
+  std::lock_guard<std::mutex> lock(g_artMutex);
+  return env->NewStringUTF(g_art ? ark::describe(g_art->rom, thing).c_str() : "");
 }
 
 // A picture, from the ROM ("icon:16", "box"...) or from the game ("area", "world"): width and height, four bytes

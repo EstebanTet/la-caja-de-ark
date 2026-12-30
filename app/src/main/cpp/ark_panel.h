@@ -3,7 +3,7 @@
 
 #include <cstdlib>
 
-#include "ark_game.h"
+#include "ark_hands.h"
 
 namespace ark {
 
@@ -15,6 +15,7 @@ namespace ark {
 ///        column and row of the player in pixels, left, right, top and bottom of the room in pixels
 ///   "n", name of the place as the game gives it, if it does
 ///   "a", thing, weapon and armour in use
+///   "v", attack of the weapon, defence of the armour, strength, defence and luck of who wears them
 ///   "i", page (0 things, 1 weapons, 2 armour, 3 spells), place in it, number, how many, name
 inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light) {
   const Game g(rom, ram);
@@ -34,6 +35,7 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
   }
   if (!g.world()) out += "n\t" + g.place() + '\n';
   line('a', {g.byte(0x648), g.byte(0x64A), g.byte(0x64C)});
+  line('v', {g.word(0x659), g.word(0x65B), g.word(0x662), g.word(0x65F), g.byte(0x661)});
   for (int page = 0; page < 4; ++page) {
     int place = 0;
     for (const auto& [id, count] : g.bag(page)) {

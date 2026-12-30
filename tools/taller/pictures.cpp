@@ -18,6 +18,8 @@ int main(int n, char** a) {
   const ark::Rom rom(data.data(), data.size());
   const std::string to = std::string(a[3]) + '/';
   std::ofstream(to + "text", std::ios::binary) << ark::panelText(rom, ram.data(), vram.data(), 15);
+  std::ofstream tales(to + "tales", std::ios::binary);
+  for (int i = 0; i < 0xC0; ++i) tales << ark::describe(rom, i) << '\n';
   std::vector<std::string> names = {"font", "box", "spells", "parchment", "roll", "area", "world", "hero"};
   for (int i = 1; i < 0xC0; ++i) names.push_back("icon:" + std::to_string(i));
   for (const std::string& name : names) {

@@ -20,3 +20,4 @@ local.properties
 
 # librashader, compilada con tools/build_librashader.sh
 app/src/main/jniLibs/
+__pycache__/
