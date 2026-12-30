@@ -30,6 +30,8 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 
 - **Mapas útiles.** Los pueblos, con el nombre de cada casa. Las torres y cuevas, con las salas donde has estado, los cofres y lo que falta por ver.
 - **Guía.** Qué toca hacer ahora, con más detalle solo si lo pides, y avisos de lo que se puede perder.
+- **Tres objetos a mano.** El del botón X y otros dos que eliges tú, con cuántos te quedan. Pasan a X con un toque o con un botón.
+- **De un vistazo.** Vida, gemas, Rocas Mágicas y lo que falta para subir de nivel.
 - **Todo a un toque.** Usar objetos, equiparse y lanzar magia, con el mando o con el dedo.
 
 <img src="docs/capturas/caja.webp" alt="Objetos, equipo y magia">
@@ -65,6 +67,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 such as the AYN Thor, and just as playable on single-screen ones and phones.
 
 - Upscaled art with lights and shadows, 16:9 view, and smooth motion up to 120 frames per second.
+- Three items at hand, magirock and gem counters, and a level bar.
 - Useful maps, items, gear, magic and a guide on the second screen, or over the game.
 - Save anywhere, rewind, fast forward, button remapping, and original or balanced difficulty.
 - A museum that fills up as you play, and a music player with the whole soundtrack.

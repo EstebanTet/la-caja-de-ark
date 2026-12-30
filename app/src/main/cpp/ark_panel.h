@@ -13,7 +13,7 @@ namespace ark {
 /// Lines of fields split by tabs:
 ///   "l", es or en
 ///   "s", 1 playing, 1 in the world, 1 the player has the control, 1 the box is there, level, life, its most,
-///        experience, what is missing for the next level, gems, number of the map, 1 in the world below
+///        experience, what is missing for the next level, gems, number of the map, 1 in the world below, hundredths of this level, magic rocks left, those found
 ///   "m", number that changes with the picture of the place, its width and height in blocks of 16 pixels,
 ///        column and row of the player in pixels, left, right, top and bottom of the room in pixels
 ///   "n", name of the place as the game gives it, if it does
@@ -32,7 +32,7 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
     out += '\n';
   };
   const bool playing = g.playing();
-  line('s', {playing, g.world(), g.free(), g.flag(0xFE), g.level(), g.life(), g.maxLife(), (long)g.experience(), (long)g.toNext(), (long)g.gems(), g.map(), g.under()});
+  line('s', {playing, g.world(), g.free(), g.flag(0xFE), g.level(), g.life(), g.maxLife(), (long)g.experience(), (long)g.toNext(), (long)g.gems(), g.map(), g.under(), g.done(), g.rocks(), g.rocksFound()});
   if (!playing) return out;
   const int p = g.player();
   if (light > 11) {  // halfway from one place to another nothing of this goes together
@@ -87,6 +87,7 @@ inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes
   }
   if (name == "logo") return rom.logo();
   if (name == "big logo") return bigLogo(rom.logo());
+  if (name == "rock") return rom.rock();
   if (name == "font") return rom.font();
   if (name == "box") return rom.box();
   if (name == "spells") return rom.spells();

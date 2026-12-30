@@ -400,6 +400,14 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         on.drawRect(where, paint)
     }
 
+    /** A magic rock of the game; false without one. */
+    fun rock(on: Canvas, x: Float, y: Float, size: Float): Boolean {
+        val r = rock ?: (game?.large("rock", 8) ?: game?.picture("rock"))?.also { rock = it } ?: return false
+        picture(on, r, null, x, y, x + size, y + size, soft = r.width > 16)
+        return true
+    }
+    private var rock: Bitmap? = null
+
     /** A cut gem, 9 by 11. Not the game's: ours. */
     fun gem(on: Canvas, x: Float, y: Float) = GEM.forEachIndexed { row, line ->
         line.forEachIndexed { column, c ->

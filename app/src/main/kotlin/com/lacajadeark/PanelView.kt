@@ -37,6 +37,13 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
         /** Tells the answer, in the main thread. */
         fun act(deed: Deed, thing: Int, then: (Answer) -> Unit)
+
+        /** The thing in each of the two slots at the sides of the button X; 0 for none. */
+        fun kept(slot: Int): Int
+        fun keep(slot: Int, thing: Int)
+
+        /** That one goes to the button X. */
+        fun take(slot: Int)
         fun openSave()
         fun openLoad()
         fun openOptions()
@@ -55,14 +62,15 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     var open = false
         set(value) {
             field = value
+            picking = null
             deedAt = -1
             sure = null
             dragged = null
             invalidate()
         }
 
-    /** What is touched, and what it does; [hold] is told of both the touch and its end. */
-    private class Spot(val where: RectF, val hold: ((Boolean) -> Unit)? = null, val act: () -> Unit = {})
+    /** What is touched, and what it does; [hold] is told of both the touch and its end, [long] of one that stays. */
+    private class Spot(val where: RectF, val hold: ((Boolean) -> Unit)? = null, val long: (() -> Unit)? = null, val act: () -> Unit = {})
 
     var art: Art? = null
         set(value) {
@@ -76,6 +84,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     fun show(what: Page) {
         page = what
+        picking = null
         // What the last page had is not touched any more, nor waited for: the next drawing says what there is.
         doings = emptyList()
         stops.clear()
@@ -320,7 +329,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     private fun header(c: Canvas, art: Art, s: State) {
         art.fill(c, Art.rgb(20, 14, 14), -side, 0f, w + side, 21f)
-        art.fill(c, Art.rgb(150, 96, 48), -side, 21f, w + side, 22f)
+        // The line below fills up as the level does.
+        art.fill(c, Art.rgb(92, 52, 28), -side, 20f, w + side, 22f)
+        if (s.toNext > 0) art.fill(c, Art.GOLDS[2], -side, 20f, -side + (w + 2 * side) * s.done / 100, 22f)
         art.fill(c, Art.rgb(60, 32, 20), -side, 22f, w + side, 23f)
         var x = art.text(c, Texts(Say.LEVEL), 6f, 3f)
         x = art.text(c, "${s.level}", x + 2, 3f, Art.Ink.GOLD)
@@ -328,12 +339,20 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         x = art.text(c, "${s.life}/${s.maxLife}", x + 3, 3f, Art.Ink.GOLD)
         if (s.toNext > 0) {
             x = art.text(c, Texts(Say.NEXT), x + 10, 3f)
-            art.text(c, "${s.toNext}", x + 3, 3f, Art.Ink.GOLD)
+            x = art.text(c, "${s.toNext}", x + 3, 3f, Art.Ink.GOLD)
         }
         val gems = "${s.gems}"
         val at = w - 6 - art.width(gems)
         art.text(c, gems, at, 3f, Art.Ink.GOLD)
         art.gem(c, at - 12, 6f)
+        if (s.rocks == 0 && s.rocksFound == 0) return
+        val rocks = "${s.rocks}"
+        val left = at - 26 - art.width(rocks)
+        if (left - 17 < x + 4 || !art.rock(c, left - 17, 3f, 16f)) return
+        art.text(c, rocks, left, 3f, Art.Ink.GOLD)
+        spot(left - 20, 0f, at - 14, 24f) {
+            say("${Texts(Say.ROCKS)}: ${s.rocks}. ${Texts(Say.FOUND)}: ${s.rocksFound} ${Texts(Say.OF)} ${State.ROCKS}")
+        }
     }
 
     private fun tabs(c: Canvas, art: Art) {
@@ -429,8 +448,22 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             art.text(c, "${Texts(Say.CHESTS)} ${chests.count { it.open }}/${chests.size}", x, y, Art.Ink.BROWN)
             y += 17
         }
-        if (s.box) for ((title, id) in listOf(Say.WEAPON to s.weapon, Say.ARMOUR to s.armour)) {
-            if (y > base - (if (tall) 56 else 88)) break
+        // The things of the button X stand at the bottom; what is worn, over them: with its name if there is room.
+        val shelf = base - if (s.world) 58 else 80
+        val worn = listOf(Say.WEAPON to s.weapon, Say.ARMOUR to s.armour)
+        if (s.box) shelf(c, art, s, w - 128, shelf)
+        val room = if (tall) base - 26 else shelf - 2
+        if (s.box && y + 62 > room) {
+            if (y + 20 <= room) worn.forEachIndexed { i, (_, id) ->
+                val at = x + 26 * i
+                art.slot(c, at, y + 1, 18f)
+                if (id != 0) art.icon(c, id, at + 1, y + 2, 16f)
+                spot(at, y, at + 22, y + 20) {
+                    if (id != 0) chosen[Page.GEAR] = id
+                    show(Page.GEAR)
+                }
+            }
+        } else if (s.box) for ((title, id) in worn) {
             art.slot(c, x, y + 2, 18f)
             if (id != 0) art.icon(c, id, x + 1, y + 3, 16f)
             spot(x, y, w - 32, y + 30) {
@@ -454,6 +487,45 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         if (wholeWorld && pictures.world == null) {
             art.lines(Texts(Say.NO_WORLD), 120f).forEachIndexed { i, line -> art.centred(c, line, mapSpot.centerX(), mapSpot.centerY() - 20 + 16 * i, Art.Ink.FAINT) }
         }
+    }
+
+    /** What the button X uses, and at its sides the two that can take its place. */
+    private fun shelf(c: Canvas, art: Art, s: State, x: Float, y: Float) {
+        fun one(id: Int, left: Float, top: Float, size: Float, long: (() -> Unit)?, act: () -> Unit) {
+            art.slot(c, left, top, size)
+            val count = s.page(0).firstOrNull { it.id == id }?.count ?: 0
+            if (id != 0) art.icon(c, id, left + 1, top + 1, size - 2)
+            if (id != 0 && count == 0) art.fill(c, 0xB0181010.toInt(), left + 1, top + 1, left + size - 1, top + size - 1)
+            if (count > 1) art.text(c, "$count", left + size - 1 - art.width("$count"), top + size - 14, Art.Ink.GOLD)
+            if (id == 0) art.centred(c, if (long == null) "X" else "+", left + size / 2, top + size / 2 - 8, Art.Ink.FAINT)
+            spots += Spot(RectF(left - 1, top - 2, left + size + 1, top + size + 2), long = long, act = act)
+        }
+        for (slot in 0..1) {
+            val id = actions.kept(slot)
+            val pick = { pick(slot) }
+            one(id, x + 1 + slot * 64, y + 3, 26f, pick) { if (id == 0) pick() else actions.take(slot) }
+        }
+        one(s.item, x + 30, y, 32f, null) {
+            if (s.item != 0) chosen[Page.ITEMS] = s.item
+            show(Page.ITEMS)
+        }
+        art.edge(c, Art.GOLDS[2], x + 30, y, x + 62, y + 32)
+    }
+
+    /** The slot that a thing is being chosen for. */
+    private var picking: Int? = null
+
+    private fun pick(slot: Int) {
+        show(Page.ITEMS)
+        picking = slot
+        actions.kept(slot).takeIf { it != 0 }?.let { chosen[Page.ITEMS] = it }
+    }
+
+    /** The button of a slot, with a thing chosen in its page: it stays there. */
+    fun keepChosen(slot: Int) {
+        val one = state.page(0).firstOrNull { it.id == chosen[Page.ITEMS] }?.takeIf { page == Page.ITEMS && it.id < PASSIVE } ?: return
+        actions.keep(slot, one.id)
+        say("${Texts(if (slot == 0) Say.ITEM_1 else Say.ITEM_2)}: ${one.name}")
     }
 
     private fun setWorld(on: Boolean) {
@@ -664,7 +736,16 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         // As many rows as there are, with the chosen one among them.
         val from = maxOf(0, at / inRow - rows + 1) * inRow
         grid(c, art, things.drop(from), inRow, rows, 27f, 30f, sel.id, s.item)
-        val passive = sel.id >= 0x7C
+        val passive = sel.id >= PASSIVE
+        picking?.let { slot ->
+            fun keep(label: Say, id: Int) = Doing(Texts(label)) {
+                actions.keep(slot, id)
+                show(Page.MAP)
+            }
+            return describe(c, art, left, sel, Texts(if (slot == 0) Say.ITEM_1 else Say.ITEM_2), listOfNotNull(
+                keep(Say.PUT_HERE, sel.id).takeIf { !passive }, keep(Say.LEAVE_EMPTY, 0),
+            ))
+        }
         describe(c, art, left, sel, if (sel.id == s.item) Texts(Say.WORN) else null, listOfNotNull(
             doing(Say.USE, Deed.USE, sel.id).takeIf { !passive },
             doing(if (sel.id == s.item) Say.TAKE_OFF else Say.TO_BUTTON, Deed.WEAR, sel.id).takeIf { !passive },
@@ -905,6 +986,10 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     /** False when there is nothing left to go back from. */
     fun back(): Boolean {
+        if (deedAt < 0 && picking != null) {
+            show(Page.MAP)
+            return true
+        }
         if (deedAt < 0) return false
         deedAt = -1
         sure = null
@@ -918,6 +1003,11 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     private var pressed: Spot? = null
     private var onMap = false
+    private val stay = Runnable {
+        val long = pressed?.long ?: return@Runnable
+        pressed = null
+        long()
+    }
     private var moved = false
     private var downX = 0f
     private var downY = 0f
@@ -931,6 +1021,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             MotionEvent.ACTION_DOWN -> {
                 pressed = spots.lastOrNull { it.where.contains(x, y) }
                 pressed?.hold?.invoke(true)
+                removeCallbacks(stay)
+                if (pressed?.long != null) postDelayed(stay, LONG_MS)
                 onMap = state.playing && page == Page.MAP && mapSpot.contains(x, y)
                 moved = false
                 downX = x
@@ -938,13 +1030,17 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 from = mapCentre
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!moved && Math.hypot((x - downX).toDouble(), (y - downY).toDouble()) > SLOP) moved = true
+                if (!moved && Math.hypot((x - downX).toDouble(), (y - downY).toDouble()) > SLOP) {
+                    moved = true
+                    removeCallbacks(stay)
+                }
                 if (moved && onMap) {
                     dragged = from.first - (x - downX) / mapScale to from.second - (y - downY) / mapScale
                     invalidate()
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(stay)
                 val spot = pressed ?: return true
                 pressed = null
                 val hold = spot.hold
@@ -969,6 +1065,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         private const val REDRAW_MS = 700L
         const val PLAN_MS = 1500L
         private const val SLOP = 6
+        private const val LONG_MS = 450L
+        /** From this thing on they are not used: it is enough to carry them. */
+        private const val PASSIVE = 0x7C
         const val WEAPON_SIGN = 0x80
         const val SPELL_SIGN = 2
 

@@ -518,6 +518,23 @@ class GameActivity : Activity(), PanelView.Actions {
         act(Deed.WEAR, one.id) { menu.say(it.words?.let { why -> Texts(why) } ?: one.name) }
     }
 
+    /** The two things that go to the button X at once: which ones, 0 for none. */
+    override fun kept(slot: Int) = prefs.getInt("item${slot}_$language", 0)
+    override fun keep(slot: Int, thing: Int) = prefs.edit().putInt("item${slot}_$language", thing).apply()
+
+    override fun take(slot: Int) {
+        if (busy || !playing) return
+        val now = State.of(Core.text())
+        val id = kept(slot)
+        val one = now.page(0).firstOrNull { it.id == id }
+        when {
+            id == 0 -> menu.say(Texts(Say.HOLD_SLOT))
+            one == null -> menu.say(Texts(Say.NONE_LEFT))
+            one.id == now.item -> menu.say(one.name)  // to put it on again would be to take it off
+            else -> act(Deed.WEAR, id) { menu.say(it.words?.let { why -> Texts(why) } ?: one.name) }
+        }
+    }
+
     private fun askSure(what: Say, yes: () -> Unit): Unit = menu.open(MenuView.Page(Texts(what)) {
         listOf(MenuView.Row(Texts(Say.NO)) { if (menu.isOpen) menu.back() }, MenuView.Row(Texts(Say.YES)) { yes() })
     })
@@ -927,6 +944,8 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             Button.SPELL -> if (down) castNow()
             Button.WEAPON -> if (down) nextWeapon()
+            Button.ITEM_1 -> if (down) take(0)
+            Button.ITEM_2 -> if (down) take(1)
             else -> push()
         }
     }
@@ -1059,6 +1078,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 KeyEvent.KEYCODE_BUTTON_L1 -> board.turn(-1)
                 KeyEvent.KEYCODE_BUTTON_R1 -> board.turn(1)
                 else -> if (!again && (button == Button.MENU || button == Button.SELECT || button == Button.START)) openMenu()
+                else if (!again && (button == Button.ITEM_1 || button == Button.ITEM_2)) board.keepChosen(button.ordinal - Button.ITEM_1.ordinal)
             }
             return
         }
@@ -1075,6 +1095,8 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.SELECT -> if (Core.signs() and (HAS_BOX or IN_OLD_BOX) == HAS_BOX) openMenu() else push()
             Button.SPELL -> castNow()
             Button.WEAPON -> nextWeapon()
+            Button.ITEM_1 -> take(0)
+            Button.ITEM_2 -> take(1)
             Button.QUICK_SAVE -> quickSave()
             Button.QUICK_LOAD -> quickLoad()
             else -> push()

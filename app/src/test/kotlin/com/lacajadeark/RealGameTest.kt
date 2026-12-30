@@ -300,6 +300,9 @@ class RealGameTest {
             override val speed = 1
             override var spell = 0
             override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = Unit
+            override fun kept(slot: Int) = if (slot == 0) 16 else 19
+            override fun keep(slot: Int, thing: Int) = Unit
+            override fun take(slot: Int) = Unit
             override fun openSave() = Unit
             override fun openLoad() = Unit
             override fun openOptions() = Unit

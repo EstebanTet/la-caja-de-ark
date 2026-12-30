@@ -44,6 +44,13 @@ class ScreensTest {
         override val speed = 1
         override var spell = 1
         override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = then(Answer.DONE)
+        val slots = intArrayOf(16, 19)
+        val taken = ArrayList<Int>()
+        override fun kept(slot: Int) = slots[slot]
+        override fun keep(slot: Int, thing: Int) = slots.set(slot, thing)
+        override fun take(slot: Int) {
+            taken += slot
+        }
         override fun openSave() = Unit
         override fun openLoad() = Unit
         override fun openOptions() = Unit
@@ -159,6 +166,44 @@ class ScreensTest {
             view.stop()
         }
     }
+
+    /** A touch takes the thing of a slot to the button X; one that stays chooses which it is. */
+    @Test
+    fun shelf() {
+        val moment = moments.firstOrNull { it.name.startsWith("full") }
+        assumeTrue(moment != null)
+        val game = Saved(moment!!)
+        Texts.language = "es"
+        val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
+        view.art = Art(game, null, true).apply { refine() }
+        activity.setContentView(view)
+        view.start()
+        Thread.sleep(700)
+        shadowOf(Looper.getMainLooper()).idle()
+        shoot(view, 1240, 1080, "x")
+        touch(view, 196f, 152f)
+        touch(view, 260f, 152f)
+        assertEquals(listOf(0, 1), Quiet.taken)
+        view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 260f * 4, 152f * 4, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        view.dispatchTouchEvent(MotionEvent.obtain(0, 600, MotionEvent.ACTION_UP, 260f * 4, 152f * 4, 0))
+        assertEquals(2, Quiet.taken.size)
+        shoot(view, 1240, 1080, "hueco-elegir")
+        touch(view, 50f, 42f)  // the second of the bag
+        shoot(view, 1240, 1080, "x")
+        touch(view, 250f, 141f)
+        assertEquals(17, Quiet.kept(1))
+        shoot(view, 1240, 1080, "x")
+        touch(view, w0(view), 10f)
+        shoot(view, 1240, 1080, "hueco-rocas")
+        Quiet.keep(1, 0)
+        shoot(view, 1240, 1080, "hueco-vacio")
+        Quiet.keep(1, 19)
+        view.stop()
+    }
+
+    /** Where the magic rocks are told, at the left of the gems. */
+    private fun w0(view: View) = view.width / 4f - 62
 
     /** Every hint of the guide is read whole, also the longest, with what it warns of. */
     @Test

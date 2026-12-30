@@ -282,6 +282,26 @@ class GameActivityTest {
         assertTrue(said().none { it.startsWith("act") })
     }
 
+    /** The two things at the sides of the button X: they go to it with a button, and are never taken off by it. */
+    @Test
+    fun twoThingsAtHand() {
+        withGame()
+        key(a)
+        panelReads()
+        said()
+        fun ask(button: Button): List<String> {
+            game.runOnUiThread { game.javaClass.getDeclaredMethod("touched", Button::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(game, button, true) }
+            settle()
+            return said().filter { it.startsWith("act") }
+        }
+        assertTrue(ask(Button.ITEM_1).isEmpty())
+        game.keep(0, 48)
+        game.keep(1, 50)
+        assertEquals(listOf("act 1 48"), ask(Button.ITEM_1))
+        assertTrue("there is none left", ask(Button.ITEM_2).isEmpty())
+        assertEquals(48, game.kept(0))
+    }
+
     @Test
     fun howHardAndHowBigTheLetters() {
         assertTrue(said().containsAll(listOf("letters 74", "climb 1")))

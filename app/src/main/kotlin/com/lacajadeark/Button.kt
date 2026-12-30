@@ -22,6 +22,8 @@ enum class Button(val bit: Int, val label: Say?, val key: Int) {
     MENU(-1, Say.MENU, KeyEvent.KEYCODE_BUTTON_L2),
     SPELL(-1, Say.SPELL, KeyEvent.KEYCODE_BUTTON_THUMBR),
     WEAPON(-1, Say.SWAP_WEAPON, 0),
+    ITEM_1(-1, Say.ITEM_1, 0),
+    ITEM_2(-1, Say.ITEM_2, 0),
     QUICK_SAVE(-1, Say.QUICK_SAVE, 0),
     QUICK_LOAD(-1, Say.QUICK_LOAD, 0);
 

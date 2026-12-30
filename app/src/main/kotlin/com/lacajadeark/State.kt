@@ -29,6 +29,11 @@ class State(
     val flags: String = "",
     /** In the world below. */
     val under: Boolean = false,
+    /** How much of this level is done, in hundredths. */
+    val done: Int = 0,
+    /** Magic rocks to make spells with, and how many of the [ROCKS] that lie about have been taken. */
+    val rocks: Int = 0,
+    val rocksFound: Int = 0,
 ) {
     /** In pixels of the game, but the size: blocks of 16. The room is what the camera may show. */
     data class Area(val print: Long, val width: Int, val height: Int, val x: Int, val y: Int, val left: Int, val right: Int, val top: Int, val bottom: Int)
@@ -42,9 +47,11 @@ class State(
     fun name(id: Int) = things.firstOrNull { it.id == id }?.name
 
     companion object {
+        const val ROCKS = 73
+
         fun of(text: String): State {
             var language = "es"
-            var s = List(12) { 0 }
+            var s = List(15) { 0 }
             var area: Area? = null
             var place = ""
             var worn = List(3) { 0 }
@@ -57,7 +64,7 @@ class State(
                 fun number(i: Int) = f.getOrNull(i)?.toIntOrNull() ?: 0
                 when (f[0]) {
                     "l" -> language = f.getOrElse(1) { "es" }
-                    "s" -> s = List(12) { number(it + 1) }
+                    "s" -> s = List(15) { number(it + 1) }
                     "m" -> area = Area(f.getOrNull(1)?.toLongOrNull() ?: 0, number(2), number(3), number(4), number(5), number(6), number(7), number(8), number(9))
                     "n" -> place = f.getOrElse(1) { "" }
                     "k" -> seen = f.getOrElse(1) { "" }
@@ -71,7 +78,7 @@ class State(
             if (s[1] == 1) area = area?.let { a -> if (a.width > 0 && a.height > 0) a.copy(x = a.x.mod(a.width * 16), y = a.y.mod(a.height * 16)) else null }
             return State(
                 language, s[0] == 1, s[1] == 1, s[2] == 1, s[3] == 1, s[4], s[5], s[6], s[8], s[9], s[10],
-                area?.takeIf { it.width in 1..512 && it.height in 1..512 }, place, worn[0], worn[1], worn[2], values, things, seen, flags, s[11] == 1,
+                area?.takeIf { it.width in 1..512 && it.height in 1..512 }, place, worn[0], worn[1], worn[2], values, things, seen, flags, s[11] == 1, s[12], s[13], s[14],
             )
         }
     }

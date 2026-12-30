@@ -40,6 +40,7 @@ struct Tables {
   uint32_t chests;             // a word for each map, in bank D9
   uint32_t castScript;         // where the game's menu sends who casts a spell
   uint32_t logo, logoPalette;  // the name of the game on its title
+  uint32_t common, rockColors;  // the drawings that are always there, and the colours of the magic rocks
   uint32_t mixes;              // a word for each way of putting the layers together, in its bank: the four registers of each
 };
 
@@ -47,12 +48,12 @@ inline const Tables kSpanishTables = {
     0xD28360, {0xD2C5F0, 0xD2CFA2}, 0xD9FDBE, 0xF3DFC0, 0xCDBA61,
     0xF3E489, 0xECF824, 0xF2B215, 0xF3E8BF, 0xF1EA17, 0xF1EAB7,
     0xF3E569, 0xF0932E, 0xF3868C, 0xF48FD0,
-    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA, 0x99C2D4};
+    0xD28D32, 0xCDBA61, 0xC5F6BD, 0xD9D87F, 0x8DD938, 0xF80C02, 0xFD0FFA, 0xEBF059, 0xF4911A, 0x99C2D4};
 inline const Tables kEnglishTables = {
     0xD283A4, {0xD2C793, 0xD2D2BB}, 0xCDB92A, 0xF3DFB2, 0xCDBB5B,
     0xF2FF15, 0xECF824, 0xF2B215, 0xF3E7D1, 0xF1E9A1, 0xF1EA41,
     0xF3E47B, 0xF0932E, 0xF3867E, 0xF48F71,
-    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5, 0x99C2AE};
+    0xD28EA4, 0xCDBB5B, 0xC5F68A, 0xD9D859, 0x8DD95A, 0xF80000, 0xFD0EC5, 0xEBF02F, 0xF490BB, 0x99C2AE};
 
 class Rom {
  public:
@@ -277,6 +278,23 @@ class Rom {
           const int p = pixel4([&](int k) { return tiles[at + k]; }, x % 8, y % 8);
           if (p) out.rgba[(top + y) * 160 + left + x] = c[p];
         }
+      }
+    }
+    return out;
+  }
+
+  /// A magic rock as it lies about, 16x16: a half, the same one the other way round, and a spark of its own on the right.
+  Picture rock() const {
+    const Bytes tiles = unpack(tables().common);
+    if (tiles.size() < 0x2000) return {};
+    std::vector<uint32_t> c(16, 0);
+    colors(c, tables().rockColors, 0, 16);
+    Picture out{16, 16, std::vector<uint32_t>(16 * 16, 0)};
+    const struct { int tile, x, y; bool turned; } parts[] = {{0x29, 0, 0, false}, {0x39, 0, 8, false}, {0x29, 7, 0, true}, {0x39, 7, 8, true}, {0x63, 9, 0, false}};
+    for (const auto& part : parts) {
+      for (int i = 0; i < 64; ++i) {
+        const int p = pixel4([&](int k) { return tiles[part.tile * 32 + k]; }, part.turned ? 7 - i % 8 : i % 8, i / 8);
+        if (p) out.rgba[(part.y + i / 8) * 16 + part.x + i % 8] = c[p];
       }
     }
     return out;

@@ -41,6 +41,21 @@ class Game {
     return need > experience() ? need - experience() : 0;
   }
 
+  /// How much of this level is done, in hundredths.
+  int done() const {
+    const uint32_t from = rom_.bcd(rom_.tables().levels + 11 * (level() - 1), 3), need = rom_.bcd(rom_.tables().levels + 11 * level(), 3);
+    if (need <= from || experience() <= from) return 0;
+    return (int)std::min<uint32_t>(100, (experience() - from) * 100 / (need - from));
+  }
+  /// Magic rocks that have not been made into anything.
+  int rocks() const { return (int)bcd(0x7ED, 2); }
+  /// Of those that lie about, the ones taken: each has a flag from $900 on.
+  int rocksFound() const {
+    int n = 0;
+    for (int i = 0; i < 0x68; ++i) n += flag(0x900 + i);
+    return n;
+  }
+
   /// The record of who is played, 0 when there is none.
   int player() const {
     const int a = word(0xDEA);

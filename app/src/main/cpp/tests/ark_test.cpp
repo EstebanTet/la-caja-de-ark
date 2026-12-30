@@ -131,6 +131,18 @@ void real(const char* path) {
   }
   assert((int)songs.length(3).once == 105 && songs.length(3).loops && !songs.length(58).loops);
   std::printf("%d plans, %d of towns\n", plans, towns);
+  // The magic rocks: 73 lie about, each with a flag of its own, and there is a drawing of them.
+  {
+    const Picture rock = r.rock();
+    assert(rock.w == 16 && std::count_if(rock.rgba.begin(), rock.rgba.end(), [](uint32_t c) { return c && (c >> 16 & 255) > (c & 255); }) > 60);
+    assert(!rock.rgba[0] && !rock.rgba[255]);
+    Bytes ram(0x20000, 0);
+    ram[0x7ED] = 0x12, ram[0x7EE] = 1, ram[0x7E0 + 9] = 2, ram[0x656] = 1, ram[0x691] = 0;
+    const Game g(r, ram.data());
+    assert(g.rocks() == 112 && g.rocksFound() == 1 && g.flag(0x949) && g.done() == 0);
+    ram[0x690] = 0x15;
+    assert(g.done() > 0 && g.done() < 100);
+  }
   // In the woods the crowns stand before the snow. The mist of a town in ruins and its light do not.
   assert(r.among(0x172) && r.among(0x189) && !r.among(0x1A5) && !r.among(0x47) && !r.among(0x87));
   {

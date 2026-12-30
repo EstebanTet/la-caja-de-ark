@@ -14,6 +14,8 @@ Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor c
 ## El menú
 
 Es uno solo: Select no llega al juego si ya se tiene la caja. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
+Rocas Mágicas: las que quedan, en `$07ED` (BCD, hasta 999). Las 73 que hay por los mapas son del guion `$84DD63` (`$84DD38` en inglés), y cada una enciende su bandera desde la `$900`.
+Cómo se mezclan las capas de cada mapa: el segundo byte de la lista de quién hay (6 bits) lleva a `$99:C2D4` (`$99:C2AE`), con los registros `$212C`, `$212D`, `$2130` y `$2131`. En vivo, en `$0468`.
 Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden: siempre se busca por número.
 
 ## Mundo en HD
