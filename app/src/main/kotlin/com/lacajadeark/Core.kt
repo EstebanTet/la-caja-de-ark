@@ -21,6 +21,9 @@ interface Game {
 
     /** The plan of the place, see [Plan] and cpp/ark_plan.h. Not from the main thread. */
     fun plan(): String = ""
+
+    /** For the museum: the movements of "actor:<set>", see [Movement], or what "monster:<number>" is worth: level, life, experience and gems. */
+    fun about(name: String): String = ""
 }
 
 /** The emulator, cpp/emu.cpp. */
@@ -79,6 +82,7 @@ object Core : Game, Sound {
     @JvmStatic private external fun game(): String
     @JvmStatic private external fun tell(thing: Int): String
     @JvmStatic private external fun paths(): String
+    external override fun about(name: String): String
     @JvmStatic private external fun pixels(name: String): ByteArray?
 
     @JvmStatic external fun shadersAvailable(): Boolean

@@ -174,7 +174,7 @@ class GameActivityTest {
     fun twoLanguages() {
         withGame("es")
         assertEquals("es", Texts.language)
-        down(2)
+        down(3)
         key(a)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("en", Texts.language)
@@ -186,7 +186,7 @@ class GameActivityTest {
     @Test
     fun anotherButton() {
         withGame()
-        down(2)
+        down(3)
         key(a)
         down(9)
         key(a)
@@ -195,6 +195,7 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_BUTTON_Y)
         key(b)
         key(b)
+        key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(a)
@@ -423,7 +424,7 @@ class GameActivityTest {
         val border = views().filterIsInstance<BorderView>().single()
         assertTrue(pad.asleep)
         // Options, that begin with the buttons on the screen: always.
-        down(2)
+        down(3)
         key(a)
         down(1)
         key(a)
@@ -470,6 +471,7 @@ class GameActivityTest {
         key(b)
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_UP)
         said()
         key(a)
         panelReads()
@@ -488,7 +490,7 @@ class GameActivityTest {
         control.start().resume()
         settle()
         assertTrue("theme terranigma-es.sfc" in said())
-        down(2)
+        down(3)
         key(a)
         down(3)
         key(a)
@@ -525,17 +527,57 @@ class GameActivityTest {
         assertEquals("play -1 0", said().last())
         assertTrue(views().none { it is PlayerView })
         // Whoever wants no music in the menu has it here all the same, and only here.
-        down(1)
+        down(2)
         key(a)
         down(3)
         key(a)
         key(b)
         said()
         key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_UP)
         key(a)
         assertTrue(said().let { it.first() == "theme terranigma-es.sfc" && it.last().startsWith("play 29") })
         key(b)
         assertEquals("stop", said().last())
+    }
+
+    /** The museum: in and out of its halls with the pad, the system's gesture and the finger; and what one has seen is kept. */
+    @Test
+    fun theMuseum() {
+        withGame()
+        fun museum() = views().filterIsInstance<MuseumView>().singleOrNull()
+        down(2)
+        key(a)
+        assertEquals(android.view.View.GONE, views().filterIsInstance<MenuView>().single().visibility)
+        key(a)
+        assertEquals(Hall.PEOPLE, museum()!!.hall)
+        key(r1)
+        assertEquals(Hall.MONSTERS, museum()!!.hall)
+        key(a)
+        assertEquals(null, museum()!!.piece)  // nothing has been found yet
+        key(KeyEvent.KEYCODE_BUTTON_L1)
+        key(a)
+        assertEquals("Ark", museum()!!.piece!!.name)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("Ark", museum()!!.piece!!.name)
+        repeat(3) { key(b) }
+        assertEquals(null, museum())
+        assertEquals(android.view.View.VISIBLE, views().filterIsInstance<MenuView>().single().visibility)
+
+        control.get().travelled(State(language = "es", map = 0x0F, seen = "2"))
+        key(a)
+        key(a)
+        key(a)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("Yomi", museum()!!.piece!!.name)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("Naomi", museum()!!.piece!!.name)
+        control.pause().stop()
+        control.start().resume()
+        settle()
+        assertEquals("Naomi", museum()!!.piece!!.name)
+        val kept = Travels(java.io.File(control.get().filesDir, "travels-es"))
+        assertTrue(0x0F in kept && 0x101 in kept && 0x100 !in kept && 0x13 in kept)
     }
 
     @Test

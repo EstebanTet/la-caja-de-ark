@@ -1422,6 +1422,23 @@ Java_com_lacajadeark_Core_tell(JNIEnv* env, jclass, jint thing) {
   return env->NewStringUTF(g_art ? ark::describe(g_art->rom, thing).c_str() : "");
 }
 
+// For the museum, see ark_museum.h: "actor:<set>" or "monster:<number>".
+JNIEXPORT jstring JNICALL
+Java_com_lacajadeark_Core_about(JNIEnv* env, jclass, jstring name) {
+  std::shared_ptr<const Art> art;
+  {
+    std::lock_guard<std::mutex> lock(g_artMutex);
+    art = g_art;
+  }
+  const char* c = env->GetStringUTFChars(name, nullptr);
+  const std::string what = c;
+  env->ReleaseStringUTFChars(name, c);
+  std::string out;
+  if (art && what.rfind("actor:", 0) == 0) out = ark::Actors(art->rom).about(std::atoi(what.c_str() + 6));
+  if (art && what.rfind("monster:", 0) == 0) out = ark::Actors(art->rom).monster(std::atoi(what.c_str() + 8));
+  return env->NewStringUTF(out.c_str());
+}
+
 // The plan of where the game is, see ark_plan.h. Not from the main thread.
 JNIEXPORT jstring JNICALL
 Java_com_lacajadeark_Core_paths(JNIEnv* env, jclass) {

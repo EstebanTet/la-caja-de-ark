@@ -114,3 +114,10 @@ Con el juego ya en su pantalla de partidas (`playTheme`), `SongPlayer` duerme la
 - Para ir hacia atrás se guarda un estado cada 5 s; hacia delante se emula sin sonido, unas quince veces más rápido que lo normal en el ordenador.
 - Los títulos son nuestros, por el sitio o la escena donde suena cada una (`Jukebox.kt`); las carátulas se dibujan de la ROM. Fuera quedan la 0 (silencio) y la 56 (medio segundo).
 - `Jukebox` decide el orden y no sabe nada de Android; `PlayerView` lo pinta. Fuera de la vista se para.
+
+## El museo
+
+- `ark_museum.h` lee de la ROM a todos los que se mueven: 521 registros en tres bloques, cada uno con sus movimientos, dibujos y colores. Algunos comparten lo del vecino y solos no se pueden pintar; en `Museum.kt` van los que sí.
+- La fila de datos de un monstruo (nivel, vida, experiencia, gemas) sale de la tabla del juego. Los textos y los nombres que el juego no da son nuestros.
+- «Descubierto» es haber estado en uno de los mapas de la ficha. El juego apunta los que ha pisado desde el $100 (línea `k` del panel); de los de antes, que son los pueblos, lo apunta la aplicación mientras se juega (`Travels`, un archivo por idioma). Con una partida empezada en otra versión, los pueblos ya visitados se llenan al volver a pasar.
+- Nada se guarda dibujado: cada imagen se hace al mirarla, primero como es y luego aumentada.

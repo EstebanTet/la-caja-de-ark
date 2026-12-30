@@ -86,9 +86,12 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     // ---- what the thread brings ----
 
     /** [chart]: the place where one is. [names]: those of the last world that was seen. */
-    private class Pictures(val hero: Bitmap?, val world: Bitmap?, val chart: Chart?, val names: Chart?)
+    private class Pictures(val hero: Bitmap?, val world: Bitmap?, val worldTimes: Int, val chart: Chart?, val names: Chart?)
 
-    @Volatile private var pictures = Pictures(null, null, null, null)
+    /** Somebody has been somewhere. Not on the main thread. */
+    @Volatile var onTravel: (State) -> Unit = {}
+
+    @Volatile private var pictures = Pictures(null, null, 1, null, null)
     private var worldAt = 0 to 0
     private var thread: HandlerThread? = null
     private var asker: Handler? = null
@@ -118,6 +121,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         private var drawnAt = 0L
         private var world: Bitmap? = null
         private var worldAsIs: Bitmap? = null
+        private var worldTimes = 1
         private var hero: Bitmap? = null
         private var heroAsIs: Bitmap? = null
         private var worldAt = 0 to 0
@@ -134,6 +138,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             val s = State.of(text)
             var news = text != last
             last = text
+            if (news && s.playing && s.area != null) onTravel(s)
             if (s.playing && worldOf != s.language) {
                 worldOf = s.language
                 world = null
@@ -152,7 +157,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 drawnAt = SystemClock.uptimeMillis()
                 if (picture != null && !picture.sameAs(worldAsIs)) {
                     worldAsIs = picture
-                    world = game.large("world", 2) ?: picture
+                    val large = game.large("world", 2)
+                    worldTimes = if (large != null) 2 else 1
+                    world = large ?: picture
                     worldAt = a.x to a.y
                     write(worldFile(s.language), world ?: picture)
                 }
@@ -167,7 +174,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 news = true
             }
             if (!news) return
-            val brought = Pictures(hero, world, chart, names)
+            val brought = Pictures(hero, world, worldTimes, chart, names)
             val at = worldAt
             post {
                 if (s.map != state.map) dragged = null
@@ -201,12 +208,13 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             world = BitmapFactory.decodeFile(file.path) ?: return
             File("${file.path}.names").takeIf { it.exists() }?.let { names = Plan.of(it.readText())?.let { plan -> Chart(plan, game, null) } }
             val at = File("${file.path}.at").takeIf { it.exists() }?.readText()?.split(' ')?.mapNotNull { it.toIntOrNull() } ?: return
-            if (at.size == 2) worldAt = at[0] to at[1]
+            if (at.size >= 2) worldAt = at[0] to at[1]
+            worldTimes = at.getOrNull(2) ?: 1
         }
 
         private fun write(file: File, picture: Bitmap) {
             file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            File("${file.path}.at").writeText("${worldAt.first} ${worldAt.second}")
+            File("${file.path}.at").writeText("${worldAt.first} ${worldAt.second} $worldTimes")
         }
     }
 
@@ -381,7 +389,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         val chart = pictures.chart
         if (world) {
             if (picture != null && (a != null || !s.world)) {
-                val points = WORLD / picture.width  // of the game for each one of the picture
+                val points = 4f / pictures.worldTimes  // of the game for each one of the picture
                 drawMap(c, art, picture, points, RectF(0f, 0f, picture.width * points, picture.height * points), if (s.world && a != null) a.x to a.y else worldAt, if (wide) .034f else .05f)
             }
         } else if (chart != null) {
@@ -503,8 +511,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     private fun seaOf(world: Bitmap): Bitmap? {
         if (world === seaFrom) return sea
         seaFrom = world
-        val size = (16 * world.width / WORLD).toInt()
-        if (size < 1) return null.also { sea = null }
+        val size = 4 * pictures.worldTimes
         val w = world.width / size
         val h = world.height / size
         fun block(x: Int, y: Int) = IntArray(size * size).also { world.getPixels(it, 0, size, x * size, y * size, size, size) }
@@ -851,8 +858,6 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         const val LEAST_W = 310f
 
         /** Pixels of a block in the picture of the world. */
-        /** Points of the game that a world is wide. */
-        private const val WORLD = 4096f
         const val LEAST_H = 270f
         const val TITLE = "La Caja de Ark"
         private const val EVERY_MS = 100L

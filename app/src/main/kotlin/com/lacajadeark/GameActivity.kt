@@ -69,6 +69,7 @@ class GameActivity : Activity(), PanelView.Actions {
         // The lists come over the menu of the game, and go back to it.
         menu = MenuView(this).apply { onClose = { if (board.open) closeAll() else closeMenu() } }
         over = PanelView(this, Core, ::worldFile, this).apply {
+            onTravel = ::travelled
             over = true
             visibility = View.GONE
         }
@@ -185,7 +186,7 @@ class GameActivity : Activity(), PanelView.Actions {
             panel?.view?.art = it
             thread(name = "fine art") {
                 it.refine()
-                runOnUiThread { for (v in listOf(menu, border, pad, over, panel?.view, player)) v?.invalidate() }
+                runOnUiThread { for (v in listOf(menu, border, pad, over, panel?.view, player, museum)) v?.invalidate() }
             }
         }
         border.border = side
@@ -229,6 +230,7 @@ class GameActivity : Activity(), PanelView.Actions {
                     add(MenuView.Row(Texts(Say.START)) { play(null) })
                     if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { listLoad() })
                     add(MenuView.Row(Texts(Say.MUSIC_BOX)) { openPlayer() })
+                    add(MenuView.Row(Texts(Say.MUSEUM)) { openMuseum() })
                     add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
                 }
                 add(MenuView.Row(Texts(Say.EXIT)) { finish() })
@@ -287,6 +289,38 @@ class GameActivity : Activity(), PanelView.Actions {
         menu.visibility = View.VISIBLE
         if (music) Core.play(-1, 0)
         hum()
+    }
+
+    // ---- the museum ----
+
+    private var museum: MuseumView? = null
+    private var curator: java.util.concurrent.ExecutorService? = null
+    private val travels = java.util.concurrent.ConcurrentHashMap<String, Travels>()
+
+    private fun travelsOf(language: String) = travels.getOrPut(language) { Travels(java.io.File(filesDir, "travels-$language")) }
+    fun travelled(where: State) = travelsOf(where.language).note(where.map, where.seen)
+
+    private fun openMuseum() {
+        val pictures = art ?: return
+        val now = language ?: return
+        if (museum != null || busy) return
+        // What is asked after leaving is no longer wanted.
+        val maker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(), java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
+        val view = MuseumView(this, pictures, Core, travelsOf(now), maker, ::closeMuseum)
+        view.aside = menu.aside
+        museum = view
+        curator = maker
+        root.addView(view, root.indexOfChild(pad), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        menu.visibility = View.GONE
+    }
+
+    private fun closeMuseum() {
+        val view = museum ?: return
+        museum = null
+        curator?.shutdownNow()
+        curator = null
+        root.removeView(view)
+        menu.visibility = View.VISIBLE
     }
 
     /** Only from [work]. */
@@ -442,6 +476,7 @@ class GameActivity : Activity(), PanelView.Actions {
         when {
             busy -> Unit
             player != null -> closePlayer()
+            museum != null -> if (museum?.back() == false) closeMuseum()
             waitingKey != null -> endWait()
             menu.isOpen -> menu.back()
             board.open -> if (!board.back()) closeMenu()
@@ -910,6 +945,21 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             return
         }
+        museum?.let { m ->
+            when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> m.move(0, -1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> m.move(0, 1)
+                KeyEvent.KEYCODE_DPAD_LEFT -> m.move(-1, 0)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> m.move(1, 0)
+                KeyEvent.KEYCODE_BUTTON_L1 -> m.turn(-1)
+                KeyEvent.KEYCODE_BUTTON_R1 -> m.turn(1)
+                else -> if (!again) when (key) {
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> m.activate()
+                    KeyEvent.KEYCODE_BUTTON_B -> if (!m.back()) closeMuseum()
+                }
+            }
+            return
+        }
         when (key) {
             KeyEvent.KEYCODE_DPAD_UP -> menu.move(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> menu.move(1)
@@ -983,7 +1033,7 @@ class GameActivity : Activity(), PanelView.Actions {
     // ---- the lower screen ----
 
     private class Panel(host: GameActivity, display: Display) : Presentation(host, display) {
-        val view = PanelView(context, Core, host::worldFile, host)
+        val view = PanelView(context, Core, host::worldFile, host).apply { onTravel = host::travelled }
 
         init {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -1101,6 +1151,7 @@ class GameActivity : Activity(), PanelView.Actions {
     override fun onDestroy() {
         val on = playing
         playing = false
+        curator?.shutdownNow()
         work.execute { if (on) Core.stop() else hush() }
         work.shutdown()
         super.onDestroy()

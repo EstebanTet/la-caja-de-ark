@@ -9,7 +9,7 @@ En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o N
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.7.0)
+## Qué hace ahora (0.8.0)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
@@ -26,6 +26,7 @@ en la consola, al momento: aquí no hay ni un gráfico suyo.
 - Pantalla ancha: donde la zona da para más, se ve en 16:9, con más terreno a los lados. Los sitios pequeños y las pantallas fijas siguen en 4:3. También se puede dejar siempre en 4:3.
 - En el menú de antes de jugar suena la música del propio juego (se quita en «Opciones»), y se maneja con mando, con el dedo o con los botones en la pantalla.
 - Caja de música: un reproductor con las 57 canciones y sintonías del juego, tocadas por su propio chip de sonido. Carátula de cada sitio, los ocho canales en directo, barra para ir a cualquier punto, repetir y mezclar.
+- Museo: cuatro salas (personajes, bestiario, lugares y el mundo real) que se llenan con lo que se descubre jugando. Cada personaje y cada monstruo se ve aumentado y con todos sus movimientos; los monstruos, con su nivel, vida, experiencia y gemas.
 - Diez marcos dibujados para las escenas de 4:3, y trece sencillos hechos con lo que hay en el juego. Se ven puestos mientras se eligen.
 - Traer y sacar la partida del cartucho (`.srm`).
 
@@ -34,7 +35,8 @@ La caja original sigue en «Más», para el plano de las torres y los libros de 
 
 ## Qué falta
 
-- Modo «Arranged», museo e ilustraciones.
+- Modo «Arranged».
+- Las láminas de «El mundo real» (de dominio público). La lista de las que hacen falta y cómo ponerlas, en [docs/LAMINAS.md](docs/LAMINAS.md).
 
 ## Otros proyectos
 

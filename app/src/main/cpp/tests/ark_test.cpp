@@ -95,6 +95,21 @@ void real(const char* path) {
   assert(planner.plan(0x10, none).name == (es ? "Krista" : "Crysta"));
   const Plan tower = planner.plan(0x101, none);
   assert(!tower.town && tower.rooms.size() > 2 && !tower.links.empty());
+  // Who lives there: all of them can be drawn, and the knight with the shield is worth what it is.
+  const Actors actors(r);
+  assert(actors.monster(39) == "24\t170\t59\t57");
+  int drawn = 0;
+  for (int set = -6; set < Actors::kSets; ++set) {
+    const auto moves = actors.movements(set);
+    for (size_t m = 0; m < moves.size(); m += 7) {
+      if (moves[m].frames.empty()) continue;
+      const Picture p = actors.picture(set, (int)m, 0);
+      assert(p.w == moves[m].w && p.h == moves[m].h && p.rgba.size() == (size_t)p.w * p.h);
+      drawn += std::any_of(p.rgba.begin(), p.rgba.end(), [](uint32_t c) { return c != 0; });
+    }
+  }
+  std::printf("%d movements\n", drawn);
+  assert(drawn > 500 && actors.picture(999, 0, 0).w == 0 && actors.about(-9).empty());
   // Every song fits in the sound chip and has an end or a way round; the one of the village goes round after 105 s.
   const Songs songs(r);
   for (int i = 1; i < Songs::kSongs; ++i) {

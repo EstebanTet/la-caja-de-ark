@@ -5,6 +5,7 @@
 #include <cstdlib>
 
 #include "ark_hands.h"
+#include "ark_museum.h"
 
 namespace ark {
 
@@ -17,6 +18,7 @@ namespace ark {
 ///   "n", name of the place as the game gives it, if it does
 ///   "a", thing, weapon and armour in use
 ///   "v", attack of the weapon, defence of the armour, strength, defence and luck of who wears them
+///   "k", the maps from $100 to $47F where one has been: a digit for each four, the first map in the lowest bit
 ///   "i", page (0 things, 1 weapons, 2 armour, 3 spells), place in it, number, how many, name
 inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light) {
   const Game g(rom, ram);
@@ -34,6 +36,13 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
   if (light > 11) {  // halfway from one place to another nothing of this goes together
     line('m', {(long)g.mapPrint(vram), g.width(), g.height(), g.word(p), g.word(p + 2), g.word(0x874), g.word(0x878), g.word(0x876), g.word(0x87A)});
   }
+  out += "k\t";
+  for (int map = 0x100; map < 0x480; map += 4) {
+    int four = 0;
+    for (int i = 0; i < 4; ++i) four |= g.visited(map + i) << i;
+    out += "0123456789ABCDEF"[four];
+  }
+  out += '\n';
   if (!g.world()) out += "n\t" + g.place() + '\n';
   line('a', {g.byte(0x648), g.byte(0x64A), g.byte(0x64C)});
   line('v', {g.word(0x659), g.word(0x65B), g.word(0x662), g.word(0x65F), g.byte(0x661)});
@@ -50,12 +59,14 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
 }
 
 /// "ground:<map>:<column>:<row>:<columns>:<rows>:<points a block>": a part of a map as the story has left it.
+/// "actor:<set>:<movement>:<picture>", see ark_museum.h.
 /// "scene:<map>:<column>:<row>:<columns>:<rows>", "icon:<number>", "font", "box", "spells", "parchment", "roll"; "area", "world" and "hero" need the game.
 inline Picture panelPicture(const Rom& rom, const std::string& name, const Bytes& ram, const Bytes& vram) {
   if (!rom.ok()) return {};
   if (name.rfind("icon:", 0) == 0) return rom.icon(std::atoi(name.c_str() + 5));
   int at[6];
   if (std::sscanf(name.c_str(), "scene:%d:%d:%d:%d:%d", at, at + 1, at + 2, at + 3, at + 4) == 5) return rom.scenery(at[0], at[1], at[2], at[3], at[4]);
+  if (std::sscanf(name.c_str(), "actor:%d:%d:%d", at, at + 1, at + 2) == 3) return Actors(rom).picture(at[0], at[1], at[2]);
   if (std::sscanf(name.c_str(), "ground:%d:%d:%d:%d:%d:%d", at, at + 1, at + 2, at + 3, at + 4, at + 5) == 6 && ram.size() >= 0x20000 && (at[5] == 4 || at[5] == 8 || at[5] == 16)) {
     const Game g(rom, ram.data());
     return rom.scenery(at[0], at[1], at[2], at[3], at[4], at[5], [&](int n) { return n >= 0 && n < 0x800 && g.flag(n); });

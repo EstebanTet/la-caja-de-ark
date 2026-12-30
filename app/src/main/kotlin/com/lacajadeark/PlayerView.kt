@@ -103,17 +103,7 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
     private val most get() = maxOf(0f, Track.entries.size * ROW - listTall)
 
     override fun onDraw(canvas: Canvas) {
-        // The hall of the Box, as in the menu it comes from.
-        val whole = height / 270f
-        canvas.save()
-        canvas.scale(whole, whole)
-        val w = width / whole
-        canvas.save()
-        canvas.scale(1.5f, 1.5f)
-        art.hall(canvas, 0f, w / 1.5f, 0f, true, 216f)
-        canvas.restore()
-        art.fill(canvas, 0x90000000.toInt(), 0f, 0f, w, 270f)
-        canvas.restore()
+        art.backdrop(canvas, width, height)
 
         val room = width - 2 * aside()
         high = height / (room / LEAST) >= TALL + MORE - 30
@@ -139,14 +129,14 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
             art.fill(c, Art.GOLDS[1], x + dx, y + dy, x + dx + 3, y + dy + 3)
         }
         art.centred(c, Texts(Say.MUSIC_BOX), x + CABINET / 2, y + 11, Art.Ink.CREAM)
-        button(c, Part.BACK, x + 18, y + 9, x + 38, y + 27, BACK, 1f, false)
+        button(c, Part.BACK, x + 18, y + 9, x + 38, y + 27, BACK_ICON, 1f, false)
 
         val x0 = x + 14
         val y0 = y + 32
         val x1 = x + CABINET - 14
         val right = if (high) x1 else x0 + 128
         val under = y0 + (right - x0) * 7 / 8
-        frame(c, x0, y0, right, under)
+        art.frame(c, x0, y0, right, under)
         val t = box.track
         if (pictured != t) {
             pictured = t
@@ -157,11 +147,11 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
         if (high) pipes(c, x0, under + 8, x1, y0 + 112 + MORE) else pipes(c, right + 8, y0, x1, under)
         y += tall - TALL
 
-        frame(c, x0, y + 152, x1, y + 170)
-        clip(c, x0 + 2, y + 152, x1 - 2, y + 170) { art.centred(c, t.title, (x0 + x1) / 2, y + 153, Art.Ink.GOLD) }
+        art.frame(c, x0, y + 152, x1, y + 170)
+        c.within(x0 + 2, y + 152, x1 - 2, y + 170) { art.centred(c, t.title, (x0 + x1) / 2, y + 153, Art.Ink.GOLD) }
 
         bar.set(x0, y + 178, x1, y + 184)
-        frame(c, bar.left, bar.top, bar.right, bar.bottom)
+        art.frame(c, bar.left, bar.top, bar.right, bar.bottom)
         val at = bar.left + (if (pulled >= 0) pulled else box.shown.toFloat() / maxOf(1, box.end)).coerceIn(0f, 1f) * bar.width()
         art.fill(c, Art.GOLDS[2], bar.left, bar.top, at, bar.bottom)
         art.fill(c, Art.GOLDS[1], bar.left, bar.top, at, bar.top + 2)
@@ -191,21 +181,8 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
 
     private fun clock(ms: Int) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
-    private fun frame(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
-        art.edge(c, DARK, x0 - 2, y0 - 2, x1 + 2, y1 + 2)
-        art.edge(c, Art.rgb(214, 168, 84), x0 - 1, y0 - 1, x1 + 1, y1 + 1)
-        art.fill(c, Art.rgb(24, 16, 14), x0, y0, x1, y1)
-    }
-
-    private inline fun clip(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, draw: () -> Unit) {
-        c.save()
-        c.clipRect(x0, y0, x1, y1)
-        draw()
-        c.restore()
-    }
-
     private fun pipes(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
-        frame(c, x0, y0, x1, y1)
+        art.frame(c, x0, y0, x1, y1)
         val step = (x1 - x0 - 2) / 8
         val rows = ((y1 - y0 - 4) / 4).toInt()
         for (i in 0 until 8) {
@@ -225,16 +202,7 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
     }
 
     private fun button(c: Canvas, part: Part, x0: Float, y0: Float, x1: Float, y1: Float, icon: List<String>, dot: Float, lit: Boolean) {
-        val down = held == part
-        art.wood(c, x0, y0, x1, y1, chosen = lit || down)
-        val x = Math.round((x0 + x1 - icon[0].length * dot) / 2).toFloat()
-        val y = Math.round((y0 + y1 - icon.size * dot) / 2).toFloat() + if (down) 1 else 0
-        for (shadow in listOf(true, false)) icon.forEachIndexed { j, row ->
-            row.forEachIndexed { i, on ->
-                val by = if (shadow) dot / 2 else 0f
-                if (on == '#') art.fill(c, if (shadow) DARK else if (lit) Art.GOLDS[0] else Art.Ink.CREAM.light, x + i * dot + by, y + j * dot + by, x + (i + 1) * dot + by, y + (j + 1) * dot + by)
-            }
-        }
+        art.button(c, x0, y0, x1, y1, icon, dot, lit, held == part)
         parts.getOrPut(part) { RectF() }.set(x0, y0, x1, y1)
     }
 
@@ -242,7 +210,7 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
         art.parchment(c, x0, y0, x1, y0 + tall)
         list.set(x0 + 24, y0 + 25, x1 - 24, y0 + 25 + listTall)
         scroll = scroll.coerceIn(0f, most)
-        clip(c, list.left, list.top, list.right, list.bottom) {
+        c.within(list.left, list.top, list.right, list.bottom) {
             for (t in Track.entries) {
                 val y = list.top + t.ordinal * ROW - scroll
                 if (y > list.bottom || y + ROW < list.top) continue
@@ -346,8 +314,6 @@ class PlayerView(context: Context, val box: Jukebox, private val art: Art, priva
         const val ROW = 18f
         const val MORE = 116f
         const val TIMES = 196f
-        val DARK = Art.rgb(40, 20, 16)
-        val BACK = listOf("...#....", "..##....", ".#######", "########", ".#######", "..##....", "...#....")
         val PLAY = listOf("##......", "####....", "######..", "########", "######..", "####....", "##......")
         val PAUSE = listOf("###..###", "###..###", "###..###", "###..###", "###..###", "###..###", "###..###")
         val NEXT = listOf("#...#..#", "##..##.#", "###.####", "########", "###.####", "##..##.#", "#...#..#")

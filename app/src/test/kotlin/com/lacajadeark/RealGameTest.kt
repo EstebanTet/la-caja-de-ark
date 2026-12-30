@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.Surface
 import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -39,6 +40,90 @@ class RealGameTest {
 
     private fun save(picture: Bitmap?, name: String) = System.getenv("ARK_SHOTS")?.let { dir ->
         File(dir, name).outputStream().use { picture!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Every piece of the museum has its picture and its movements, and what is told of it fits, in both languages and all shapes. */
+    @Test
+    fun museum() {
+        assumeTrue(real != null)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val all = Travels(File(activity.cacheDir, "all").apply { writeText("f".repeat(288)) })
+        val some = Travels(File(activity.cacheDir, "some")).apply { note(0x115, "2".repeat(8) + "f".repeat(30)) }
+        var fine = false
+        val game = object : Game by Core {
+            override fun large(name: String, times: Int) = if (fine) Core.large(name, times) else null
+        }
+        for (language in listOf("en", "es")) {
+            assertEquals(language, Core.look(File(real, "$language.sfc").path))
+            Texts.language = language
+            val art = Art(Core, null, language == "es")
+            val began = System.nanoTime()
+            val took = HashMap<String, Long>()
+            for (hall in Hall.entries) for (p in hall.pieces) {
+                for (c in p.name + p.text) assertTrue("$c in ${p.name}", c == ' ' || art.has(c))
+                assertNotNull(p.name, Core.picture(p.picture))
+                for (set in p.sets) Movement.of(set, Core.about("actor:$set")).let { list ->
+                    assertTrue("${p.name} $set", list.isNotEmpty())
+                    for (m in list) for (i in m.times.indices) assertNotNull("${p.name} ${m.picture(i)}", Core.picture(m.picture(i)))
+                }
+                if (p.sets.isNotEmpty()) took["movements"] = System.nanoTime() - began
+                if (p.monster > 0) assertEquals(p.name, 4, Core.about("monster:${p.monster}").split('\t').size)
+            }
+            println("museum $language $took ${System.nanoTime() - began}")
+            for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("largo", 2400, 1080), Triple("4x3", 1440, 1080), Triple("cuadrado", 1240, 1080), Triple("mando", 2400, 1080))) {
+                fun shot(view: View, what: String) {
+                    // Only the shape counts for what is not looked at.
+                    val part = if (what == "x") 4 else 1
+                    fun draw(): Bitmap {
+                        view.measure(View.MeasureSpec.makeMeasureSpec(w / part, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h / part, View.MeasureSpec.EXACTLY))
+                        view.layout(0, 0, w / part, h / part)
+                        return Bitmap.createBitmap(w / part, h / part, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+                    }
+                    draw()
+                    repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
+                    val picture = draw()
+                    if (what != "x") save(picture, "museo-$language-$name-$what.png")
+                }
+                for (seen in listOf(all, some)) {
+                    if (name == "mando" || name == "4x3" || seen === some) if (language == "en") continue
+                    val view = MuseumView(activity, art, game, seen, { it.run() }, {})
+                    if (name == "mando") view.aside = { 500f * view.width / w }
+                    activity.setContentView(view)
+                    val how = if (seen === all) "todo" else "algo"
+                    shot(view, "$how")
+                    for (hall in Hall.entries) {
+                        view.activate()
+                        assertEquals(hall, view.hall)
+                        view.move(1, 1)
+                        shot(view, "$how-${hall.ordinal}")
+                        view.back()
+                        view.move(1, 0)
+                    }
+                    if (seen !== all) continue
+                    for (hall in Hall.entries) {
+                        view.activate()
+                        view.activate()
+                        for (p in hall.pieces) {
+                            assertEquals(p, view.piece)
+                            val shown = language == "es" && name == "thor" && p.name in listOf("Ark", "Caballero del escudo", "Perry", "Lhasa", "Loira")
+                            fine = shown
+                            if (shown) {
+                                view.turn(1)
+                                view.turn(-1)
+                            }
+                            shot(view, if (shown) "ficha-${hall.ordinal}-${p.name}" else "x")
+                            assertTrue("${p.name} $language $name", view.fits)
+                            if (p.sets.isNotEmpty()) assertTrue(p.name, view.movements.isNotEmpty())
+                            view.turn(1)
+                        }
+                        assertTrue(view.back())
+                        assertTrue(view.back())
+                        view.move(1, 0)
+                    }
+                    assertTrue(!view.back())
+                }
+            }
+        }
     }
 
     @Test

@@ -134,6 +134,9 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         }
     }
 
+    /** The game's font has it, with or without its accent. */
+    fun has(c: Char) = place(c) >= 0
+
     fun width(text: String): Float {
         if (font == null) return write.measureText(text)
         var x = 0

@@ -23,6 +23,8 @@ class State(
     /** Attack, defence of the armour, strength, defence and luck. */
     val values: List<Int> = List(5) { 0 },
     val things: List<Thing> = emptyList(),
+    /** The maps where one has been, see [Travels]. */
+    val seen: String = "",
 ) {
     /** In pixels of the game, but the size: blocks of 16. The room is what the camera may show. */
     data class Area(val print: Long, val width: Int, val height: Int, val x: Int, val y: Int, val left: Int, val right: Int, val top: Int, val bottom: Int)
@@ -41,6 +43,7 @@ class State(
             var place = ""
             var worn = List(3) { 0 }
             var values = List(5) { 0 }
+            var seen = ""
             val things = ArrayList<Thing>()
             for (line in text.lineSequence()) {
                 val f = line.split('\t')
@@ -50,6 +53,7 @@ class State(
                     "s" -> s = List(11) { number(it + 1) }
                     "m" -> area = Area(f.getOrNull(1)?.toLongOrNull() ?: 0, number(2), number(3), number(4), number(5), number(6), number(7), number(8), number(9))
                     "n" -> place = f.getOrElse(1) { "" }
+                    "k" -> seen = f.getOrElse(1) { "" }
                     "a" -> worn = List(3) { number(it + 1) }
                     "v" -> values = List(5) { number(it + 1) }
                     "i" -> things += Thing(number(1), number(2), number(3), number(4), f.getOrElse(5) { "" })
@@ -59,7 +63,7 @@ class State(
             if (s[1] == 1) area = area?.let { a -> if (a.width > 0 && a.height > 0) a.copy(x = a.x.mod(a.width * 16), y = a.y.mod(a.height * 16)) else null }
             return State(
                 language, s[0] == 1, s[1] == 1, s[2] == 1, s[3] == 1, s[4], s[5], s[6], s[8], s[9], s[10],
-                area?.takeIf { it.width in 1..512 && it.height in 1..512 }, place, worn[0], worn[1], worn[2], values, things,
+                area?.takeIf { it.width in 1..512 && it.height in 1..512 }, place, worn[0], worn[1], worn[2], values, things, seen,
             )
         }
     }
