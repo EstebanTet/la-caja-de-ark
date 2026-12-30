@@ -117,6 +117,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         private var map = -1
         private var drawnAt = 0L
         private var world: Bitmap? = null
+        private var worldAsIs: Bitmap? = null
+        private var hero: Bitmap? = null
+        private var heroAsIs: Bitmap? = null
         private var worldAt = 0 to 0
         private var worldOf = ""
         private var chart: Chart? = null
@@ -147,19 +150,24 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 print = a.print
                 map = s.map
                 drawnAt = SystemClock.uptimeMillis()
-                if (picture != null) {
-                    world = picture
+                if (picture != null && !picture.sameAs(worldAsIs)) {
+                    worldAsIs = picture
+                    world = game.large("world", 2) ?: picture
                     worldAt = a.x to a.y
-                    write(worldFile(s.language), picture)
+                    write(worldFile(s.language), world ?: picture)
                 }
                 news = true
             }
             if (a != null && s.world) worldAt = a.x to a.y
             if (a != null && page == Page.MAP && (!over || open) && (s.map != saidOf || SystemClock.uptimeMillis() - saidAt > PLAN_MS) && plan(s)) news = true
-            val hero = if (a != null && page == Page.MAP) game.picture("hero") else null
-            if (hero != null && !hero.sameAs(pictures.hero)) news = true
+            val now = if (a != null && page == Page.MAP) game.picture("hero") else null
+            if (now != null && !now.sameAs(heroAsIs)) {
+                heroAsIs = now
+                hero = game.large("hero") ?: now
+                news = true
+            }
             if (!news) return
-            val brought = Pictures(hero ?: pictures.hero, world, chart, names)
+            val brought = Pictures(hero, world, chart, names)
             val at = worldAt
             post {
                 if (s.map != state.map) dragged = null
@@ -373,7 +381,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         val chart = pictures.chart
         if (world) {
             if (picture != null && (a != null || !s.world)) {
-                val points = 4f  // of the game for each one of the picture
+                val points = WORLD / picture.width  // of the game for each one of the picture
                 drawMap(c, art, picture, points, RectF(0f, 0f, picture.width * points, picture.height * points), if (s.world && a != null) a.x to a.y else worldAt, if (wide) .034f else .05f)
             }
         } else if (chart != null) {
@@ -459,7 +467,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     private fun hero(c: Canvas, art: Art, x: Float, y: Float, size: Float) {
         val picture = pictures.hero ?: return
-        art.picture(c, picture, null, x - 16 * size, y - 36 * size, x + 16 * size, y + 4 * size, soft = false)
+        art.picture(c, picture, null, x - 16 * size, y - 36 * size, x + 16 * size, y + 4 * size, soft = picture.width > 32)
     }
 
     /** [points]: pixels of the game in each one of the picture. [room]: what is shown of it. [least]: points of the panel for each pixel of the game. */
@@ -495,13 +503,17 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     private fun seaOf(world: Bitmap): Bitmap? {
         if (world === seaFrom) return sea
         seaFrom = world
-        val w = world.width / BLOCK
-        val h = world.height / BLOCK
-        fun block(x: Int, y: Int) = IntArray(BLOCK * BLOCK).also { world.getPixels(it, 0, BLOCK, x * BLOCK, y * BLOCK, BLOCK, BLOCK) }
-        val first = block(0, 0)
+        val size = (16 * world.width / WORLD).toInt()
+        if (size < 1) return null.also { sea = null }
+        val w = world.width / size
+        val h = world.height / size
+        fun block(x: Int, y: Int) = IntArray(size * size).also { world.getPixels(it, 0, size, x * size, y * size, size, size) }
+        // Not the first of all: the network that made it larger did not know what was beyond the edge.
+        val first = block(1, 1)
+        fun near(a: Int, b: Int) = (0..16 step 8).all { Math.abs((a shr it and 255) - (b shr it and 255)) < 24 }
         val edge = (0 until w).flatMap { listOf(it to 0, it to h - 1) } + (0 until h).flatMap { listOf(0 to it, w - 1 to it) }
-        val same = edge.count { (x, y) -> block(x, y).contentEquals(first) }
-        sea = if (same * 10 >= edge.size * 9) Bitmap.createBitmap(first, BLOCK, BLOCK, Bitmap.Config.ARGB_8888) else null
+        val same = edge.count { (x, y) -> block(x, y).let { b -> b.indices.all { i -> near(b[i], first[i]) } } }
+        sea = if (same * 10 >= edge.size * 9) Bitmap.createBitmap(first, size, size, Bitmap.Config.ARGB_8888) else null
         return sea
     }
 
@@ -839,7 +851,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         const val LEAST_W = 310f
 
         /** Pixels of a block in the picture of the world. */
-        private const val BLOCK = 4
+        /** Points of the game that a world is wide. */
+        private const val WORLD = 4096f
         const val LEAST_H = 270f
         const val TITLE = "La Caja de Ark"
         private const val EVERY_MS = 100L

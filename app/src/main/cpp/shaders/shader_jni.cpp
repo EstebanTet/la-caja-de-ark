@@ -20,4 +20,15 @@ Java_com_lacajadeark_Core_setShader(JNIEnv* env, jclass, jstring path) {
   if (chars) env->ReleaseStringUTFChars(path, chars);
 }
 
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setSmooth(JNIEnv*, jclass, jboolean on) {
+  dsnes_shader::setSmooth(on == JNI_TRUE);
+}
+
+/* This machine cannot keep up with the preset in use. */
+JNIEXPORT jboolean JNICALL
+Java_com_lacajadeark_Core_shaderTooMuch(JNIEnv*, jclass) {
+  return dsnes_shader::tooMuch() ? JNI_TRUE : JNI_FALSE;
+}
+
 }  // extern "C"

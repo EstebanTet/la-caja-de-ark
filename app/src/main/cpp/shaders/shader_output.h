@@ -20,9 +20,11 @@
 #include <cstdint>
 #include <string>
 
+#include "../light/moment.h"
+
 namespace dsnes_shader {
 
-/// True if librashader could be loaded.
+/// True if librashader could be loaded. The presets that begin with "@" do not need it.
 bool available();
 
 /* Preset to use (a .slangp path); "" turns shaders off. It applies to the next
@@ -42,6 +44,21 @@ bool setWindow(ANativeWindow* window);
 
 /// True while the module draws on the top window.
 bool ownsWindow();
+
+/* What goes with the next picture given to `submit()`. Only the app's own drawing (the presets
+   "@big" and "@light", light/light_gl.h) looks at it, and at the tags in the alpha. */
+void tell(const ark_light::Moment& moment);
+
+/* The preset in use looks at the tags of the picture (wide/wide.h): they go in the alpha. */
+bool wantsTags();
+
+/* With the app's own drawing: also the moments between two pictures of the console, as many as the
+   screen can show. What is seen is then up to one picture late. */
+void setSmooth(bool on);
+
+/* True once this GPU has turned out to be too slow or too old for the preset in use, which is
+   then drawn more simply. */
+bool tooMuch();
 
 /* Hands over the next top-screen picture: `rgba` is `width` x `height` pixels in memory
    order R,G,B,A, `stridePixels` pixels per row. The pixels are copied. Only the latest

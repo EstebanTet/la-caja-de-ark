@@ -188,7 +188,7 @@ class GameActivityTest {
         withGame()
         down(2)
         key(a)
-        down(8)
+        down(9)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -308,7 +308,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(if (Core.shadersAvailable()) 5 else 4)
+        down(6)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -330,6 +330,27 @@ class GameActivityTest {
     }
 
     @Test
+    fun thePicture() {
+        withGame()
+        key(a)
+        panelReads()
+        key(l2)
+        down(2)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(a)
+        down(2)
+        said()
+        // The app's own drawing, with light and without; the moments in between only with it.
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("shader @big"), said().filter { it.startsWith("shader") })
+        down(1)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("not smooth"), said().filter { it.endsWith("smooth") })
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("smooth"), said().filter { it.endsWith("smooth") })
+    }
+
+    @Test
     fun theShape() {
         assertEquals(listOf("wide"), said().filter { it == "wide" || it == "narrow" }.distinct())
         withGame()
@@ -341,7 +362,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(if (Core.shadersAvailable()) 4 else 3)
+        down(5)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -423,7 +444,7 @@ class GameActivityTest {
         }
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(if (Core.shadersAvailable()) 6 else 5) { pull(h * .1f) }
+        repeat(7) { pull(h * .1f) }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.
@@ -495,7 +516,7 @@ class GameActivityTest {
         // Out of sight it is silent, and stays so until asked.
         control.pause().stop()
         settle()
-        assertTrue(said().let { "hold" in it && it.last() == "stop" })
+        said().let { assertTrue("$it", "hold" in it && it.last() == "stop") }
         control.start().resume()
         settle()
         assertTrue("theme terranigma-es.sfc" in said())

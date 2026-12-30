@@ -178,6 +178,7 @@ void prepare(bool dark, int mode) {
   if (!wide) {
     letOut(0, 256);
     next = Frame{};
+    if (playing) next.overlay = std::min(word16(0x10CA0) / 4, 128);
     return;
   }
   if (world) {
@@ -195,12 +196,105 @@ void prepare(bool dark, int mode) {
   f.margin = 2 * kSide;
   f.crop = f.margin + from;
   f.shift = from + kSide;
-  f.overlay = word16(0x10CA0) / 4;
+  f.overlay = std::min(word16(0x10CA0) / 4, 128);
   letOut(-from, kView);
   next = f;
 }
 
 void begin() { now = next; }
+
+Motion motion;
+
+namespace {
+
+struct Piece {
+  int x, y, w, h, look, colour, group;
+};
+Piece pieces[128], before[128];
+int count = 0, countBefore = 0;
+int scrolled[2][2], hdBefore = -1, placeBefore = -1;
+
+int clear(int v) { return v < 0 ? -v : v; }
+
+}  // namespace
+
+void follow() {
+  auto& p = SuperFamicom::ppufast;
+  const auto& io = p.lines[112].io;
+  std::copy(pieces, pieces + count, before);
+  countBefore = count;
+  count = 0;
+  const int place = word16(0x47E);
+  const int wide = now.margin;
+  Motion& m = motion;
+  m.width = now.margin ? kView : 256;
+  const bool flat = io.bgMode != 7 && !io.displayDisable;
+  int next[2][2] = {{(int)io.bg1.hoffset, (int)io.bg1.voffset}, {(int)io.bg2.hoffset, (int)io.bg2.voffset}};
+  m.known = flat && place == placeBefore && wide == hdBefore;
+  for (int b = 0; b < 2; ++b) {
+    for (int c = 0; c < 2; ++c) {
+      m.ground[b][c] = near10(next[b][c], scrolled[b][c]);
+      scrolled[b][c] = next[b][c];
+      if (clear(m.ground[b][c]) > 24) b ? m.ground[b][c] = 0 : m.known = false;
+    }
+  }
+  placeBefore = flat ? place : -1;
+  hdBefore = wide;
+  static const uint8_t kW[2][8] = {{8, 8, 8, 16, 16, 32, 16, 16}, {16, 32, 64, 32, 64, 64, 32, 32}};
+  static const uint8_t kH[2][8] = {{8, 8, 8, 16, 16, 32, 32, 32}, {16, 32, 64, 32, 64, 64, 64, 32}};
+  int group = -1;
+  for (int n = now.overlay; n < 128; ++n) {
+    const auto& o = p.objects[n];
+    Piece q;
+    q.x = o.x >= 352 ? (int)o.x - 512 : (int)o.x;
+    q.y = (o.y > 224 ? (int)o.y - 256 : (int)o.y) - 1;  // the first line of the picture is the 1
+    q.w = kW[o.size][io.obj.baseSize];
+    q.h = kH[o.size][io.obj.baseSize];
+    if (q.y + q.h <= 0) continue;
+    q.look = o.character | o.nameselect << 8 | o.hflip << 9 | o.vflip << 10 | o.size << 11;
+    q.colour = o.palette;
+    // The game writes the pieces of each actor one after the other.
+    const Piece* l = count ? &pieces[count - 1] : nullptr;
+    if (!l || l->colour != q.colour || q.x > l->x + l->w + 8 || l->x > q.x + q.w + 8 || q.y > l->y + l->h + 8 || l->y > q.y + q.h + 8) ++group;
+    q.group = group;
+    pieces[count++] = q;
+  }
+  memset(m.actors, 0, sizeof m.actors);
+  if (!m.known) return;
+  // Each group goes where most of its pieces say; if none is like one of before, with the ground.
+  int8_t moved[128][2];
+  for (int a = 0; a < count;) {
+    int e = a;
+    while (e < count && pieces[e].group == pieces[a].group) ++e;
+    int votes[33][33] = {}, best = 0, vx = -m.ground[0][0], vy = -m.ground[0][1];
+    for (int i = a; i < e; ++i) {
+      int cost = 40, dx = 0, dy = 0;
+      bool same = false;
+      for (int j = 0; j < countBefore; ++j) {
+        const Piece &q = pieces[i], &o = before[j];
+        const int x = q.x - o.x, y = q.y - o.y;
+        if (o.colour != q.colour || clear(x) > 16 || clear(y) > 16) continue;
+        const int c = clear(x) + clear(y) + (o.look == q.look ? 0 : 14);
+        if (c < cost) cost = c, dx = x, dy = y, same = o.look == q.look;
+      }
+      if (cost == 40) continue;
+      int& v = votes[dy + 16][dx + 16];
+      v += same ? 4 : 1;
+      if (v > best) best = v, vx = dx, vy = dy;
+    }
+    for (; a < e; ++a) moved[a][0] = vx, moved[a][1] = vy;
+  }
+  const int first = now.margin ? now.margin - now.crop : 0;
+  for (int i = count - 1; i >= 0; --i) {
+    const Piece& q = pieces[i];
+    for (int y = std::max(q.y, 0); y < std::min(q.y + q.h, 224); ++y) {
+      for (int x = std::max(q.x + first, 0); x < std::min(q.x + first + q.w, m.width); ++x) {
+        m.actors[y * m.width + x][0] = moved[i][0];
+        m.actors[y * m.width + x][1] = moved[i][1];
+      }
+    }
+  }
+}
 
 void again() {
   const auto& io = SuperFamicom::ppufast.io;

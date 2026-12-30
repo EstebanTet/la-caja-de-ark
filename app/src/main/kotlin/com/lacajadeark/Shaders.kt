@@ -3,8 +3,10 @@ package com.lacajadeark
 import android.content.Context
 import java.io.File
 
-/** How the picture is drawn: as it is, or with one of the RetroArch presets of assets/shaders. */
+/** How the picture is drawn: as it is, by the app itself (@, cpp/light), or with one of the RetroArch presets of assets/shaders. */
 enum class Filter(val title: Say, val preset: String?) {
+    LIGHT(Say.PIC_LIGHT, "@light"),
+    BIG(Say.PIC_BIG, "@big"),
     PIXEL(Say.PIXEL, "pixel-art-scaling/pixel_aa.slangp"),
     PLAIN(Say.PLAIN, null),
     TV(Say.TV, "crt/crt-easymode.slangp"),
@@ -14,9 +16,13 @@ enum class Filter(val title: Say, val preset: String?) {
     SOFT(Say.SOFT, "anti-aliasing/smaa-bicubic-sharp.slangp"),
     LCD(Say.LCD, "handheld/zfast-lcd.slangp");
 
+    /** Drawn by the app itself. */
+    val own get() = preset?.startsWith("@") == true
+
     /** The emulator reads files, not assets: they are copied once for each version of the app. "" for none. */
     fun path(context: Context): String {
         if (preset == null) return ""
+        if (own) return preset
         val dir = File(context.noBackupFilesDir, "shaders")
         val stamp = File(dir, ".version")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()

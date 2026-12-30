@@ -75,7 +75,7 @@ class ScreensTest {
     @Test
     fun player() {
         val dir = moments.firstOrNull()
-        val art = Art(dir?.let(::Saved), null, true)
+        val art = Art(dir?.let(::Saved), null, true).apply { refine() }
         val asked = ArrayList<String>()
         val sound = object : Sound {
             var now = IntArray(20)
@@ -125,7 +125,7 @@ class ScreensTest {
             val game = Saved(moment)
             Texts.language = State.of(game.text()).language
             val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
-            view.art = Art(game, null, Texts.language == "es")
+            view.art = Art(game, null, Texts.language == "es").apply { refine() }
             activity.setContentView(view)
             view.start()
             Thread.sleep(700)  // the plan is painted meanwhile
@@ -168,7 +168,7 @@ class ScreensTest {
         Texts.language = State.of(game.text()).language
         for ((w, h, over) in listOf(Triple(1240, 1080, false), Triple(1080, 1080, false), Triple(1920, 1080, false), Triple(1080, 1920, false), Triple(1280, 960, true), Triple(1920, 1080, true), Triple(2400, 1080, true))) {
             val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
-            view.art = Art(game, null, Texts.language == "es")
+            view.art = Art(game, null, Texts.language == "es").apply { refine() }
             view.over = over
             view.open = over
             activity.setContentView(view)
@@ -199,7 +199,7 @@ class ScreensTest {
     @Test
     fun touchPad() {
         assumeTrue(moments.isNotEmpty())
-        val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true) }
+        val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true).apply { refine() } }
         shoot(pad, 1920, 1080, "mando")
         pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 500f, 700f, 0))
         pad.dispatchTouchEvent(MotionEvent.obtain(0, 9, MotionEvent.ACTION_MOVE, 580f, 640f, 0))
@@ -212,7 +212,7 @@ class ScreensTest {
         assumeTrue(moments.isNotEmpty())
         val game = Saved(moments[0])
         for ((shape, w, h) in listOf(Triple("169", 1920, 1080), Triple("209", 2400, 1080), Triple("43", 1440, 1080))) for (size in PadSize.entries) {
-            val drawn = Art(game, null, true)
+            val drawn = Art(game, null, true).apply { refine() }
             val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = drawn; inMenu = true; this.size = size }
             val menu = MenuView(activity).apply { art = drawn; start = true; aside = { pad.layout.side } }
             val border = BorderView(activity).apply { art = drawn; roomy = true; border = Border.TREE }
@@ -248,7 +248,7 @@ class ScreensTest {
         val game = Saved(moments[0])
         for (language in listOf("es", "en")) {
             Texts.language = language
-            val art = Art(game, null, language == "es")
+            val art = Art(game, null, language == "es").apply { refine() }
             val menu = MenuView(activity).apply { this.art = art; start = true }
             menu.open(MenuView.Page("") { listOf(Say.CONTINUE, Say.START, Say.LOAD, Say.OPTIONS, Say.EXIT).map { MenuView.Row(Texts(it)) } })
             shoot(menu, 1920, 1080, "menu-inicio-$language")
@@ -274,7 +274,7 @@ class ScreensTest {
             menu.say("${Texts(Say.SAVED)}: ${Slot.QUICK.title}")
             shoot(menu, 1920, 1080, "menu-cargar-$language")
         }
-        val art = Art(game, null, true)
+        val art = Art(game, null, true).apply { refine() }
         for (b in Border.entries) {
             val view = BorderView(activity).apply { this.art = art; border = b }
             if (b.scene != null) assertNotNull(b.name, art.load(b.picture!!))

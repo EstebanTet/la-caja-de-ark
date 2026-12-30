@@ -9,7 +9,7 @@ En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o N
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.6.0)
+## Qué hace ahora (0.7.0)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
@@ -19,7 +19,10 @@ en la consola, al momento: aquí no hay ni un gráfico suyo.
 - Guardar y cargar en cualquier momento: seis huecos, uno rápido, tres automáticos y «Continuar».
 - Retroceder (L3), acelerar (R2) y velocidad fija ×2 y ×3.
 - Todos los botones se pueden cambiar.
-- Mundo en HD (hasta ×4), ocho formas de ver la imagen.
+- HD-2D: los dibujos del juego aumentados con el trazo fino, y encima luz, sombras, lámparas que brillan y desenfoque de lejanía. También se puede tener solo el aumento, o los píxeles de siempre y los filtros clásicos.
+- Movimiento fluido: el juego calcula 50 imágenes por segundo y la aplicación dibuja las de en medio, hasta 60, 90 o 120 según la pantalla. El juego no va más rápido.
+- Letras, iconos, mapas y dibujos del menú y de la pantalla inferior, también aumentados.
+- Mundo en HD (hasta ×4).
 - Pantalla ancha: donde la zona da para más, se ve en 16:9, con más terreno a los lados. Los sitios pequeños y las pantallas fijas siguen en 4:3. También se puede dejar siempre en 4:3.
 - En el menú de antes de jugar suena la música del propio juego (se quita en «Opciones»), y se maneja con mando, con el dedo o con los botones en la pantalla.
 - Caja de música: un reproductor con las 57 canciones y sintonías del juego, tocadas por su propio chip de sonido. Carátula de cada sitio, los ocho canales en directo, barra para ir a cualquier punto, repetir y mezclar.

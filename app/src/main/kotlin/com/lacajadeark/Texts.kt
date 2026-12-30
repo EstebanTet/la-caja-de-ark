@@ -42,6 +42,7 @@ enum class Say(val es: String, val en: String) {
     LANGUAGE("Idioma", "Language"),
     ADD_VERSION("Añadir la versión inglesa", "Add the Spanish version"),
     FILTER("Imagen", "Picture"),
+    SMOOTH("Movimiento fluido", "Smooth motion"),
     SHAPE("Pantalla", "Screen"),
     WIDE("16:9 si cabe", "16:9 if it fits"),
     NARROW("4:3 original", "Original 4:3"),
@@ -61,6 +62,9 @@ enum class Say(val es: String, val en: String) {
 
     PLAIN("Nítida", "Sharp"),
     SOFT("Suave", "Smooth"),
+    PIC_LIGHT("HD-2D, con luz", "HD-2D, with light"),
+    PIC_BIG("Aumentada", "Enlarged"),
+    SIMPLER("simplificada", "simplified"),
     PIXEL("Píxeles iguales", "Even pixels"),
     TV("Tele de tubo", "CRT television"),
     TV_FAST("Tele sencilla", "Light CRT"),

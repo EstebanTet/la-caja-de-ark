@@ -12,7 +12,7 @@ PPU& ppubase = ppu;
 
 PPU ppu;
 #include <sfc/ppu-fast/io.cpp>
-#include <sfc/ppu-fast/line.cpp>
+#include "line.cpp"
 #include "background.cpp"
 #include "mode7.cpp"
 #include <sfc/ppu-fast/mode7hd.cpp>

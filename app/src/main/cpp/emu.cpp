@@ -30,6 +30,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -39,6 +41,7 @@
 #include <vector>
 
 #include "ark_panel.h"
+#include "light/enlarge.h"
 #include "ark_song.h"
 #include "play_tools.h"
 #include "sound_queue.h"
@@ -104,6 +107,8 @@ std::atomic<int> g_state{0};          // 0 idle, 1 running, -1 load failed
 
 retro_pixel_format g_pixelFormat = RETRO_PIXEL_FORMAT_0RGB1555;
 
+std::atomic<bool> g_cut{false};  // another moment has been loaded
+
 // ---- rewind and cheats ----
 
 constexpr int kRewindEvery = 6;                 // frames between states (0.1 s)
@@ -146,12 +151,14 @@ void rewindFrame() {
   const std::vector<uint8_t>* state = g_history.current();
   if (!state || !retro_unserialize(state->data(), state->size())) return;
   ark_wide_again();
+  g_cut = true;
   g_mute = true;
   retro_run();  // draws it; the next step loads an older state anyway
   g_mute = false;
   // retro_run moved one frame on: leave the console exactly at the state.
   retro_unserialize(state->data(), state->size());
   ark_wide_again();
+  g_cut = true;
   g_history.back();
 }
 
@@ -323,6 +330,7 @@ bool loadState(const std::string& path) {
   std::fclose(f);
   if (buf.empty() || !retro_unserialize(buf.data(), buf.size())) return false;
   ark_wide_again();
+  g_cut = true;
   return true;
 }
 
@@ -565,13 +573,13 @@ inline uint32_t toRgba(uint16_t p) {
   return 0xff000000u | (b << 16) | (g << 8) | r;  // RGBA_8888 in memory order
 }
 
-// One row of the core's picture as RGBA (memory order).
-void convertRow(const uint8_t* row, uint32_t* dst, unsigned width) {
+// One row of the core's picture as RGBA (memory order). [tags]: the alpha says what each point is of (wide/wide.h).
+void convertRow(const uint8_t* row, uint32_t* dst, unsigned width, bool tags) {
   if (g_pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888) {
     auto* src = reinterpret_cast<const uint32_t*>(row);
     for (unsigned x = 0; x < width; ++x) {
       uint32_t p = src[x];
-      dst[x] = 0xff000000u | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+      dst[x] = (tags ? p & 0xff000000u : 0xff000000u) | ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
     }
   } else {
     auto* src = reinterpret_cast<const uint16_t*>(row);
@@ -691,7 +699,38 @@ Presenter g_presenter;
 
 // The place for the picture is one of 16:9, and the scenes of 4:3 go in its middle: so the window never changes.
 std::atomic<bool> g_wideAllowed{false};
+
 std::atomic<bool> g_wideSeen{false};  // the last picture fills it
+
+#ifdef DSNES_SHADERS
+// What the light has to know of the picture that has just been made: [columns] wide, with [side] of them empty at each side.
+ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
+  static int place = -1;
+  const ark::Game g(g_rom, dsnes_wram());
+  ark_light::Moment m;
+  m.times = (int)times;
+  const int now = g.playing() ? g.map() : -1;
+  m.cut = now != place || g_cut.exchange(false);
+  place = now;
+  m.flat = now < 0;
+  if (m.flat) return m;
+  m.scrollX = (int16_t)g.word(0x81E) - (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : (int)side);
+  m.scrollY = (int16_t)g.word(0x822);
+  if (g.world()) return m;
+  const auto& gone = ark_wide::motion;
+  m.moves = gone.known && times == 1 && !m.cut && g_speed == 1 && !g_rewind;
+  if (m.moves) {
+    std::memcpy(m.ground, gone.ground, sizeof m.ground);
+    m.actors.assign((size_t)columns * 224 * 2, 0);
+    for (int y = 0; y < 224; ++y) std::memcpy(&m.actors[((size_t)y * columns + side) * 2], gone.actors[y * gone.width], (size_t)gone.width * 2);
+  }
+  const int p = g.player();
+  m.heroX = (g.word(p) - m.scrollX) / columns;
+  m.heroY = (g.word(p + 2) - 16 - m.scrollY) / 224;
+  if (m.heroX < 0 || m.heroX > 1 || m.heroY < 0 || m.heroY > 1) m.heroX = m.heroY = -1;
+  return m;
+}
+#endif
 
 void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch) {
   if (g_theme) return;
@@ -703,15 +742,21 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
   const unsigned line = width + 2 * side;
   g_frameW = (int)width;
   g_frameH = (int)height;
+#ifdef DSNES_SHADERS
+  const bool tags = dsnes_shader::wantsTags();
+#else
+  const bool tags = false;
+#endif
   std::vector<uint32_t>& picture = g_presenter.buffer();
   picture.assign((size_t)line * height, 0xFF000000u);
   for (unsigned y = 0; y < height; ++y) {
-    convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * line + side, width);
+    convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * line + side, width, tags);
   }
 #ifdef DSNES_SHADERS
   {
     std::lock_guard<std::mutex> lock(g_windowMutex);
     if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
+      dsnes_shader::tell(moment(times, line / times, side / times));
       dsnes_shader::submit(picture.data(), line, height, line);
       return;
     }
@@ -1412,6 +1457,22 @@ Java_com_lacajadeark_Core_songs(JNIEnv* env, jclass) {
   return env->NewStringUTF(out.c_str());
 }
 
+// What was seen in a saved moment, from its "<state>.pic".
+static ark::Picture savedPicture(const std::string& path) {
+  ark::Picture p;
+  std::ifstream in(path, std::ios::binary);
+  const std::vector<uint8_t> b((std::istreambuf_iterator<char>(in)), {});
+  const int across = b.size() == 256 * 224 * 2 ? 256 : b.size() == (size_t)ark_wide::kView * 224 * 2 ? ark_wide::kView : 0;
+  if (!across) return p;
+  p.w = across;
+  p.h = 224;
+  for (size_t i = 0; i + 1 < b.size(); i += 2) {
+    const uint32_t v = b[i] | b[i + 1] << 8, red = v >> 11, green = v >> 5 & 63, blue = v & 31;
+    p.rgba.push_back((red << 3 | red >> 2) | (green << 2 | green >> 4) << 8 | (blue << 3 | blue >> 2) << 16 | 0xFF000000u);
+  }
+  return p;
+}
+
 // A picture, from the ROM ("icon:16", "box"...) or from the game ("area", "world"): width and height, four bytes
 // each, and RGBA. Null when there is none. It may take some milliseconds: not from the main thread.
 JNIEXPORT jbyteArray JNICALL
@@ -1431,8 +1492,21 @@ Java_com_lacajadeark_Core_pixels(JNIEnv* env, jclass, jstring name) {
     ram = g_shotRam;
     vram = g_shotVram;
   }
-  const ark::Picture p = ark::panelPicture(art->rom, what, ram, vram);
+  // "x4:" or "x2:" before the name: so many times as big, by the network of light/.
+  const int times = what.rfind("x4:", 0) == 0 ? 4 : what.rfind("x2:", 0) == 0 ? 2 : 1;
+  const std::string plain = times > 1 ? what.substr(3) : what;
+  ark::Picture p = plain.rfind("shot:", 0) == 0 ? savedPicture(plain.substr(5)) : ark::panelPicture(art->rom, plain, ram, vram);
   if (p.rgba.empty()) return nullptr;
+  if (times > 1) {
+    p.rgba = ark_light::enlarge(p.rgba, p.w, p.h, plain == "hero" || plain.rfind("actor:", 0) == 0);
+    p.w *= 4;
+    p.h *= 4;
+    if (times == 2) {
+      p.rgba = ark_light::halve(p.rgba, p.w, p.h);
+      p.w /= 2;
+      p.h /= 2;
+    }
+  }
   const int32_t head[2] = {p.w, p.h};
   jbyteArray out = env->NewByteArray((jsize)(sizeof head + p.rgba.size() * 4));
   if (!out) return nullptr;

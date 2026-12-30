@@ -1,0 +1,66 @@
+// La luz y el aumento (app/src/main/cpp/light) en el ordenador, sin consola: con Mesa, que lo dibuja con el procesador.
+//   g++ -O2 -std=c++17 -I../../app/src/main/cpp luz.cpp -lEGL -lGLESv2 -o luz
+//   ./luz <0 solo aumentar | 1 con luz> <ancho> <alto> <escena.raw>...      deja <escena.raw>.ppm
+// escena.raw: ancho y alto (4 bytes cada uno) y R, G, B y la marca de cada punto (wide/wide.h). Avisa de los programas que no compilan.
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+
+#include "light/light_gl.h"
+
+using namespace ark_light;
+
+int main(int n, char** v) {
+  if (n < 5) return 2;
+  const auto open = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
+  EGLDisplay display = open(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+  eglInitialize(display, nullptr, nullptr);
+  const EGLint want[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE}, three[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+  EGLConfig config;
+  EGLint some;
+  eglChooseConfig(display, want, &config, 1, &some);
+  eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain}) {
+    const std::string s = std::string(kHead) + t;
+    const char* c = s.c_str();
+    const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
+    glShaderSource(shader, 1, &c, nullptr);
+    glCompileShader(shader);
+    char what[2000] = "";
+    glGetShaderInfoLog(shader, sizeof what, nullptr, what);
+    if (*what) std::puts(what);
+  }
+  const bool lit = std::atoi(v[1]);
+  const int w = std::atoi(v[2]), h = std::atoi(v[3]);
+  GLuint texture, buffer;
+  glGenTextures(1, &texture);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, w, h);
+  glGenFramebuffers(1, &buffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, buffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+  Light light;
+  if (!light.ready()) return 1;
+  for (int i = 4; i < n; ++i) {
+    std::ifstream in(v[i], std::ios::binary);
+    const std::vector<char> raw((std::istreambuf_iterator<char>(in)), {});
+    if (raw.size() < 8) return 1;
+    const unsigned* size = reinterpret_cast<const unsigned*>(raw.data());
+    Moment m;
+    m.cut = true;
+    m.heroX = .5f;
+    m.heroY = .57f;
+    light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);
+    light.draw(1, lit, 12.5, buffer, w, h);
+    std::vector<uint32_t> out((size_t)w * h);
+    glBindFramebuffer(GL_FRAMEBUFFER, buffer);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out.data());
+    std::ofstream to(std::string(v[i]) + ".ppm", std::ios::binary);
+    to << "P6 " << w << ' ' << h << " 255\n";
+    for (uint32_t c : out) to.write(reinterpret_cast<const char*>(&c), 3);
+    std::printf("%s %x\n", v[i], glGetError());
+  }
+}

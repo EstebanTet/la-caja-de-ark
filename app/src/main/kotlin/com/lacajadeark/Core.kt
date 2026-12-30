@@ -13,6 +13,9 @@ interface Game {
     /** By its name in cpp/ark_panel.h. Not from the main thread while playing: it may take some milliseconds. */
     fun picture(name: String): Bitmap?
 
+    /** The same drawn again [times] as big, 4 or 2; null when it cannot be. It takes a while. */
+    fun large(name: String, times: Int = 4): Bitmap? = picture("x$times:$name")
+
     /** What it is, by its number: see [Tale]. */
     fun describe(thing: Int): String
 
@@ -81,6 +84,10 @@ object Core : Game, Sound {
     @JvmStatic external fun shadersAvailable(): Boolean
     /** A preset of assets/shaders, or "" for none; from the next surface on. */
     @JvmStatic external fun setShader(path: String)
+    /** Also the moments between two pictures of the console, as many as the screen can show. */
+    @JvmStatic external fun setSmooth(on: Boolean)
+    /** This machine cannot keep up with it, and it is being drawn more simply. */
+    @JvmStatic external fun shaderTooMuch(): Boolean
 
     override fun text() = game()
     override fun describe(thing: Int) = tell(thing)

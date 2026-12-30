@@ -83,7 +83,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
       ObjectTile tile{true};
       tile.x = objectX;
       tile.y = y;
-      tile.priority = object.priority;
+      tile.priority = object.priority | (item.index < ark_wide::now.overlay) << 2;  //ark_wide
       tile.palette = 128 + (object.palette << 4);
       tile.hflip = object.hflip;
 
@@ -103,6 +103,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
 
   uint8_t palette[512] = {};//
   uint8_t priority[512] = {};//
+  bool over[512] = {};  //ark_wide
 
   for(uint n : range(ppu.TileLimit)) {
     auto& tile = tiles[n];
@@ -119,7 +120,8 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
         color += tile.data >> shift + 21 & 8;
         if(color) {
           palette[tileX] = tile.palette + color;
-          priority[tileX] = self.priority[tile.priority];
+          priority[tileX] = self.priority[tile.priority & 3];
+          over[tileX] = tile.priority >> 2;  //ark_wide
         }
       //}
       tileX++;
@@ -136,7 +138,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     if(xc >= 352) xc -= 512;  //ark_wide
     if(xc < wsl || xc >= wsr || (wsobj == 3 && (xc < 0 || xc >= 256))) continue;
 
-    uint32 mctc = luma[cgram[palette[x]]];
+    uint32 mctc = luma[cgram[palette[x]]] | uint32(over[x]) << 24;  //ark_wide
     
     if(ppufast.hires() && ppufast.hd()) {
       // Match non-hires backgrounds in hires mode (see background)

@@ -5,7 +5,10 @@
 // out of the old edges by changing some numbers of the game's code, and what is written over the
 // picture (texts, life) stays in the middle. Where there is nothing to show the picture stays in 4:3.
 //
-// Used by the copies here of three files of bsnes-hd's fast PPU (ppu, background and object.cpp).
+// The top byte of each point of the picture, which the console leaves at 0, says what is seen there: 1-4 a background,
+// 5 and 6 an actor, 7 nothing, 8 a sprite written over the picture (life, menus). The light needs it (light/scene.h).
+//
+// Used by the copies here of some files of bsnes-hd's fast PPU (ppu, line, background, mode7 and object.cpp).
 #pragma once
 
 #include <cstdint>
@@ -34,6 +37,17 @@ unsigned word(int background, unsigned hoffset, unsigned voffset, int x, int y);
 void prepare(bool dark, int mode);
 /// Before the first line of a picture.
 void begin();
+/// Once its middle has been drawn: how far everything has gone since the picture before.
+void follow();
+
+/// That, for whoever draws what there was in between (light/). In points of the console.
+struct Motion {
+  bool known = false;             // false: another place, or the world, which turns
+  int ground[2][2] = {};          // the scroll of both backgrounds, this one less the one before
+  int width = 0;                  // columns of the picture, 224 lines
+  int8_t actors[kView * 224][2];  // where there is an actor, how far it has gone
+};
+extern Motion motion;
 
 }  // namespace ark_wide
 

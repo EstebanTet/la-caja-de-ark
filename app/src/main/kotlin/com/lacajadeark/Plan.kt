@@ -137,7 +137,7 @@ class Plan(val town: Boolean, val world: Boolean, val name: String, val rooms: L
 /** Draws a plan as a chart: brown ink and washes on parchment. The rooms are painted once, away from the main thread. */
 class Chart(val plan: Plan, game: Game, before: Chart?) {
     /** A painted room with [MARGIN] blocks around it, [points] for each block. */
-    private class Sheet(val picture: Bitmap, val points: Int)
+    private class Sheet(val picture: Bitmap, val points: Int, val fine: Boolean)
 
     private val points = if (plan.rooms.sumOf { it.w * it.h } > 16000) 8 else 16
     private val sheets: Map<String, Sheet> = plan.rooms.associate { r -> r.key to (before?.sheets?.get(r.key)?.takeIf { it.points == points } ?: paint(r, game)) }
@@ -145,17 +145,20 @@ class Chart(val plan: Plan, game: Game, before: Chart?) {
     private fun paint(room: Plan.Room, game: Game): Sheet {
         val w = ((room.w + 2 * MARGIN) * points).toInt()
         val h = ((room.h + 2 * MARGIN) * points).toInt()
-        val picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val ground = "ground:${room.map}:${room.column}:${room.row}:${room.w}:${room.h}:$points"
+        val big = if (room.w * room.h * points * points <= FINE) game.large(ground, 2) else null
+        val detail = big ?: game.picture(ground)
+        val fine = if (big != null) 2 else 1
+        val picture = Bitmap.createBitmap(w * fine, h * fine, Bitmap.Config.ARGB_8888)
         val c = Canvas(picture)
-        c.scale(points.toFloat(), points.toFloat())
+        c.scale((points * fine).toFloat(), (points * fine).toFloat())
         c.translate(MARGIN, MARGIN)
-        val detail = game.picture("ground:${room.map}:${room.column}:${room.row}:${room.w}:${room.h}:$points")
         val whole = RectF(0f, 0f, room.w.toFloat(), room.h.toFloat())
         if (plan.town) {
             // A town is its houses: all of the sheet.
             val paper = Paint().apply { colorFilter = SEPIA; isFilterBitmap = false }
             detail?.let { c.drawBitmap(it, null, whole, paper) }
-            return Sheet(picture, points)
+            return Sheet(picture, points, fine > 1)
         }
         val edge = Path()
         Paint().apply { pathEffect = CornerPathEffect(.7f); style = Paint.Style.FILL }.getFillPath(Plan.edge(room), edge)
@@ -184,7 +187,7 @@ class Chart(val plan: Plan, game: Game, before: Chart?) {
         brush.color = INK
         brush.strokeWidth = .42f
         c.drawPath(edge, brush)
-        return Sheet(picture, points)
+        return Sheet(picture, points, fine > 1)
     }
 
     private val spot = RectF()
@@ -213,7 +216,7 @@ class Chart(val plan: Plan, game: Game, before: Chart?) {
             val s = sheets[r.key] ?: continue
             spot.set(x + r.x * k, y + r.y * k, x + (r.x + r.w) * k, y + (r.y + r.h) * k)
             spot.inset(-MARGIN * k, -MARGIN * k)
-            c.drawBitmap(s.picture, null, spot, if (k * dense >= 1.5f * s.points) sharp else soft)
+            c.drawBitmap(s.picture, null, spot, if (!s.fine && k * dense >= 1.5f * s.points) sharp else soft)
         }
         val size = (k * 1.5f).coerceIn(3.5f, 7f)
         for (l in plan.links) {
@@ -295,6 +298,8 @@ class Chart(val plan: Plan, game: Game, before: Chart?) {
 
     companion object {
         const val MARGIN = 2f
+        /** Larger grounds, in pixels, are not drawn again finer: it would take too long. */
+        const val FINE = 700_000
         const val LETTER = .62f
         val PAPER = Art.rgb(240, 222, 176)
         val INK = Art.rgb(58, 32, 16)

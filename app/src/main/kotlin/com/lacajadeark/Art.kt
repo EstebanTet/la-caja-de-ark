@@ -27,13 +27,68 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         PALE(rgb(130, 100, 62), rgb(190, 164, 108)),
     }
 
+    /** A picture of the game, until it has been drawn again [times] as big. */
+    private class Sheet(@Volatile var picture: Bitmap) {
+        @Volatile var times = 1
+    }
+
+    private fun sheet(name: String) = game?.picture(name)?.let(::Sheet)
+
     private val font = game?.picture("font")
-    private val box = game?.picture("box")
-    private val spells = game?.picture("spells")
-    private val parchment = game?.picture("parchment")
-    private val roll = game?.picture("roll")
+    private val box = sheet("box")
+    private val spells = sheet("spells")
+    private val parchment = sheet("parchment")
+    private val roll = sheet("roll")
     private val icons = HashMap<Int, Bitmap?>()
-    private val sheets = HashMap<Ink, Bitmap>()
+    private val sheets = HashMap<Ink, Sheet>()
+
+    /** [name] twice as large, if it can be. */
+    fun fine(name: String) = game?.large(name, 2)
+
+    /** Draws everything again finer, which takes a second or so: not from the main thread. */
+    fun refine() {
+        val from = game ?: return
+        from.large("font")?.let { f ->
+            val dots = IntArray(f.width * f.height).also { f.getPixels(it, 0, f.width, 0, 0, f.width, f.height) }
+            // Nothing of a letter in the place of its neighbours.
+            val small = IntArray(256 * 128).also { font?.getPixels(it, 0, 256, 0, 0, 256, 128) }
+            for (i in dots.indices) {
+                val x = i % f.width / 4
+                val y = i / f.width / 4
+                if ((-1..1).none { dy -> (-1..1).any { dx -> (x + dx) / 16 == x / 16 && (y + dy) / 16 == y / 16 && x + dx >= 0 && y + dy >= 0 && small[(y + dy) * 256 + x + dx] != 0 } }) dots[i] = 0
+            }
+            for ((ink, sheet) in sheets) {
+                val colored = IntArray(dots.size) { i ->
+                    val c = dots[i]
+                    val light = Color.red(c)
+                    // Of white and black, so much of each.
+                    val lit = if (ink == Ink.GOLD) gold(i / f.width / 4f) else ink.light
+                    if (Color.alpha(c) == 0) 0 else mix(ink.shadow, lit, light) and 0xFFFFFF or (Color.alpha(c) shl 24)
+                }
+                replace(sheet, Bitmap.createBitmap(colored, f.width, f.height, Bitmap.Config.ARGB_8888))
+            }
+        }
+        for ((name, sheet) in listOf("box" to box, "spells" to spells, "roll" to roll, "parchment" to parchment)) {
+            if (sheet != null) from.large(name)?.let { replace(sheet, it) }
+        }
+    }
+
+    private fun replace(sheet: Sheet, by: Bitmap) = synchronized(sheet) {
+        sheet.times = by.width / sheet.picture.width
+        sheet.picture = by
+    }
+
+    /** The gold of the letters by their row: from light to dark. */
+    private fun gold(y: Float): Int {
+        val at = ((y % 16 - 4.5f) / 3).coerceIn(0f, 3f)
+        val i = at.toInt().coerceAtMost(2)
+        return mix(GOLDS[i], GOLDS[i + 1], ((at - i) * 255).toInt())
+    }
+
+    private fun mix(a: Int, b: Int, much: Int): Int {
+        fun one(shift: Int) = ((a shr shift and 255) * (255 - much) + (b shr shift and 255) * much) / 255 shl shift
+        return one(16) or one(8) or one(0) or (0xFF shl 24)
+    }
 
     private val sharp = Paint().apply { isFilterBitmap = false }
     private val smooth = Paint().apply { isFilterBitmap = true }
@@ -63,7 +118,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
                         else -> 0
                     }
                 }
-                sheets[ink] = Bitmap.createBitmap(colored, 256, 128, Bitmap.Config.ARGB_8888)
+                sheets[ink] = Sheet(Bitmap.createBitmap(colored, 256, 128, Bitmap.Config.ARGB_8888))
             }
         }
     }
@@ -104,10 +159,22 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             val sx = n % 16 * 16 + left[n]
             from.set(sx, n / 16 * 16, sx + wide[n], n / 16 * 16 + 16)
             to.set(at, y, at + wide[n], y + 16)
-            on.drawBitmap(sheet, from, to, sharp)
+            draw(on, sheet, true)
             at += wide[n] + 1
         }
         return at
+    }
+
+    /** What is at [from] in the picture of the game, to [to]. */
+    private fun draw(on: Canvas, sheet: Sheet, letter: Boolean = false) = synchronized(sheet) {
+        val n = sheet.times
+        if (n > 1) from.set(from.left * n, from.top * n, from.right * n, from.bottom * n)
+        // Smoothing takes from what is beyond the edge: the letters above and below.
+        if (n > 1 && letter) {
+            from.inset(0, 1)
+            to.inset(0f, 1f / n)
+        }
+        on.drawBitmap(sheet.picture, from, to, if (n > 1) smooth else sharp)
     }
 
     fun centred(on: Canvas, text: String, middle: Float, y: Float, ink: Ink = Ink.CREAM) =
@@ -125,7 +192,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
 
     // ---- materials ----
 
-    private fun tile(on: Canvas, picture: Bitmap?, part: Rect, x0: Float, y0: Float, x1: Float, y1: Float, instead: Int) {
+    private fun tile(on: Canvas, picture: Sheet?, part: Rect, x0: Float, y0: Float, x1: Float, y1: Float, instead: Int) {
         if (picture == null) {
             flat.color = instead
             on.drawRect(x0, y0, x1, y1, flat)
@@ -144,11 +211,11 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         }
     }
 
-    private fun piece(on: Canvas, picture: Bitmap, sx: Int, sy: Int, w: Float, h: Float, x: Float, y: Float) {
+    private fun piece(on: Canvas, picture: Sheet, sx: Int, sy: Int, w: Float, h: Float, x: Float, y: Float) {
         // Parts of a point only at the edges of a window: never seen.
         from.set(sx, sy, sx + Math.ceil(w.toDouble()).toInt(), sy + Math.ceil(h.toDouble()).toInt())
         to.set(x, y, x + from.width(), y + from.height())
-        on.drawBitmap(picture, from, to, sharp)
+        draw(on, picture)
     }
 
     fun fill(on: Canvas, color: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
@@ -242,7 +309,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     fun velvetSize(width: Float, rows: Float) = minOf(rows / VELVET, width / 256).coerceAtLeast(1f)
 
     /** A piece 256 wide in the middle, and itself in a mirror at the sides as many times as it takes; [other], the mirror begins there in the picture. */
-    private fun mirrored(on: Canvas, picture: Bitmap, x0: Float, x1: Float, y: Float, rows: Float, most: Float, sx: Int, sy: Int, other: Int) {
+    private fun mirrored(on: Canvas, picture: Sheet, x0: Float, x1: Float, y: Float, rows: Float, most: Float, sx: Int, sy: Int, other: Int) {
         val size = maxOf(1f, rows / most)
         val middle = Math.round((x0 + x1) / 2).toFloat()
         val times = Math.ceil(((x1 - x0) / 2 / size - 128) / 256.0).toInt().coerceAtLeast(0)
@@ -287,9 +354,9 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     fun icon(on: Canvas, id: Int, x: Float, y: Float, size: Float) {
-        val picture = icons.getOrPut(id) { game?.picture("icon:$id") } ?: return
+        val picture = icons.getOrPut(id) { game?.large("icon:$id") ?: game?.picture("icon:$id") } ?: return
         to.set(x, y, x + size, y + size)
-        on.drawBitmap(picture, null, to, sharp)
+        on.drawBitmap(picture, null, to, if (picture.width > 16) smooth else sharp)
     }
 
     fun picture(on: Canvas, picture: Bitmap, part: Rect?, x0: Float, y0: Float, x1: Float, y1: Float, soft: Boolean, tint: ColorFilter? = null) {

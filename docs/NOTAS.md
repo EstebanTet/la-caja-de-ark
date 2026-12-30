@@ -18,7 +18,24 @@ Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden:
 
 ## Mundo en HD
 
-Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no llega. En lo demás no hay más detalle que sacar: ahí ayudan los filtros.
+Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no llega. En lo demás ayuda el aumento.
+
+## La luz y el aumento
+
+`app/src/main/cpp/light/`, en GLES 3.0. Son dos formas de la opción «Imagen»: `@light` (HD-2D) y `@big` (solo aumento).
+
+- Las copias de `wide/` ponen en el byte alto de cada punto qué se ve ahí: fondo, personaje, telón o texto (`wide.h`). De eso salen las sombras y que los textos no se iluminen ni se desenfoquen.
+- `net.h` es una red pequeña (cuatro capas de 3×3): mira cada punto y sus vecinos y decide sus 16 puntos. Solo lleva números. La hacen `tools/taller/red/maestro.py` y `entrena.py`, con recortes de la ROM que no van en el repositorio.
+- Orden: red, luz (`scene.h` dice dónde hay sombra, si es de día y si es al aire libre), brillo, desenfoque, y los textos encima.
+- Si la consola tarda más de 17 ms seis veces seguidas, primero se quita la luz y luego el aumento (`tooMuch`).
+- `enlarge.h` es la misma red en el procesador, para los dibujos del menú: basta pedir `x4:<nombre>` o `x2:<nombre>`.
+- `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
+
+## Movimiento fluido
+
+`ark_wide::follow` apunta en cada imagen cuánto se han movido los fondos y cada personaje (casando sus piezas con las de antes). Entre dos imágenes,
+la pantalla dibuja el momento que toca. Llega como mucho una imagen más tarde (20 ms). No se usa en el mapa del mundo, al acelerar ni al retroceder.
+Los pasos de cada personaje siguen siendo los del juego: lo que gana suavidad es el desplazamiento.
 
 ## Pantalla ancha
 
@@ -65,7 +82,7 @@ Con variables de entorno prueba más; sin ellas esas pruebas se saltan:
 
 Lo que ninguna prueba cubre: el sonido, los filtros y la fluidez en la propia Thor.
 
-Las de C++ (`app/src/main/cpp/tests`) se compilan con `g++ -std=c++17 -fsanitize=address,undefined -I.`; `ark_test` acepta ROM como argumentos.
+Las de C++ (`app/src/main/cpp/tests`) se compilan con `g++ -std=c++17 -fsanitize=address,undefined -I.`; `ark_test` acepta ROM como argumentos. `light_test` prueba la luz y el aumento.
 
 Nada de lo que sale de la ROM entra en el repositorio.
 

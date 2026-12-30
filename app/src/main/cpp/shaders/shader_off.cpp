@@ -9,6 +9,10 @@ void setPreset(const std::string&) {}
 bool presetSet() { return false; }
 bool setWindow(ANativeWindow*) { return false; }
 bool ownsWindow() { return false; }
+void tell(const ark_light::Moment&) {}
+bool wantsTags() { return false; }
+void setSmooth(bool) {}
+bool tooMuch() { return false; }
 void submit(const uint32_t*, unsigned, unsigned, size_t) {}
 bool setBottomWindow(ANativeWindow*) { return false; }
 void submitBottom(AHardwareBuffer*) {}

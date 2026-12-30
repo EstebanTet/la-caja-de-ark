@@ -30,6 +30,7 @@ import java.nio.ByteBuffer
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /** The upper screen: the game, its menus and its buttons. It also puts the panel on the lower one. */
 class GameActivity : Activity(), PanelView.Actions {
@@ -80,8 +81,7 @@ class GameActivity : Activity(), PanelView.Actions {
         }
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                // 50 a second: the screen may go at a rate that divides well, if it changes without a blink.
-                holder.surface.setFrameRate(50.007f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                paceScreen(holder.surface)
                 Core.setSurface(holder.surface)
             }
 
@@ -105,6 +105,7 @@ class GameActivity : Activity(), PanelView.Actions {
         }
         Core.setFastForwardVolume(if (fastSound) 100 else 0)
         Core.setShader(filter.path(this))
+        Core.setSmooth(smooth)
         Core.setFine(fine)
         val ready = files.languages()
         val before = prefs.getString("language", null)
@@ -182,6 +183,10 @@ class GameActivity : Activity(), PanelView.Actions {
             pad.art = it
             over.art = it
             panel?.view?.art = it
+            thread(name = "fine art") {
+                it.refine()
+                runOnUiThread { for (v in listOf(menu, border, pad, over, panel?.view, player)) v?.invalidate() }
+            }
         }
         border.border = side
     }
@@ -260,7 +265,7 @@ class GameActivity : Activity(), PanelView.Actions {
         val covers = HashMap<Track, Bitmap?>()
         val view = PlayerView(this, Jukebox(Core, Core.songs()), pictures, { track, then ->
             if (track in covers) then(covers[track]) else work.execute {
-                val made = Core.picture(track.picture)
+                val made = Core.large(track.picture, 2) ?: Core.picture(track.picture)
                 runOnUiThread {
                     covers[track] = made
                     then(made)
@@ -452,7 +457,13 @@ class GameActivity : Activity(), PanelView.Actions {
         var read = false
         var picture: Bitmap? = null
         return MenuView.Row(slot.title, day, picture = {
-            if (!read) picture = pictureOf(files.picture(file))
+            if (!read) {
+                val from = files.picture(file)
+                picture = pictureOf(from)
+                if (picture != null) work.execute {
+                    Core.large("shot:${from.path}", 2)?.let { fine -> runOnUiThread { picture = fine; menu.invalidate() } }
+                }
+            }
             read = true
             picture
         }, act = act)
@@ -505,8 +516,10 @@ class GameActivity : Activity(), PanelView.Actions {
     // ---- options ----
 
     private var filter: Filter
-        get() = Filter.entries.firstOrNull { it.name == prefs.getString("filter", null) } ?: Filter.PIXEL
+        get() = Filter.entries.firstOrNull { it.name == prefs.getString("filter", null) } ?: Filter.LIGHT
         set(value) = prefs.edit().putString("filter", value.name).apply()
+    /** The ones of RetroArch need their library. */
+    private val filters get() = Filter.entries.filter { Core.shadersAvailable() || it.preset == null || it.own }
     private var side: Border
         get() = Border.entries.firstOrNull { it.name == prefs.getString("border", null) } ?: Border.CHEST
         set(value) = prefs.edit().putString("border", value.name).apply()
@@ -516,6 +529,9 @@ class GameActivity : Activity(), PanelView.Actions {
     private var autosave: Boolean
         get() = prefs.getBoolean("autosave", true)
         set(value) = prefs.edit().putBoolean("autosave", value).apply()
+    private var smooth: Boolean
+        get() = prefs.getBoolean("smooth", true)
+        set(value) = prefs.edit().putBoolean("smooth", value).apply()
     private var music: Boolean
         get() = prefs.getBoolean("music", true)
         set(value) = prefs.edit().putBoolean("music", value).apply()
@@ -568,7 +584,12 @@ class GameActivity : Activity(), PanelView.Actions {
                 music = !music
                 hum()
             }))
-            if (Core.shadersAvailable()) add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title), change = { applyFilter(next(Filter.entries, filter, it)) }))
+            add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title) + if (Core.shaderTooMuch()) " (${Texts(Say.SIMPLER)})" else "", change = { applyFilter(next(filters, filter, it)) }))
+            if (filter.own) add(MenuView.Row(Texts(Say.SMOOTH), onOff(smooth), change = {
+                smooth = !smooth
+                Core.setSmooth(smooth)
+                surface.holder.surface?.takeIf { s -> s.isValid }?.let(::paceScreen)
+            }))
             add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
                 Core.setFine(fine)
@@ -617,6 +638,13 @@ class GameActivity : Activity(), PanelView.Actions {
                 }
             }
         }.apply { index = side.ordinal })
+    }
+
+    /** 50 a second: the screen may go at a rate that divides well, if it changes without a blink. With the moments in between, as fast as it can. */
+    private fun paceScreen(on: Surface) {
+        val most = if (smooth && filter.own) display?.supportedModes?.maxOfOrNull { it.refreshRate } else null
+        if (most != null) on.setFrameRate(most, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        else on.setFrameRate(50.007f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
     }
 
     private fun applyFilter(new: Filter) {

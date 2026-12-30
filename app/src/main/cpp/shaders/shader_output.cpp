@@ -9,6 +9,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <chrono>
 #include <atomic>
 #include <condition_variable>
 #include <future>
@@ -18,6 +19,7 @@
 #include <thread>
 #include <vector>
 
+#include "../light/light_gl.h"
 #include "third_party/librashader_ld.h"
 
 #define LOG_TAG "DsnesShader"
@@ -59,6 +61,8 @@ const void* glLoader(const char* name) {
 std::mutex g_presetMutex;
 std::string g_preset;
 unsigned g_presetGen = 0;
+std::atomic<bool> g_tooMuch{false};
+std::atomic<bool> g_smooth{true};
 
 /* ---- EGL ---- */
 
@@ -197,7 +201,17 @@ class Renderer {
   /// Builds the filter chain for `preset` ("" = none, the picture is just scaled).
   void setPreset(const std::string& preset) {
     freeChain();
-    if (preset.empty()) return;
+    own_ = !preset.empty() && preset[0] == '@';
+    lit_ = preset == "@light";
+    going_ = false;
+    late_ = seen_ = 0;
+    if (own_) {
+      if (light_.ready()) return;
+      LOGE("this GPU cannot draw the big picture");
+      own_ = false;
+      g_tooMuch = true;
+    }
+    if (preset.empty() || preset[0] == '@') return;
     chain_ = createChain(preset);
     frameCount_ = 0;
     checked_ = false;
@@ -205,8 +219,12 @@ class Renderer {
   }
 
   void drawPixels(EGLDisplay display, EGLSurface surface, const uint32_t* pixels, unsigned width,
-                  unsigned height) {
+                  unsigned height, const ark_light::Moment& moment) {
     if (!prepare(display, surface, width, height)) return;
+    if (own_) {
+      drawOwn(display, surface, pixels, width, height, moment);
+      return;
+    }
     glBindTexture(GL_TEXTURE_2D, srcTex_);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -243,6 +261,7 @@ class Renderer {
   /// Frees what needs the GL context; call with it current.
   void release() {
     freeChain();
+    light_.release();
     buffers_.clear();
     GLuint fbos[2] = {srcFbo_, outFbo_};
     GLuint textures[2] = {srcTex_, outTex_};
@@ -252,7 +271,60 @@ class Renderer {
     srcW_ = srcH_ = outW_ = outH_ = 0;
   }
 
+  /* There are moments still to draw before the last picture. */
+  bool going() const { return own_ && going_; }
+
+  void go(EGLDisplay display, EGLSurface surface) {
+    if (!srcW_ || !prepare(display, surface, srcW_, srcH_)) return;
+    paint(part());
+    show(display, surface, outFbo_, outW_, outH_, GL_NEAREST);  // waits for the screen
+  }
+
  private:
+  void drawOwn(EGLDisplay display, EGLSurface surface, const uint32_t* pixels, unsigned width,
+               unsigned height, const ark_light::Moment& moment) {
+    using Ms = std::chrono::duration<double, std::milli>;
+    const double now = nowMs();
+    // When this picture should have come, not when it did: the console does not give them all at the same distance.
+    const double gap = now - came_;
+    came_ = now;
+    if (gap < 100) every_ += (gap - every_) * .05;
+    due_ += every_;
+    due_ = std::abs(now - due_) > 40 ? now : due_ + (now - due_) * .1;
+    const bool measure = ++seen_ % 20 == 0;
+    if (measure) glFinish();  // only the time of this picture
+    const auto begin = std::chrono::steady_clock::now();
+    light_.take(pixels, width, height, moment, lit_);
+    paint(measure ? 1 : part());
+    if (measure) {
+      glFinish();
+      const double ms = Ms(std::chrono::steady_clock::now() - begin).count();
+      late_ = ms > 17 ? late_ + 1 : std::max(0, late_ - 1);
+      if (seen_ % 1000 == 0) LOGI("a picture takes %.1f ms", ms);
+      if (late_ >= 6) {  // the game must go smoothly before anything else
+        LOGE("too slow (%.1f ms): simpler from now on", ms);
+        late_ = 0;
+        g_tooMuch = true;
+        if (lit_) lit_ = false;
+        else own_ = false;
+      }
+    }
+    show(display, surface, outFbo_, outW_, outH_, GL_NEAREST);
+  }
+
+  static double nowMs() {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+
+  // How much of the way from the picture before to the last one is to be seen now.
+  float part() {
+    const float p = g_smooth && light_.moves() && every_ > 12 ? (float)std::min(std::max((nowMs() - due_) / every_, 0.), 1.) : 1.f;
+    going_ = p < 1;
+    return p;
+  }
+
+  void paint(float part) { light_.draw(part, lit_, nowMs() / 1000, outFbo_, outW_, outH_); }
+
   bool prepare(EGLDisplay display, EGLSurface surface, unsigned width, unsigned height) {
     EGLint surfaceW = 0, surfaceH = 0;
     eglQuerySurface(display, surface, EGL_WIDTH, &surfaceW);
@@ -298,8 +370,16 @@ class Renderer {
       }
     }
 
-    /* Rows are stored top first, in the source and in the shader's output, so the blit
-       flips them for the window (origin at the bottom left). */
+    show(display, surface, readFbo, readW, readH, filter);
+  }
+
+  /* Rows are stored top first, in the source and in the shader's output, so the blit
+     flips them for the window (origin at the bottom left). */
+  void show(EGLDisplay display, EGLSurface surface, GLuint readFbo, unsigned readW, unsigned readH,
+            GLenum filter) {
+    EGLint surfaceW = 0, surfaceH = 0;
+    eglQuerySurface(display, surface, EGL_WIDTH, &surfaceW);
+    eglQuerySurface(display, surface, EGL_HEIGHT, &surfaceH);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glBlitFramebuffer(0, 0, (GLint)readW, (GLint)readH, 0, surfaceH, surfaceW, 0,
@@ -388,6 +468,11 @@ class Renderer {
   GLuint srcTex_ = 0, outTex_ = 0, srcFbo_ = 0, outFbo_ = 0;
   unsigned srcW_ = 0, srcH_ = 0, outW_ = 0, outH_ = 0;
   BufferTextures buffers_;
+  ark_light::Light light_;
+  double came_ = 0, due_ = 0, every_ = 20;  // ms
+  bool going_ = false;
+  bool own_ = false, lit_ = false;  // the app's own drawing, and with light
+  int seen_ = 0, late_ = 0;
 };
 
 /* ---- one screen: a window, a render thread and the latest picture waiting for it ---- */
@@ -438,7 +523,7 @@ class Output {
     cv_.notify_all();
   }
 
-  void submitPixels(const uint32_t* rgba, unsigned width, unsigned height, size_t stride) {
+  void submitPixels(const uint32_t* rgba, unsigned width, unsigned height, size_t stride, const ark_light::Moment& moment) {
     if (!owns_.load() || !rgba || !width || !height) return;
     {
       std::lock_guard<std::mutex> lock(mutex_);
@@ -449,6 +534,9 @@ class Output {
       }
       pixelsW_ = width;
       pixelsH_ = height;
+      const bool cut = moment.cut || (fresh_ && moment_.cut);  // that one was not drawn
+      moment_ = moment;
+      moment_.cut = cut;
       clearBuffer();
       fresh_ = true;
     }
@@ -489,6 +577,7 @@ class Output {
     renderer.setGlslVersion(egl.glslVersion);
     std::vector<uint32_t> picture;  // the last top-screen picture, kept for redraws
     unsigned pictureW = 0, pictureH = 0;
+    ark_light::Moment pictureMoment;
     AHardwareBuffer* frame = nullptr;  // a bottom-screen frame not drawn yet
     bool lastWasBuffer = false;
     unsigned seenGen = ~0u;
@@ -498,7 +587,7 @@ class Output {
       bool presetChanged = false, haveNew = false;
       {
         std::unique_lock<std::mutex> lock(mutex_);
-        cv_.wait(lock, [&] { return stop_ || fresh_ || presetGenChanged(seenGen); });
+        if (!renderer.going()) cv_.wait(lock, [&] { return stop_ || fresh_ || presetGenChanged(seenGen); });
         if (stop_) break;
         if (presetGenChanged(seenGen) || forceChain_) {
           std::lock_guard<std::mutex> presetLock(g_presetMutex);
@@ -518,6 +607,7 @@ class Output {
             picture.swap(pixels_);
             pictureW = pixelsW_;
             pictureH = pixelsH_;
+            pictureMoment = moment_;
             if (frame) AHardwareBuffer_release(frame);
             frame = nullptr;
             lastWasBuffer = false;
@@ -529,7 +619,10 @@ class Output {
       /* Compiling the shaders takes a few hundred ms; the caller does not wait for it, it
          only keeps handing over (and replacing) the latest picture. */
       if (presetChanged) renderer.setPreset(preset);
-      if (!(haveNew || presetChanged)) continue;
+      if (!(haveNew || presetChanged)) {
+        if (renderer.going()) renderer.go(egl.display, egl.surface);
+        continue;
+      }
       if (frame) {
         renderer.drawBuffer(egl.display, egl.surface, frame);
         AHardwareBuffer_release(frame);  // the texture holds a copy: later redraws use that
@@ -537,7 +630,8 @@ class Output {
       } else if (lastWasBuffer) {
         renderer.redrawSource(egl.display, egl.surface);
       } else if (pictureW && pictureH && !picture.empty()) {
-        renderer.drawPixels(egl.display, egl.surface, picture.data(), pictureW, pictureH);
+        renderer.drawPixels(egl.display, egl.surface, picture.data(), pictureW, pictureH, pictureMoment);
+        pictureMoment.cut = false;
       }
     }
 
@@ -556,6 +650,7 @@ class Output {
   std::condition_variable cv_;
   std::vector<uint32_t> pixels_;  // latest picture, waiting for the render thread
   unsigned pixelsW_ = 0, pixelsH_ = 0;
+  ark_light::Moment moment_;
   AHardwareBuffer* buffer_ = nullptr;  // latest bottom frame, waiting for the render thread
   bool fresh_ = false;
   bool stop_ = false;
@@ -567,10 +662,17 @@ class Output {
 Output g_top;
 Output g_bottom;
 
-/* Starts `output` on `window` when a preset is set and librashader is there. */
+ark_light::Moment g_moment;  // of the next picture, on the thread that gives them
+
+/* Starts `output` on `window` when a preset is set and librashader is there, if it needs it. */
 bool startOutput(Output& output, ANativeWindow* window) {
   output.stop();
-  if (!window || !presetSet() || !available()) return false;
+  bool own;
+  {
+    std::lock_guard<std::mutex> lock(g_presetMutex);
+    own = !g_preset.empty() && g_preset[0] == '@';
+  }
+  if (!window || !presetSet() || (!own && !available())) return false;
   return output.start(window);
 }
 
@@ -587,6 +689,7 @@ void setPreset(const std::string& path) {
     if (g_preset == path) return;
     g_preset = path;
     ++g_presetGen;
+    g_tooMuch = false;
   }
   g_top.wake();
   g_bottom.wake();
@@ -602,8 +705,19 @@ bool setWindow(ANativeWindow* window) { return startOutput(g_top, window); }
 bool ownsWindow() { return g_top.owns(); }
 
 void submit(const uint32_t* rgba, unsigned width, unsigned height, size_t stridePixels) {
-  g_top.submitPixels(rgba, width, height, stridePixels);
+  g_top.submitPixels(rgba, width, height, stridePixels, g_moment);
 }
+
+void tell(const ark_light::Moment& moment) { g_moment = moment; }
+
+bool wantsTags() {
+  std::lock_guard<std::mutex> lock(g_presetMutex);
+  return !g_preset.empty() && g_preset[0] == '@';
+}
+
+void setSmooth(bool on) { g_smooth = on; }
+
+bool tooMuch() { return g_tooMuch; }
 
 bool setBottomWindow(ANativeWindow* window) { return startOutput(g_bottom, window); }
 

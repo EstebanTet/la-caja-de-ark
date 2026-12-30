@@ -1,0 +1,461 @@
+// The picture of the game drawn again: four times bigger, by a small neural network that has learnt how its art is
+// enlarged with a thin line (net.h, tools/taller/red.py), and with light: shadows, lamps, glow, focus.
+// Plain OpenGL ES 3, all on the render thread: whoever uses it has the context and the framebuffer.
+#pragma once
+
+#include <GLES3/gl3.h>
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "moment.h"
+#include "net.h"
+#include "scene.h"
+#include "shaders.h"
+
+namespace ark_light {
+
+class Light {
+ public:
+  ~Light() { release(); }
+
+  /// False if this GPU cannot: then nothing is drawn and it must be done another way.
+  bool ready() {
+    if (state_ == 0) state_ = build() ? 1 : -1;
+    return state_ > 0;
+  }
+
+  /// The next picture, with its tags, [w] x [h].
+  void take(const uint32_t* picture, unsigned w, unsigned h, const Moment& m, bool light) {
+    if (!ready()) return;
+    begin();
+    const unsigned t = m.times < 1 ? 1 : m.times;
+    const bool first = w != w_ || h != h_ || t != times_;
+    if (first) size(w, h, t);
+    moment_ = m;
+    moment_.moves = m.moves && !m.cut && !first && t == 1 && m.actors.size() == (size_t)w * h * 2;
+    std::swap(drawn_, before_);
+    load(source_, w, h, picture);
+    if (t == 1) {
+      pass(twice_[0], kTwiceAt, {&source_});
+      pass(twice_[1], kTwiceAt, {&twice_[0]});
+      for (int l = 0; l < kNetLayers; ++l) {
+        use(layerProgram_[l], layer_[l & 1]);
+        if (l) for (int i = 0; i < 4; ++i) bind(i, layer_[~l & 1].tex[i], layerProgram_[l], kInputs[i]);
+        else bind(0, twice_[1].tex[0], layerProgram_[0], kInputs[0]);
+        triangle();
+      }
+      use(program_[kDrawnAt], drawn_);
+      for (int i = 0; i < 4; ++i) bind(i, layer_[(kNetLayers - 1) & 1].tex[i], program_[kDrawnAt], kInputs[i]);
+      bind(4, twice_[1].tex[0], program_[kDrawnAt], "big");
+      glBindBufferBase(GL_UNIFORM_BUFFER, 0, numbers_);
+      triangle();
+    } else {
+      pass(drawn_, kAsItIsAt, {&source_});
+    }
+    scene_.look(picture, w, h, t, m.cut);
+    if (!light || m.flat) return;
+    load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
+    softly(mask_, shade_, shadeB_, .55f);
+    {
+      const GLuint p = program_[kGlowingAt];
+      use(p, glow_[0]);
+      bind(0, t == 1 ? source_.tex[0] : drawn_.tex[0], p, "from");
+      bind(1, mask_.tex[0], p, "mask");
+      glUniform1f(where(p, "day"), scene_.day);
+      triangle();
+    }
+    for (int i = 1; i < 4; ++i) pass(glow_[i], kLessAt, {&glow_[i - 1]});
+    softly(glow_[1], glowNear_, glowNearB_, 1);
+    softly(glow_[3], glowWide_, glowWideB_, 1);
+    softly(glowWide_, glowWide_, glowWideB_, 1.6f);
+  }
+
+  /// Whether there is anything to see between the picture before and the last one.
+  bool moves() const { return moment_.moves; }
+
+  /// The last picture, or, [part] of the way from the one before to it (0-1), onto [target], which is [outW] x [outH] and
+  /// keeps the first line at 0.
+  void draw(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
+    if (!ready() || !w_) return;
+    begin();
+    const Moment& m = moment_;
+    const float left = m.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0;
+    const Target* see = &drawn_;
+    way(left);
+    if (left > 0) {
+      const GLuint p = program_[kBetweenAt];
+      use(p, between_);
+      bind(0, drawn_.tex[0], p, "now");
+      bind(1, before_.tex[0], p, "before");
+      bind(2, flow_.tex[0], p, "flow");
+      glUniform1f(where(p, "left"), left);
+      glUniform4f(where(p, "ground"), m.ground[0][0] * 4, m.ground[0][1] * 4, m.ground[1][0] * 4, m.ground[1][1] * 4);
+      triangle();
+      see = &between_;
+    }
+    Target out;
+    out.fbo = target;
+    out.w = outW;
+    out.h = outH;
+    if (!light || m.flat) {
+      const GLuint p = program_[kPlainAt];
+      use(p, out);
+      bind(0, see->tex[0], p, "drawn");
+      glUniform2f(where(p, "area"), outW, outH);
+      triangle();
+      return;
+    }
+    const float day = scene_.day, open = scene_.open * scene_.day;
+    const auto common = [&](GLuint p) {
+      glUniform1f(where(p, "day"), day);
+      glUniform1f(where(p, "open"), open);
+      glUniform1f(where(p, "time"), (float)(seconds - (long)(seconds / 3600) * 3600.));
+      glUniform2f(where(p, "size"), scene_.width, scene_.height);
+      glUniform2f(where(p, "scroll"), m.scrollX - m.ground[0][0] * left, m.scrollY - m.ground[0][1] * left);
+    };
+    {
+      const GLuint p = program_[kLitAt];
+      use(p, lit_);
+      bind(0, see->tex[0], p, "drawn");
+      bind(1, shade_.tex[0], p, "shade");
+      bind(2, glowNear_.tex[0], p, "near");
+      bind(3, glowWide_.tex[0], p, "wide");
+      bind(4, flow_.tex[0], p, "flow");
+      glUniform1f(where(p, "left"), left);
+      common(p);
+      glUniform2f(where(p, "hero"), m.heroX, m.heroY);
+      triangle();
+    }
+    pass(less_[0], kLessAt, {&lit_});
+    pass(less_[1], kLessAt, {&less_[0]});
+    softly(less_[0], soft_, softB_, 1);
+    softly(less_[1], softer_, softerB_, 1.2f);
+    pass(run_[0], kRunsAt, {&softer_});
+    pass(run_[1], kLessAt, {&run_[0]});
+    pass(run_[2], kLessAt, {&run_[1]});
+    softly(run_[0], bloom_, bloomB_, 1.2f);
+    softly(run_[2], wide_, wideB_, 1.6f);
+    {
+      const float to = m.heroY < 0 ? .52f : std::min(std::max(m.heroY, .35f), .68f);
+      focus_ = moment_.cut ? to : focus_ + (to - focus_) * .05f;
+      const GLuint p = program_[kEndAt];
+      use(p, out);
+      bind(0, lit_.tex[0], p, "lit");
+      bind(1, see->tex[0], p, "drawn");
+      bind(2, soft_.tex[0], p, "soft");
+      bind(3, softer_.tex[0], p, "softer");
+      bind(4, bloom_.tex[0], p, "run");
+      bind(5, wide_.tex[0], p, "runs");
+      common(p);
+      glUniform1f(where(p, "focus"), focus_);
+      glUniform1f(where(p, "blur"), 1);
+      glUniform2f(where(p, "area"), outW, outH);
+      triangle();
+    }
+    moment_.cut = false;
+  }
+
+  void release() {
+    if (state_ == 0) return;
+    for (GLuint& p : program_) if (p) glDeleteProgram(p), p = 0;
+    for (GLuint& p : layerProgram_) if (p) glDeleteProgram(p), p = 0;
+    for (Target* t : all()) drop(*t);
+    if (vao_) glDeleteVertexArrays(1, &vao_);
+    if (numbers_) glDeleteBuffers(1, &numbers_);
+    vao_ = numbers_ = 0;
+    w_ = h_ = times_ = 0;
+    state_ = 0;
+  }
+
+ private:
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kPrograms };
+  static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
+
+  struct Target {
+    GLuint fbo = 0;
+    GLuint tex[4] = {};
+    unsigned w = 0, h = 0;
+  };
+
+  std::vector<Target*> all() {
+    return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
+            &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &soft_, &softB_, &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
+            &bloom_, &bloomB_, &wide_, &wideB_};
+  }
+
+  static void drop(Target& t) {
+    if (t.fbo) glDeleteFramebuffers(1, &t.fbo);
+    for (GLuint& x : t.tex) if (x) glDeleteTextures(1, &x);
+    t = Target();
+  }
+
+  /// [half]: 16 bits floating; the light goes over 1.
+  static void make(Target& t, unsigned w, unsigned h, bool half, bool smooth, int textures = 1) {
+    drop(t);
+    t.w = w ? w : 1;
+    t.h = h ? h : 1;
+    glGenFramebuffers(1, &t.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    glGenTextures(textures, t.tex);
+    GLenum at[4] = {};
+    for (int i = 0; i < textures; ++i) {
+      glBindTexture(GL_TEXTURE_2D, t.tex[i]);
+      glTexImage2D(GL_TEXTURE_2D, 0, half ? GL_RGBA16F : GL_RGBA8, t.w, t.h, 0, GL_RGBA, half ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, nullptr);
+      const GLint how = smooth ? GL_LINEAR : GL_NEAREST;
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, how);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, how);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      at[i] = GL_COLOR_ATTACHMENT0 + i;
+      glFramebufferTexture2D(GL_FRAMEBUFFER, at[i], GL_TEXTURE_2D, t.tex[i], 0);
+    }
+    glDrawBuffers(textures, at);
+  }
+
+  void size(unsigned w, unsigned h, unsigned t) {
+    w_ = w, h_ = h, times_ = t;
+    const unsigned cw = std::min<unsigned>(w / t, Scene::kMostW), ch = std::min<unsigned>(h / t, Scene::kMostH), k = t == 1 ? 4 : 1;
+    make(source_, w, h, false, false);
+    if (t == 1) {
+      make(twice_[0], w * 2, h * 2, false, false);
+      make(twice_[1], w * 4, h * 4, false, false);
+      for (Target& l : layer_) make(l, w, h, true, false, 4);
+    }
+    make(drawn_, w * k, h * k, false, true);
+    make(before_, w * k, h * k, false, true);
+    make(between_, w * k, h * k, false, true);
+    make(flow_, cw, ch, false, true);
+    wayDone_ = -1;
+    make(mask_, cw, ch, false, true);
+    make(shade_, cw, ch, false, true);
+    make(shadeB_, cw, ch, false, true);
+    for (int i = 0; i < 4; ++i) make(glow_[i], cw >> (i + 1), ch >> (i + 1), true, true);
+    make(glowNear_, cw >> 2, ch >> 2, true, true);
+    make(glowNearB_, cw >> 2, ch >> 2, true, true);
+    make(glowWide_, cw >> 4, ch >> 4, true, true);
+    make(glowWideB_, cw >> 4, ch >> 4, true, true);
+    const unsigned W = cw * 4, H = ch * 4;
+    make(lit_, W, H, true, true);
+    for (int i = 0; i < 2; ++i) make(less_[i], W >> (i + 1), H >> (i + 1), true, true);
+    make(soft_, W >> 1, H >> 1, true, true);
+    make(softB_, W >> 1, H >> 1, true, true);
+    make(softer_, W >> 2, H >> 2, true, true);
+    make(softerB_, W >> 2, H >> 2, true, true);
+    for (int i = 0; i < 3; ++i) make(run_[i], W >> (i + 2), H >> (i + 2), true, true);
+    make(bloom_, W >> 2, H >> 2, true, true);
+    make(bloomB_, W >> 2, H >> 2, true, true);
+    make(wide_, W >> 4, H >> 4, true, true);
+    make(wideB_, W >> 4, H >> 4, true, true);
+  }
+
+  void begin() {
+    glBindVertexArray(vao_);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+  }
+
+  // For each point of the console: how far has gone the actor that is there with [left] of the way to go (0, none), and
+  // the one nearby, for its shadow. 128 is not to move.
+  void way(float left) {
+    const unsigned w = flow_.w, h = flow_.h;
+    if (left <= 0 && wayDone_ == 0) return;
+    wayDone_ = left;
+    const int gx = std::min(std::max(128 - moment_.ground[0][0], 0), 255), gy = std::min(std::max(128 - moment_.ground[0][1], 0), 255);
+    flowing_.assign((size_t)w * h * 4, 0);
+    const bool some = left > 0;
+    for (size_t i = 0; i < flowing_.size(); i += 4) flowing_[i + 2] = some ? gx : 128, flowing_[i + 3] = some ? gy : 128;
+    if (some) {
+      const unsigned bw = w / 8 + 1, bh = h / 8 + 1;
+      blocks_.assign((size_t)bw * bh * 2, 0);
+      const int8_t* a = moment_.actors.data();
+      for (unsigned y = 0; y < h; ++y) {
+        for (unsigned x = 0; x < w; ++x, a += 2) {
+          if (scene_.width == (int)w && !scene_.mask.empty() && !scene_.mask[((size_t)y * w + x) * 4]) continue;
+          const int vx = a[0], vy = a[1];
+          const float dx = x - vx * left, dy = y - vy * left;
+          uint8_t* b = &blocks_[((y / 8) * bw + x / 8) * 2];
+          b[0] = 128 + vx, b[1] = 128 + vy;
+          if (!vx && !vy && !moment_.ground[0][0] && !moment_.ground[0][1]) continue;
+          for (int ey = (int)std::floor(dy); ey <= (int)std::ceil(dy); ++ey) {
+            for (int ex = (int)std::floor(dx); ex <= (int)std::ceil(dx); ++ex) {
+              if (ex < 0 || ey < 0 || ex >= (int)w || ey >= (int)h) continue;
+              uint8_t* f = &flowing_[((size_t)ey * w + ex) * 4];
+              f[0] = 128 + vx, f[1] = 128 + vy;
+            }
+          }
+        }
+      }
+      // Shadows fall below and to the left: up to four blocks away.
+      for (unsigned y = 0; y < h; ++y) {
+        for (unsigned x = 0; x < w; ++x) {
+          const int by = y / 8, bx = x / 8;
+          static const int kNear[][2] = {{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {2, 0}, {1, -1}, {2, -1}, {3, -1}, {-1, -1}, {3, 0}, {0, -2}};
+          for (const auto& n : kNear) {
+            const int cx = bx + n[0], cy = by + n[1];
+            if (cx < 0 || cy < 0 || cx >= (int)bw || cy >= (int)bh || !blocks_[(cy * bw + cx) * 2]) continue;
+            uint8_t* f = &flowing_[((size_t)y * w + x) * 4];
+            f[2] = blocks_[(cy * bw + cx) * 2], f[3] = blocks_[(cy * bw + cx) * 2 + 1];
+            break;
+          }
+        }
+      }
+    }
+    load(flow_, w, h, reinterpret_cast<const uint32_t*>(flowing_.data()));
+  }
+
+  static void load(const Target& t, unsigned w, unsigned h, const uint32_t* data) {
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, t.tex[0]);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, data);
+  }
+
+  static void use(GLuint program, const Target& to) {
+    glBindFramebuffer(GL_FRAMEBUFFER, to.fbo);
+    glViewport(0, 0, to.w, to.h);
+    glUseProgram(program);
+  }
+
+  static GLint where(GLuint program, const char* name) { return glGetUniformLocation(program, name); }
+
+  static void bind(int unit, GLuint texture, GLuint program, const char* name) {
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glUniform1i(where(program, name), unit);
+  }
+
+  static void triangle() { glDrawArrays(GL_TRIANGLES, 0, 3); }
+
+  void pass(const Target& to, int program, std::initializer_list<const Target*> from) {
+    use(program_[program], to);
+    bind(0, (*from.begin())->tex[0], program_[program], "from");
+    triangle();
+  }
+
+  void softly(const Target& from, const Target& to, const Target& between, float step) {
+    const GLuint p = program_[kSoftAt];
+    use(p, between);
+    bind(0, from.tex[0], p, "from");
+    glUniform2f(where(p, "way"), step, 0);
+    triangle();
+    use(p, to);
+    bind(0, between.tex[0], p, "from");
+    glUniform2f(where(p, "way"), 0, step);
+    triangle();
+  }
+
+  static GLuint compile(GLenum kind, const std::string& text) {
+    const GLuint s = glCreateShader(kind);
+    const char* c = text.c_str();
+    glShaderSource(s, 1, &c, nullptr);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (ok) return s;
+    glDeleteShader(s);
+    return 0;
+  }
+
+  static GLuint link(const std::string& fragment) {
+    const GLuint v = compile(GL_VERTEX_SHADER, kVertex), f = compile(GL_FRAGMENT_SHADER, fragment);
+    GLuint p = 0;
+    if (v && f) {
+      p = glCreateProgram();
+      glAttachShader(p, v);
+      glAttachShader(p, f);
+      glLinkProgram(p);
+      GLint ok = 0;
+      glGetProgramiv(p, GL_LINK_STATUS, &ok);
+      if (!ok) glDeleteProgram(p), p = 0;
+    }
+    if (v) glDeleteShader(v);
+    if (f) glDeleteShader(f);
+    return p;
+  }
+
+  // The numbers of the network go written in the program: a phone may not have room for so many apart.
+  static std::string layer(int l, const Net& net) {
+    std::string s = std::string(kHead) + "uniform sampler2D f0, f1, f2, f3;\n";
+    char b[96];
+    for (int o = 0; o < 4; ++o) std::snprintf(b, sizeof b, "layout(location = %d) out vec4 o%d;\n", o, o), s += b;
+    s += l ? "void main() {\n  ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(f0, 0) - 1, q;\n  vec4 v;\n"
+           : "void main() {\n  ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(f0, 0) / 4 - 1, q;\n  vec4 v, a, b, c, d;\n";
+    for (int o = 0; o < 4; ++o) {
+      std::snprintf(b, sizeof b, "  vec4 s%d = vec4(%.5f,%.5f,%.5f,%.5f);\n", o, net.bias(l, o * 4), net.bias(l, o * 4 + 1), net.bias(l, o * 4 + 2), net.bias(l, o * 4 + 3));
+      s += b;
+    }
+    const auto times = [&](int y, int x, int k, int columns) {
+      for (int o = 0; o < 4; ++o) {
+        s += "  s" + std::to_string(o) + (columns == 4 ? " += mat4(" : " += v.x * vec4(");
+        for (int i = 0; i < columns; ++i) for (int j = 0; j < 4; ++j) std::snprintf(b, sizeof b, "%s%.5f", i || j ? "," : "", net.weight(l, y, x, k * 4 + i, o * 4 + j)), s += b;
+        s += columns == 4 ? ") * v;\n" : ");\n";
+      }
+    };
+    for (int y = 0; y < 3; ++y) {
+      for (int x = 0; x < 3; ++x) {
+        std::snprintf(b, sizeof b, "  q = clamp(p + ivec2(%d, %d), ivec2(0), m);\n", x - 1, y - 1);
+        s += b;
+        if (l) {
+          for (int k = 0; k < 4; ++k) s += "  v = texelFetch(f" + std::to_string(k) + ", q, 0);\n", times(y, x, k, 4);
+          continue;
+        }
+        // The four corners of what Scale2x made of this point, and whether it is an actor.
+        s += "  a = texelFetch(f0, q * 4, 0);\n  b = texelFetch(f0, q * 4 + ivec2(3, 0), 0);\n  c = texelFetch(f0, q * 4 + ivec2(0, 3), 0);\n  d = texelFetch(f0, q * 4 + 3, 0);\n"
+             "  v = vec4(a.rgb, b.r) * 2. - .8;\n";
+        times(y, x, 0, 4);
+        s += "  v = vec4(b.gb, c.rg) * 2. - .8;\n";
+        times(y, x, 1, 4);
+        s += "  v = vec4(c.b, d.rgb) * 2. - .8;\n";
+        times(y, x, 2, 4);
+        s += "  { int t = int(a.a * 255. + .5) & 15; v.x = t == 5 || t == 6 ? 1. : -1.; }\n";
+        times(y, x, 3, 1);
+      }
+    }
+    return s + "  o0 = max(s0, 0.);\n  o1 = max(s1, 0.);\n  o2 = max(s2, 0.);\n  o3 = max(s3, 0.);\n}";
+  }
+
+  bool build() {
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kLit, kRuns, kEnd, kPlain};
+    glGenVertexArrays(1, &vao_);
+    for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
+    const Net net;
+    for (int l = 0; l < kNetLayers; ++l) if (!(layerProgram_[l] = link(layer(l, net)))) return false;
+    std::vector<float> all(816 * 4);
+    for (int k = 0; k < 16; ++k) {
+      for (int o = 0; o < kNetOut; ++o) {
+        for (int i = 0; i < kNetWide; ++i) all[(k * 17 + i) * 12 + o] = net.last(i, k * kNetOut + o);
+        all[(k * 17 + kNetWide) * 12 + o] = net.lastBias(k * kNetOut + o);
+      }
+    }
+    glGenBuffers(1, &numbers_);
+    glBindBuffer(GL_UNIFORM_BUFFER, numbers_);
+    glBufferData(GL_UNIFORM_BUFFER, all.size() * sizeof(float), all.data(), GL_STATIC_DRAW);
+    glUniformBlockBinding(program_[kDrawnAt], glGetUniformBlockIndex(program_[kDrawnAt], "Numbers"), 0);
+    // Floating point textures to draw on are not in every GPU of OpenGL ES 3.0.
+    Target t;
+    make(t, 8, 8, true, true, 4);
+    const bool can = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    drop(t);
+    return can;
+  }
+
+  int state_ = 0;
+  Moment moment_;
+  std::vector<uint8_t> flowing_, blocks_;
+  float wayDone_ = -1;
+  GLuint vao_ = 0;
+  GLuint program_[kPrograms] = {};
+  GLuint layerProgram_[kNetLayers] = {};
+  GLuint numbers_ = 0;
+  unsigned w_ = 0, h_ = 0, times_ = 0;
+  float focus_ = .52f;
+  Scene scene_;
+  Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
+  Target lit_, less_[2], soft_, softB_, softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
+};
+
+}  // namespace ark_light

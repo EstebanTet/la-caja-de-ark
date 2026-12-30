@@ -74,4 +74,6 @@ CORE(jstring, game)(JNIEnv* e, jclass) { return e->NewStringUTF(g_state ? "l\tes
 CORE(jstring, paths)(JNIEnv* e, jclass) { return e->NewStringUTF(""); }
 CORE(jbyteArray, pixels)(JNIEnv*, jclass, jstring) { return nullptr; }
 CORE(jboolean, shadersAvailable)(JNIEnv*, jclass) { return JNI_TRUE; }
+CORE(void, setSmooth)(JNIEnv*, jclass, jboolean on) { note(on ? "smooth" : "not smooth"); }
+CORE(jboolean, shaderTooMuch)(JNIEnv*, jclass) { return JNI_FALSE; }
 CORE(void, setShader)(JNIEnv* e, jclass, jstring p) { note("shader " + name(str(e, p))); }

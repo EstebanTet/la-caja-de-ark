@@ -1,0 +1,253 @@
+// The programs of light_gl.h. GLSL ES 3.00.
+#pragma once
+
+namespace ark_light {
+
+inline const char* const kVertex = R"(#version 300 es
+out vec2 at;
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+  at = p * .5 + .5;
+  gl_Position = vec4(p, 0., 1.);
+})";
+
+inline const char* const kHead = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nin vec2 at;\n";
+
+/// Twice as big by looking at which neighbours are the same (Scale2x). The tag, in the alpha, goes along.
+inline const char* const kTwice = R"(
+uniform sampler2D from;
+out vec4 to;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy), p = q >> 1, o = (q & 1) * 2 - 1, m = textureSize(from, 0) - 1;
+  vec4 P = texelFetch(from, p, 0);
+  vec3 a = texelFetch(from, clamp(p + ivec2(o.x, 0), ivec2(0), m), 0).rgb, b = texelFetch(from, clamp(p + ivec2(0, o.y), ivec2(0), m), 0).rgb;
+  vec3 c = texelFetch(from, clamp(p - ivec2(o.x, 0), ivec2(0), m), 0).rgb, d = texelFetch(from, clamp(p - ivec2(0, o.y), ivec2(0), m), 0).rgb;
+  to = P;
+  if (a == b && a != d && b != c) to = texelFetch(from, clamp(p + ivec2(o.x, 0), ivec2(0), m), 0);
+})";
+
+/// What the network makes of that: it chooses, for each point, how much of those near it to take. The tag becomes what the
+/// light wants: 0 and .2 ground, .5 actor, 1 written over.
+inline const char* const kDrawn = R"(
+uniform sampler2D big, f0, f1, f2, f3;
+layout(std140) uniform Numbers { vec4 W[816]; };
+out vec4 to;
+vec3 c = vec3(0.);
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy), p = q >> 2, m = textureSize(big, 0) - 1;
+  vec4 e = texelFetch(big, q, 0);
+  int tag = int(e.a * 255. + .5) & 15, k = ((q.y & 3) * 4 + (q.x & 3)) * 51;
+  vec4 a = W[k + 48], b = W[k + 49], d = W[k + 50];
+  vec4 f[4] = vec4[4](texelFetch(f0, p, 0), texelFetch(f1, p, 0), texelFetch(f2, p, 0), texelFetch(f3, p, 0));
+  for (int i = 0; i < 16; ++i, k += 3) {
+    float v = f[i >> 2][i & 3];
+    a += W[k] * v;
+    b += W[k + 1] * v;
+    d += W[k + 2] * v;
+  }
+  a.x += 3.;
+  float top = max(max(max(a.x, a.y), max(a.z, a.w)), max(max(max(b.x, b.y), max(b.z, b.w)), d.x));
+  a = exp(a - top);
+  b = exp(b - top);
+  d.x = exp(d.x - top);
+#define NEAR(x, y, w) c += texelFetch(big, clamp(q + ivec2(x, y), ivec2(0), m), 0).rgb * (w)
+  c += e.rgb * a.x;
+  NEAR(0, -1, a.y); NEAR(0, 1, a.z); NEAR(-1, 0, a.w); NEAR(1, 0, b.x);
+  NEAR(0, -2, b.y); NEAR(0, 2, b.z); NEAR(-2, 0, b.w); NEAR(2, 0, d.x);
+  c = c / (dot(a, vec4(1.)) + dot(b, vec4(1.)) + d.x) + d.yzw * .3;
+  to = vec4(c, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : 0.);
+})";
+
+/// Already big (the world in high definition): only the tag changes.
+inline const char* const kAsItIs = R"(
+uniform sampler2D from;
+out vec4 to;
+void main() {
+  vec4 e = texelFetch(from, ivec2(gl_FragCoord.xy), 0);
+  int tag = int(e.a * 255. + .5) & 15;
+  to = vec4(e.rgb, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : 0.);
+})";
+
+/// A moment between the picture before and this one: each thing on its way. Where something has just gone away the one
+/// before knows what there is.
+inline const char* const kBetween = R"(
+uniform sampler2D now, before, flow;
+uniform float left;     // how much of the way is still to go, 1 to 0
+uniform vec4 ground;    // how far both backgrounds have gone, in points of these textures
+out vec4 to;
+ivec2 most;
+vec4 one(sampler2D s, vec2 p) { return texelFetch(s, clamp(ivec2(floor(p + .5)), ivec2(0), most), 0); }
+void main() {
+  most = textureSize(now, 0) - 1;
+  vec2 p = floor(gl_FragCoord.xy);
+  to = texelFetch(now, ivec2(p), 0);
+  if (to.a > .8) return;
+  vec4 v = texelFetch(flow, ivec2(p) >> 2, 0);
+  if (v.r > 0.) {
+    vec4 a = one(now, p + (floor(v.rg * 255. + .5) - 128.) * 4. * left);
+    if (a.a > .35 && a.a < .8) {
+      to = a;
+      return;
+    }
+  }
+  vec4 a = one(now, p - ground.xy * left), b = one(now, p - ground.zw * left);
+  if (b.a > .1 && b.a < .35) to = b;
+  else if (a.a <= .1) to = a;
+  else {
+    a = one(before, p + ground.xy * (1. - left));
+    b = one(before, p + ground.zw * (1. - left));
+    if (b.a > .1 && b.a < .35) to = b;
+    else if (a.a <= .1) to = a;
+  }
+})";
+
+/// What gives light of its own: pure colours and white spots; less by day. Small and soft.
+inline const char* const kGlowing = R"(
+uniform sampler2D from, mask;
+uniform float day;
+out vec4 to;
+void main() {
+  vec3 s = vec3(0.);
+  ivec2 p = ivec2(gl_FragCoord.xy) * 2, m = textureSize(from, 0) - 1;
+  for (int i = 0; i < 4; ++i) {
+    ivec2 q = min(p + ivec2(i & 1, i >> 1), m);
+    vec3 c = texelFetch(from, q, 0).rgb;
+    float over = texelFetch(mask, q, 0).b, top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+    float pure = smoothstep(.45, .8, top - low) * smoothstep(.55, .9, top), white = smoothstep(.72, .95, low);
+    // Red, yellow and violet things shine; grass, water and sky do not.
+    float cool = smoothstep(0., .25, max(c.g - c.r, c.b * .8 - c.r));
+    s += c * c * max(pure * (1. - .7 * cool), white * .5) * (1. - over);
+  }
+  to = vec4(s * .25 * mix(1., .12, day), 1.);
+})";
+
+/// Half the size: 4 points of the bigger one, softly.
+inline const char* const kLess = R"(
+uniform sampler2D from;
+out vec4 to;
+void main() {
+  vec2 d = 1. / vec2(textureSize(from, 0));
+  to = .25 * (texture(from, at + d * vec2(-1., -1.)) + texture(from, at + d * vec2(1., -1.)) + texture(from, at + d * vec2(-1., 1.)) + texture(from, at + d));
+})";
+
+/// One way of a soft blur.
+inline const char* const kSoft = R"(
+uniform sampler2D from;
+uniform vec2 way;
+out vec4 to;
+void main() {
+  vec2 d = way / vec2(textureSize(from, 0));
+  to = texture(from, at) * .227 + (texture(from, at + d * 1.385) + texture(from, at - d * 1.385)) * .3162 + (texture(from, at + d * 3.231) + texture(from, at - d * 3.231)) * .0703;
+})";
+
+/// The light falls on the picture.
+inline const char* const kLit = R"(
+uniform sampler2D drawn, shade, near, wide, flow;
+uniform float day, open, time, left;
+uniform vec2 size, scroll, hero;
+out vec4 to;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
+}
+float bright(vec2 p) { return sqrt(dot(textureLod(drawn, p, 0.).rgb, vec3(.3, .59, .11))); }
+void main() {
+  vec4 e = texture(drawn, at);
+  float over = smoothstep(.7, .9, e.a), actor = smoothstep(.3, .5, e.a) * (1. - over);
+  vec3 c = pow(max(e.rgb, 0.), vec3(2.2));
+  vec2 d = 1.5 / (size * 4.);
+  // The drawing itself says how the ground goes up and down; actors are round.
+  vec2 n = -3. * vec2(bright(at + vec2(d.x, 0.)) - bright(at - vec2(d.x, 0.)), bright(at + vec2(0., d.y)) - bright(at - vec2(0., d.y)));
+  vec2 k = 2.5 / size;
+  vec2 on = at + (texture(flow, at).ba * 255. - 128.) * left / size;  // the shades of this picture, on their way too
+  vec2 r = -vec2(texture(shade, on + vec2(k.x, 0.)).r - texture(shade, on - vec2(k.x, 0.)).r, texture(shade, on + vec2(0., k.y)).r - texture(shade, on - vec2(0., k.y)).r);
+  n = mix(n, r * 1.3 + n * .35, actor);
+  n = clamp(n, -1., 1.);
+  float dark = texture(shade, on).g * (1. - actor);
+  vec2 sun = vec2(.65, -.75);
+  float lean = clamp(1. + dot(n, sun) * mix(.45, .75, day), .35, 1.7);
+  vec3 sky = mix(vec3(.50, .56, .82), mix(vec3(.62, .58, .60), vec3(.44, .54, .70), open), day);
+  vec3 beam = mix(vec3(.20, .23, .36), mix(vec3(.52, .46, .36), vec3(.80, .68, .46), open), day);
+  // Clouds pass over the open places, and go with the ground.
+  vec2 place = at * size + scroll;
+  float cloud = smoothstep(.30, .62, noise(place / 74. + time * .045) * .65 + noise(place / 31. - time * .03) * .35);
+  beam *= mix(1., .55 + .6 * cloud, open * day);
+  vec3 light = sky * (1. - .5 * dark) + beam * lean * (1. - dark);
+  // The lamps, the fire, the lava: what shines colours what is around, from where it comes.
+  vec2 g = 6. / size;
+  vec3 w = texture(wide, at).rgb;
+  vec3 lum = vec3(.33);
+  vec2 from = vec2(dot(texture(wide, at + vec2(g.x, 0.)).rgb - texture(wide, at - vec2(g.x, 0.)).rgb, lum), dot(texture(wide, at + vec2(0., g.y)).rgb - texture(wide, at - vec2(0., g.y)).rgb, lum));
+  float some = length(from);
+  float face = some > 1e-5 ? clamp(1. + dot(n, from / some) * .8, .2, 1.8) : 1.;
+  light += (w * 9. + texture(near, at).rgb * 2.5) * face * mix(1., .35, day);
+  // In the dark he sees what is near him.
+  vec2 v = (at - hero) * vec2(size.x / size.y, 1.2);
+  light += vec3(.62, .46, .28) * exp(-dot(v, v) * 9.) * (1. - day) * step(0., hero.x);
+  vec3 o = mix(c * light, pow(max(e.rgb, 0.), vec3(2.2)), over);
+  float left = 1. - over;
+  to = vec4(o * left, left);  // the texts leave a hole: nothing blurred may have a bit of them
+})";
+
+/// What is so bright that it runs over.
+inline const char* const kRuns = R"(
+uniform sampler2D from;
+out vec4 to;
+void main() {
+  vec4 c = texture(from, at);
+  float top = max(c.r, max(c.g, c.b));
+  to = vec4(min(c.rgb * smoothstep(.55, 1.3, top), vec3(4.)), c.a);
+})";
+
+/// The end: out of focus above and below like a model, glow, sun rays, dust, colour; and the texts on top as they are.
+inline const char* const kEnd = R"(
+uniform sampler2D lit, drawn, soft, softer, run, runs;
+uniform float day, open, time, focus, blur;
+uniform vec2 size, scroll, area;
+out vec4 to;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 whole(vec4 c) { return c.rgb / max(c.a, .02); }
+vec3 dust(vec2 p, float cell, float speed) {
+  p += vec2(time * 5., -time * 3.) * speed;
+  vec2 i = floor(p / cell);
+  vec2 q = i + .2 + .6 * vec2(hash(i), hash(i + 7.));
+  q += .15 * vec2(sin(time * .7 + hash(i + 3.) * 6.28), cos(time * .6 + hash(i + 5.) * 6.28));
+  float d = length(p / cell - q) * cell, on = step(.72, hash(i + 11.)) * (.5 + .5 * sin(time * 1.3 + hash(i + 13.) * 6.28));
+  return vec3(1., .85, .55) * on * exp(-d * d * 1.2) * .35;
+}
+void main() {
+  // The middle of each point as it is and its edge to the size of the screen.
+  vec2 much = size * 4., p = at * much, w = clamp(area / much, 1., 8.), i = floor(p - .5) + .5, f = clamp((p - i - .5) * w + .5, 0., 1.);
+  vec2 q = (i + f) / much;
+  float z = pow(clamp((abs(at.y - focus) - .24) / .34, 0., 1.), 1.2) * blur;
+  vec3 a = whole(texture(lit, q)), b = whole(texture(soft, at)), c = whole(texture(softer, at));
+  vec3 o = z < .5 ? mix(a, b, z * 2.) : mix(b, c, z * 2. - 1.);
+  o += texture(run, at).rgb * .22 + texture(runs, at).rgb * .30;
+  vec2 place = at * size;
+  float t = (place.x * .8 + place.y * .55 + scroll.x * .25) / size.x;
+  float ray = clamp(sin(t * 17. + time * .10) + sin(t * 31. - time * .07 + 1.) * .7 - .5, 0., 2.) * clamp(1.05 - at.y * 1.1 - at.x * .3, 0., 1.);
+  float air = smoothstep(.0, .06, dot(whole(texture(softer, at)), vec3(.33)));  // in the black round a room there is nothing
+  o += vec3(1., .86, .55) * ray * .075 * open * air;
+  o += (dust(place + scroll, 46., 1.) + dust(place + scroll * 1.25 + 90., 71., 1.7)) * air;
+  vec2 v = (at - .5) / .78;
+  o *= 1. - mix(.55, .38, day) * pow(dot(v, v), 1.2);
+  o = o * (1. + o / 5.) / (1. + o * .5) * 1.10;
+  o = pow(clamp(o, 0., 1.), vec3(1. / 2.2));
+  o = clamp((o - .5) * 1.06 + .5, 0., 1.);
+  vec4 e = texture(drawn, q);
+  to = vec4(mix(o, e.rgb, smoothstep(.55, .95, e.a)), 1.);
+})";
+
+/// Only bigger, without the light.
+inline const char* const kPlain = R"(
+uniform sampler2D drawn;
+uniform vec2 area;
+out vec4 to;
+void main() {
+  vec2 much = vec2(textureSize(drawn, 0)), p = at * much, w = clamp(area / much, 1., 8.), i = floor(p - .5) + .5, f = clamp((p - i - .5) * w + .5, 0., 1.);
+  to = vec4(texture(drawn, (i + f) / much).rgb, 1.);
+})";
+
+}  // namespace ark_light

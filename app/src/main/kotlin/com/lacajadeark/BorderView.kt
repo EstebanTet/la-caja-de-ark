@@ -91,9 +91,10 @@ class BorderView(context: Context) : View(context) {
         if (scene?.first == which) return
         Thread {
             val picture = from?.load(name) ?: return@Thread
+            val large = from.fine(name)
             main.post {
                 if (which != border || from !== art) return@post
-                scene = which to picture
+                scene = which to (large ?: picture)
                 invalidate()
             }
         }.start()
@@ -209,11 +210,12 @@ class BorderView(context: Context) : View(context) {
             }
             else -> {
                 val picture = scene?.takeIf { it.first == border }?.second ?: return
-                val half = picture.width / 4f
+                // A block of the ground is 16 points of the game, and here 8: the picture is 34 blocks tall.
+                val half = MenuView.H * picture.width / picture.height / 2
                 c.save()
                 // The other side, as in a mirror.
                 if (!left) c.scale(-1f, 1f, middle, 0f)
-                art.picture(c, picture, null, middle - half, 0f, middle + half, picture.height / 2f, soft = false)
+                art.picture(c, picture, null, middle - half, 0f, middle + half, MenuView.H, soft = picture.height > 600)
                 c.restore()
                 art.fill(c, 0x48000000, x0, 0f, x1, h)
             }
