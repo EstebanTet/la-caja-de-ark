@@ -37,3 +37,8 @@ De Wikimedia Commons, recortadas o reducidas.
 | [uluru](https://commons.wikimedia.org/wiki/File:Uluru,_helicopter_view,_cropped.jpg) | Corey Leopold, 2008; aquí más pequeña | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | [sahara](https://commons.wikimedia.org/wiki/File:Eugene_Fromentin-_La_caravane_%28sc%C3%A8ne_de_la_vie_nomade_des_Larb%C3%A2a_Laghouat%29.jpg) | Eugène Fromentin, siglo XIX | Dominio público |
 | [mary](https://commons.wikimedia.org/wiki/File:Anthonis_Mor_001.jpg) | Antonio Moro, 1554 | Dominio público |
+| [matisse](https://commons.wikimedia.org/wiki/File:Portrait_of_Henri_Matisse_1933_May_20.jpg) | Carl Van Vechten, 1933 | Dominio público |
+| [yeti](https://commons.wikimedia.org/wiki/File:Yeti_by_Philippe_Semeria.jpg) | Philippe Semeria | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| [mu](https://commons.wikimedia.org/wiki/File:Book_map1.jpg) | James Churchward, 1926 | Dominio público |
+| [tokyo](https://commons.wikimedia.org/wiki/File:100_views_edo_001.jpg) | Utagawa Hiroshige, siglo XIX | Dominio público |
+| [silk](https://commons.wikimedia.org/wiki/File:Caravane_sur_la_Route_de_la_soie_-_Atlas_catalan.jpg) | Abraham Cresques, 1375 | Dominio público |

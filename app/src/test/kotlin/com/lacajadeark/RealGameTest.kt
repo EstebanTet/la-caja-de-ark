@@ -110,7 +110,7 @@ class RealGameTest {
                         view.activate()
                         for (p in hall.pieces) {
                             assertEquals(p, view.piece)
-                            val shown = language == "es" && name == "thor" && p.name in listOf("Ark", "Caballero del escudo", "Perry", "Lhasa", "El Gran Cañón", "El nombre")
+                            val shown = language == "es" && name == "thor" && p.name in listOf("Ark", "Caballero del escudo", "Perry", "Lhasa", "Henri Matisse", "El yeti", "Tokio", "El continente de Mu", "El Gobi y la seda")
                             fine = shown
                             if (shown) {
                                 view.turn(1)

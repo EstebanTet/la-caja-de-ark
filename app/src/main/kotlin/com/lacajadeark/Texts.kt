@@ -165,6 +165,7 @@ enum class Say(val es: String, val en: String) {
     UNKNOWN("Aún por descubrir", "Not found yet"),
     OF("de", "of"),
     MOVEMENT("Movimiento", "Movement"),
+    IN_LEGEND("En la leyenda", "In legend"),
     IN_LIFE("En la realidad", "In real life"),
     IN_GAME("En el juego", "In the game"),
     FULL_LEVEL("Nivel", "Level"),

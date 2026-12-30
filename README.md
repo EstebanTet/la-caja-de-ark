@@ -10,7 +10,7 @@ En español y en inglés. No es oficial ni tiene relación con Quintet, Enix o N
 (`.sfc`, `.smc` o `.zip`). Los mapas, las letras, la madera y el pergamino de los menús se sacan de esa copia,
 en la consola, al momento: aquí no hay ni un gráfico suyo.
 
-## Qué hace ahora (0.11.0)
+## Qué hace ahora (0.11.1)
 
 - Español e inglés, cada uno con sus partidas. Los menús van en el idioma del juego.
 - El menú sustituye al del juego: usar objetos, ponerlos en X, equipar, tirar y lanzar magia, con el mando o con el dedo.
@@ -42,7 +42,6 @@ La caja original sigue en «Más», para el plano de las torres y los libros de 
 ## Qué falta
 
 - Modo «Arranged».
-- Cinco láminas de la sala «Mundo real». Cuáles son y cómo ponerlas, en [docs/LAMINAS.md](docs/LAMINAS.md).
 
 ## Otros proyectos
 

@@ -402,7 +402,7 @@ class MuseumView(
             val lines = art.lines(credit, x1 - x0)
             under -= 22 + 16 * lines.size
             val half = (x0 + x1) / 2
-            for ((picture, from, to, name) in listOf(Seen(plate, x0, half - 4, Say.IN_LIFE), Seen(scene, half + 4, x1, Say.IN_GAME))) {
+            for ((picture, from, to, name) in listOf(Seen(plate, x0, half - 4, if (p.plate in LEGENDS) Say.IN_LEGEND else Say.IN_LIFE), Seen(scene, half + 4, x1, Say.IN_GAME))) {
                 art.frame(c, from, y0 + 9, to, under)
                 picture?.let { if (it === plate) drifting(c, it, from, y0 + 9, to, under) else filling(c, it, from, y0 + 9, to, under) }
                 art.centred(c, Texts(name), (from + to) / 2, under + 4, Art.Ink.GOLD)
@@ -550,6 +550,8 @@ class MuseumView(
         const val MOST = 12_000_000
         /** Points a second that a plate goes by. */
         const val PACE = 9f
+        /** Plates of what never was. */
+        val LEGENDS = setOf("yeti", "mu")
         val DOORS = Hall.entries.size + 1
         const val LOW = 250f
         const val LEAST = 472f
