@@ -39,11 +39,12 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - Qué es una luz lo dice la forma del dibujo, no el color: `ark_lamps.inc` guarda la huella de los bloques de 16×16 que son llamas, lámparas, cosas que brillan solas y ventanas. Lo hace `tools/taller/lamparas.cpp` con la lista `lamparas.txt`, y vale igual para las dos ROM. En cada imagen `Lamps::near` busca los que se ven, y solo ellos tienen halo.
 - La luz de cada lámpara en el suelo y las sombras que echa se calculan en pequeño (`kPools`); las ventanas se proyectan en el suelo de día.
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
+- `Pace` (`light/pace.h`) quita cosas (los pasos intermedios, luego la luz) solo si se pierde más de una imagen de cada cinco durante diez segundos. Medir lo que tarda una no vale: una GPU que va sobrada baja su reloj y tarda más.
 
 ## Movimiento fluido
 
-`ark_wide::follow` apunta en cada imagen cuánto se han movido los fondos y cada personaje (casando sus piezas con las de antes). Entre dos imágenes,
-la pantalla dibuja el momento que toca. Llega como mucho una imagen más tarde (20 ms). No se usa en el mapa del mundo, al acelerar ni al retroceder.
+`ark_wide::follow` apunta en cada imagen cuánto se han movido los fondos y cada personaje: casando sus piezas con las de antes o, si ha cambiado de postura, por la posición que guarda el juego (`$1000`, 64 bytes cada uno). Entre dos imágenes,
+la pantalla dibuja el momento que toca. Llega como mucho una imagen más tarde (20 ms). No se usa en el mapa del mundo ni al retroceder.
 Los pasos de cada personaje siguen siendo los del juego: lo que gana suavidad es el desplazamiento.
 
 ## Pantalla ancha
@@ -166,6 +167,7 @@ El juego escribe una letra por byte y sus palabras frecuentes en dos: escribiend
 `ark_type.h` hace las tres cosas, y el juego no se entera.
 El color de los cuadros está en seis tablas de la ROM (`$C581E4`), que valen también para tiendas y menús: `Boxes` las cambia en memoria y las devuelve. El pergamino es claro y la letra de los menús siempre blanca, así que allí queda madera y solo se pinta de claro la capa de los diálogos.
 El tipo de letra solo va con el filtro propio: `Type` reconoce en esa capa cada letra por su dibujo, la borra y da las nuevas aparte, cuatro puntos por cada uno, que `light_gl.h` pone encima. Lo que no conoce, como la mano o la marca de página, se queda como está.
+`ark_tell.h` cambia en memoria la orden que espera entre letra y letra y la que las hace sonar. Casi todas las frases dicen su propia velocidad, así que el ajuste del juego apenas se nota; el nuestro sí.
 `Lettering.face` dibuja las letras, con sitio de sobra alrededor para que no se corte ninguna tilde.
 
 ## Los trucos

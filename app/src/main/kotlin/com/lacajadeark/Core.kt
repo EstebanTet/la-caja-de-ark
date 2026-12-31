@@ -78,6 +78,8 @@ object Core : Game, Sound {
     @JvmStatic external fun setMended(on: Boolean)
 
     /** How big are the windows where somebody speaks, in hundredths of what they were. */
+    /** How what is said is written, by the order of [Telling]; [mute]: the letters make no sound. */
+    @JvmStatic external fun setTelling(speed: Int, mute: Boolean)
     @JvmStatic external fun setLetters(size: Int)
     /** The colours of the windows and of what is said, see [WindowColor] and [Writing]. */
     @JvmStatic external fun setWindows(kind: Int, from: Int, to: Int, menuFrom: Int, menuTo: Int, ink: Int)
@@ -112,6 +114,8 @@ object Core : Game, Sound {
     @JvmStatic external fun setSmooth(on: Boolean)
     /** This machine cannot keep up with it, and it is being drawn more simply. */
     @JvmStatic external fun shaderTooMuch(): Boolean
+    /** Of the last pictures, how many in a hundred were never drawn; -1: not known yet. */
+    @JvmStatic external fun lostPictures(): Int
 
     override fun text() = game()
     override fun describe(thing: Int) = tell(thing)

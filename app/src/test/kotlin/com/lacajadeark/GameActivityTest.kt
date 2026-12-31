@@ -328,7 +328,7 @@ class GameActivityTest {
 
     @Test
     fun howHardAndHowBigTheLetters() {
-        assertTrue(said().containsAll(listOf("letters 74", "climb 1", "mend 1", "mended")))
+        assertTrue(said().containsAll(listOf("letters 74", "telling 0", "climb 1", "mend 1", "mended")))
         withGame("es")
         begin()
         panelReads()
@@ -360,6 +360,12 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("letters 60"), said())
+        down(1)  // how fast it is written, and whether it sounds
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf("telling 3"), said())
+        down(1)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("telling 3 mute"), said())
         down(1)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("windows 0 ${Writing.CREAM.color}"), said())

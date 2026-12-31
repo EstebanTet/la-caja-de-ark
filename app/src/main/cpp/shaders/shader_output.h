@@ -59,6 +59,8 @@ void setSmooth(bool on);
 /* True once this GPU has turned out to be too slow or too old for the preset in use, which is
    then drawn more simply. */
 bool tooMuch();
+/// Of the last pictures for the top screen, how many in a hundred were never drawn; -1: not known.
+int lost();
 
 /* Hands over the next top-screen picture: `rgba` is `width` x `height` pixels in memory
    order R,G,B,A, `stridePixels` pixels per row. The pixels are copied. Only the latest

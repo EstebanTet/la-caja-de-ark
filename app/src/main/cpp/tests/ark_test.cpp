@@ -1,6 +1,8 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
+#include "light/pace.h"
 #include "../ark_balance.h"
+#include "ark_tell.h"
 #include "ark_type.h"
 #include "../ark_panel.h"
 #include "../ark_song.h"
@@ -337,12 +339,41 @@ void dressing(const char* path) {
   assert(d == was);
 }
 
+/* The light only goes when pictures are lost, for a while. */
+static void pace() {
+  const auto run = [](double gap, int every, int pictures) {  // one of [every] is lost; 0: none
+    ark_light::Pace p;
+    int gives = 0;
+    for (int i = 0; i < pictures; ++i) gives += p.given(1000 + i * gap, every && i % every == 0) > 0;
+    return gives;
+  };
+  const bool good = run(20, 0, 3000) == 0 && run(16.6, 10, 3000) == 0 && run(20, 2, 400) == 0 && run(20, 2, 600) == 1 && run(5, 1, 9000) == 0;
+  if (!good) { std::printf("pace: wrong\n"); std::exit(1); }
+}
+
+/* The speed and the sound of the text: found in the game, and put back as it was. */
+static void telling(const char* path) {
+  std::ifstream f(path, std::ios::binary);
+  std::vector<uint8_t> rom((std::istreambuf_iterator<char>(f)), {});
+  const std::vector<uint8_t> before = rom;
+  ark::Tell t;
+  const size_t found[] = {0, 6, 7, 6};
+  for (int speed = 3; speed >= 0; --speed) {
+    for (const bool mute : {true, false}) {
+      t.set(rom.data(), rom.size(), speed, mute);
+      if (t.changed() != found[speed] + (mute ? 2 : 0)) { std::printf("telling %d: %zu\n", speed, t.changed()); std::exit(1); }
+    }
+  }
+  if (rom != before) { std::printf("telling: not as it was\n"); std::exit(1); }
+}
+
 int main(int n, char** a) {
+  pace();
   climbing();
   easing();
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]);
   std::puts("ok");
 }

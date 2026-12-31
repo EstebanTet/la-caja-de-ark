@@ -31,4 +31,7 @@ Java_com_lacajadeark_Core_shaderTooMuch(JNIEnv*, jclass) {
   return dsnes_shader::tooMuch() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jint JNICALL
+Java_com_lacajadeark_Core_lostPictures(JNIEnv*, jclass) { return dsnes_shader::lost(); }
+
 }  // extern "C"

@@ -48,6 +48,7 @@
 #include "ark_song.h"
 #include "ark_talk.h"
 #include "ark_words.h"
+#include "ark_tell.h"
 #include "ark_type.h"
 #include "play_tools.h"
 #include "sound_queue.h"
@@ -284,6 +285,8 @@ int g_lookNow = -1;              // from here on, emulation thread only
 ark::Dye g_dye;
 std::shared_ptr<const ark::Face> g_face;
 ark::Boxes g_boxes;
+ark::Tell g_tell;
+std::atomic<int> g_tellAsked{0};  // ark::Tell::Speed, and 8 without the sound of the letters
 ark::Type g_type;
 std::atomic<int> g_climb{0};
 std::atomic<int> g_ease{0};  // bits of ark::Ease
@@ -298,6 +301,7 @@ void changeLook() {
     g_face = g_faceAsked;
   }
   g_boxes.paint(dsnes_rom_mut(), dsnes_rom_size(), g_dye);
+  g_tell.set(dsnes_rom_mut(), dsnes_rom_size(), g_tellAsked & 7, g_tellAsked & 8);
 }
 void changeWords() {
   if (g_wordsNow == g_wordsAsked) return;
@@ -790,7 +794,7 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   const int over = m.scrollX - (int16_t)g.word(0x81E), left[2] = {(int)m.scrollX, (int16_t)g.word(0x820) + over}, top[2] = {(int)m.scrollY, (int16_t)g.word(0x824)};
   for (const auto& l : lamps.near(g_rom, g, dsnes_wram(), left, top, (int)columns, 5)) m.glows.push_back({(int16_t)l.x, (int16_t)l.y, (uint8_t)l.what});
   const auto& gone = ark_wide::motion;
-  m.moves = gone.known && times == 1 && !m.cut && g_speed == 1 && !g_rewind;
+  m.moves = gone.known && times == 1 && !m.cut && !g_rewind;
   if (m.moves) {
     std::memcpy(m.ground, gone.ground, sizeof m.ground);
     m.actors.assign((size_t)columns * 224 * 2, 0);
@@ -1177,6 +1181,7 @@ void emuThread(std::string romPath) {
   g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
   g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
   g_boxes.forget();
+  g_tell.forget();
   g_type.learn(g_rom);
   g_lookNow = -1;
   changeLook();
@@ -1537,6 +1542,12 @@ Java_com_lacajadeark_Core_setWindows(JNIEnv*, jclass, jint box, jint from, jint 
     ++g_lookTurn;
   }
   apartNow();
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setTelling(JNIEnv*, jclass, jint speed, jboolean mute) {
+  g_tellAsked = std::clamp((int)speed, 0, 3) | (mute ? 8 : 0);
+  ++g_lookTurn;
 }
 
 /// Other letters, see ark::Face; empty, those of the game.

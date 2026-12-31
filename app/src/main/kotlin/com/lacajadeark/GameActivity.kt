@@ -113,6 +113,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
         Core.setLetters(letters.size)
+        tell()
         Core.mend(assets.open("ark/texto-es.bin").use { it.readBytes() })
         Core.setMended(mended)
         Prizes.read(assets.open("ark/logros-es.txt").use { it.readBytes() }.decodeToString())
@@ -820,7 +821,11 @@ class GameActivity : Activity(), PanelView.Actions {
                 music = !music
                 hum()
             }))
-            add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title) + if (Core.shaderTooMuch()) " (${Texts(Say.SIMPLER)})" else "", change = { applyFilter(next(filters, filter, it)) }))
+            add(MenuView.Row(Texts(Say.FILTER), when {
+                !Core.shaderTooMuch() -> Texts(filter.title)
+                filter == Filter.LIGHT -> Texts(Say.PIC_DARK)
+                else -> "${Texts(filter.title)} (${Texts(Say.SIMPLER)})"
+            }, change = { applyFilter(next(filters, filter, it)) }))
             add(MenuView.Row(Texts(Say.STYLE), Texts(if (Drawn.on) Say.STYLE_NEW else Say.STYLE_OLD), change = {
                 Drawn.on = !Drawn.on
                 prefs.edit().putBoolean("remastered", Drawn.on).apply()
@@ -947,6 +952,14 @@ class GameActivity : Activity(), PanelView.Actions {
                     letters = next(Letters.entries, letters, it)
                     Core.setLetters(letters.size)
                 } else null,
+                row(Say.TELL, Texts(telling.title)) {
+                    telling = next(Telling.entries, telling, it)
+                    tell()
+                },
+                row(Say.TELL_SOUND, onOff(!mute)) {
+                    mute = !mute
+                    tell()
+                },
                 row(Say.INK, Texts(writing.title)) {
                     writing = next(Writing.entries, writing, it)
                     dress()
@@ -971,6 +984,14 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     /** The windows and the letters of what is said, as they have been chosen. */
+    private var telling: Telling
+        get() = Telling.entries.find { it.name == prefs.getString("telling", null) } ?: Telling.AS_MADE
+        set(value) = prefs.edit().putString("telling", value.name).apply()
+    private var mute: Boolean
+        get() = prefs.getBoolean("mute_text", false)
+        set(value) = prefs.edit().putBoolean("mute_text", value).apply()
+    private fun tell() = Core.setTelling(telling.ordinal, mute)
+
     private fun dress() {
         Core.setWindows(windowColor.kind, windowColor.from, windowColor.to, windowColor.menuFrom, windowColor.menuTo, writing.on(windowColor))
         val now = lettering to (language != "en")
@@ -1045,7 +1066,7 @@ class GameActivity : Activity(), PanelView.Actions {
         surface.post { surface.visibility = View.VISIBLE }
     }
 
-    private fun openCredits() = menu.open(MenuView.Page(Texts(Say.ABOUT), "${Texts(Say.INSTALLED)} ${Updates.installed(this)}") {
+    private fun openCredits() = menu.open(MenuView.Page(Texts(Say.ABOUT), "${Texts(Say.INSTALLED)} ${Updates.installed(this)}" + (Core.lostPictures().takeIf { it >= 0 && playing }?.let { ". ${Texts(Say.LOST)} $it %" } ?: "")) {
         CREDITS.map { MenuView.Row(it) }
     })
 

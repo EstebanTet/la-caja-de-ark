@@ -449,6 +449,15 @@ class ScreensTest {
                 assertTrue("$type $say is squeezed", art.other!!.measureText(text) <= most * 1.45f)
             }
         }
+        // A value never reaches its label, with the widest letters.
+        art.dress(Lettering.AS_MADE, activity.assets)
+        for (language in listOf("es", "en")) {
+            Texts.language = language
+            val rows = Filter.entries.map { Say.FILTER to it.title } + (Say.FILTER to Say.PIC_DARK) + PadWhen.entries.map { Say.TOUCH to it.title } +
+                PadSize.entries.map { Say.TOUCH_SIZE to it.title } + Border.entries.map { Say.BORDER to it.title } +
+                listOf(Say.STYLE to Say.STYLE_NEW, Say.STYLE to Say.STYLE_OLD, Say.SHAPE to Say.WIDE, Say.SHAPE to Say.NARROW, Say.CLIMB to Say.CLIMB_EVEN)
+            for ((label, value) in rows) assertTrue("$label $value", art.width(Texts(label)) + 8 + art.width(Texts(value)) <= 224)
+        }
         for (type in Lettering.entries.drop(1)) {
             art.dress(type, activity.assets)
             val x = android.graphics.Rect().also { art.other!!.getTextBounds("x", 0, 1, it) }
@@ -471,7 +480,7 @@ class ScreensTest {
             menu.start = false
             menu.only(MenuView.Page(Texts(Say.OPTIONS)) {
                 listOf(
-                    MenuView.Row(Texts(Say.LANGUAGE), "Español"), MenuView.Row(Texts(Say.FILTER), Texts(Say.PIXEL)), MenuView.Row(Texts(Say.BORDER), Texts(Say.HALL)),
+                    MenuView.Row(Texts(Say.LANGUAGE), "Español"), MenuView.Row(Texts(Say.FILTER), "${Texts(Say.PIC_LIGHT)} (${Texts(Say.SIMPLER)})"), MenuView.Row(Texts(Say.BORDER), Texts(Say.HALL)),
                     MenuView.Row(Texts(Say.BUTTONS)), MenuView.Row(Texts(Say.AUTOSAVE), Texts(Say.ON)), MenuView.Row(Texts(Say.FAST_SOUND), Texts(Say.OFF)),
                     MenuView.Row(Texts(Say.SAVE_FILE)), MenuView.Row(Texts(Say.ABOUT)),
                 )
@@ -523,7 +532,7 @@ class ScreensTest {
             val last = Recap("Loira", 18, Guide.steps[40].hint, 0).text(listOf(Sayings.Line("", "Rey", "Quien devuelva la voz a mi hija tendrá lo que me pida, aunque sea la mitad de este reino y las llaves del castillo.")))
             menu.only(MenuView.Page(Texts(Say.RECAP_TITLE), last) { listOf(MenuView.Row(Texts(Say.GO_ON))) })
             shoot(menu, 1920, 1080, "menu-recordar-$language")
-            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.17.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
+            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.17.1", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
             shoot(menu, 1920, 1080, "menu-novedades-$language")
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }

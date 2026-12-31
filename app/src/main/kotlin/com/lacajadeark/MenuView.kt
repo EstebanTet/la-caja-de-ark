@@ -260,7 +260,14 @@ class MenuView(context: Context) : View(context) {
             art.text(c, row.label, left + 8, y + 1, ink)
             if (row.value != null) {
                 val end = right - 8
-                art.text(c, row.value, end - art.width(row.value), y + 1, if (on) Art.Ink.GOLD else Art.Ink.PALE)
+                val long = art.width(row.value)
+                // Never over the label.
+                val fit = minOf(1f, (end - left - 16 - art.width(row.label)) / long).coerceAtLeast(.5f)
+                c.save()
+                c.translate(end - long * fit, 0f)
+                c.scale(fit, 1f)
+                art.text(c, row.value, 0f, y + 1, if (on) Art.Ink.GOLD else Art.Ink.PALE)
+                c.restore()
             }
             if (row.done) tick(c, art, right - 20, y + 4, if (on) Art.Ink.GOLD else Art.Ink.RED)
             places += RectF(left, y, right, y + ROW) to i

@@ -32,6 +32,14 @@ unsigned cell(int layer, int x, int y) {
   return w[tile] | w[tile + 1] << 8;
 }
 
+// Where each actor stands in the place, by the game: of the picture that comes, of the one that is drawn and of the last one seen.
+constexpr int kActors = 64;
+struct Seat {
+  int x = 0, y = 0;
+};
+Seat seatsNext[kActors], seats[kActors], seatsBefore[kActors];
+int leap[kActors] = {};  // how much of its last step was in the air
+
 int near10(int registers, int scroll) { return (int)((unsigned)(registers - scroll) << 22) >> 22; }
 
 // Whether a background shows what the place has in that layer, by looking at some points of the 256 columns.
@@ -156,6 +164,7 @@ unsigned word(int background, unsigned hoffset, unsigned voffset, int x, int y) 
 void prepare(bool dark, int mode) {
   Frame f;
   const uint8_t* w = SuperFamicom::cpu.wram;
+  for (int i = 0; i < kActors; ++i) seatsNext[i] = {word16(0x1000 + 0x40 * i), word16(0x1002 + 0x40 * i)};
   const int map = word16(0x47E);
   const bool playing = w[0x656] >= 1 && w[0x656] <= 60 && word16(0x657) > 0 && map > 1 && map != 4;
   const bool world = playing && mode == 7 && w[0x48B] & 0x40;
@@ -244,6 +253,7 @@ bool letter(unsigned tile) {
 
 void begin() {
   now = next;
+  std::copy(seatsNext, seatsNext + kActors, seats);
   window();
 }
 
@@ -257,6 +267,8 @@ struct Piece {
 Piece pieces[128], before[128];
 int count = 0, countBefore = 0;
 int scrolled[2][2], hdBefore = -1, placeBefore = -1;
+
+constexpr int kFar = 20;  // more than this in a picture is not walking
 
 int clear(int v) { return v < 0 ? -v : v; }
 
@@ -304,29 +316,73 @@ void follow() {
     pieces[count++] = q;
   }
   memset(m.actors, 0, sizeof m.actors);
+  Seat gone[kActors];
+  for (int i = 0; i < kActors; ++i) {
+    gone[i] = {(int16_t)(seats[i].x - seatsBefore[i].x) - m.ground[0][0], (int16_t)(seats[i].y - seatsBefore[i].y) - m.ground[0][1]};
+    seatsBefore[i] = seats[i];
+  }
   if (!m.known) return;
-  // Each group goes where most of its pieces say; if none is like one of before, with the ground.
-  int8_t moved[128][2];
+  // Each group goes where most of its pieces say, if they are drawn as they were. When the actor has changed its posture they
+  // say nothing, and it goes as the game says that it has walked. What belongs to nobody, like a spear, goes with who has it
+  // beside; and what is new, with the ground.
+  const int scrollX = signed16(0x81E), scrollY = signed16(0x822);
+  struct Group {
+    int from, to, left, top, right, bottom, vx, vy;
+    bool sure;
+  };
+  Group groups[128];
+  int many = 0;
   for (int a = 0; a < count;) {
-    int e = a;
-    while (e < count && pieces[e].group == pieces[a].group) ++e;
-    int votes[33][33] = {}, best = 0, vx = -m.ground[0][0], vy = -m.ground[0][1];
-    for (int i = a; i < e; ++i) {
-      int cost = 40, dx = 0, dy = 0;
-      bool same = false;
+    Group g{a, a, 9999, 9999, -9999, -9999, 0, 0, false};
+    int votes[2 * kFar + 1][2 * kFar + 1] = {}, best = 0;
+    for (; g.to < count && pieces[g.to].group == pieces[a].group; ++g.to) {
+      const Piece& q = pieces[g.to];
+      g.left = std::min(g.left, q.x), g.right = std::max(g.right, q.x + q.w);
+      g.top = std::min(g.top, q.y), g.bottom = std::max(g.bottom, q.y + q.h);
+      int cost = 2 * kFar + 1, dx = 0, dy = 0;
       for (int j = 0; j < countBefore; ++j) {
-        const Piece &q = pieces[i], &o = before[j];
-        const int x = q.x - o.x, y = q.y - o.y;
-        if (o.colour != q.colour || clear(x) > 16 || clear(y) > 16) continue;
-        const int c = clear(x) + clear(y) + (o.look == q.look ? 0 : 14);
-        if (c < cost) cost = c, dx = x, dy = y, same = o.look == q.look;
+        const Piece& o = before[j];
+        const int x = q.x - o.x, y = q.y - o.y, c = clear(x) + clear(y);
+        if (o.colour == q.colour && o.look == q.look && clear(x) <= kFar && clear(y) <= kFar && c < cost) cost = c, dx = x, dy = y;
       }
-      if (cost == 40) continue;
-      int& v = votes[dy + 16][dx + 16];
-      v += same ? 4 : 1;
-      if (v > best) best = v, vx = dx, vy = dy;
+      if (cost > 2 * kFar) continue;
+      const int v = ++votes[dy + kFar][dx + kFar];
+      if (v > best) best = v, g.vx = dx, g.vy = dy;
     }
-    for (; a < e; ++a) moved[a][0] = vx, moved[a][1] = vy;
+    int who = -1, near = 25;
+    for (int i = 0; i < kActors; ++i) {
+      if (!seats[i].x && !seats[i].y) continue;
+      const int x = (int16_t)(seats[i].x - scrollX) - (g.left + g.right) / 2, y = (int16_t)(seats[i].y - scrollY) - g.bottom;
+      if (clear(x) > (g.right - g.left) / 2 + 4 || y < g.top - g.bottom || y > 40 || clear(gone[i].x) > kFar || clear(gone[i].y) > kFar) continue;
+      if (clear(x) + clear(y) < near) near = clear(x) + clear(y), who = i;
+    }
+    g.sure = best * 5 >= (g.to - a) * 3;
+    if (who >= 0) {
+      if (g.sure) {
+        leap[who] = clear(g.vy - gone[who].y) < 12 ? g.vy - gone[who].y : 0;
+      } else {
+        g.vx = gone[who].x, g.vy = gone[who].y + leap[who];
+        g.sure = true;
+      }
+    }
+    groups[many++] = g;
+    a = g.to;
+  }
+  int8_t moved[128][2];
+  for (int n = 0; n < many; ++n) {
+    Group& g = groups[n];
+    int vx = g.vx, vy = g.vy;
+    if (!g.sure) {
+      vx = -m.ground[0][0], vy = -m.ground[0][1];
+      int best = 0;
+      for (int o = 0; o < many; ++o) {
+        const Group& h = groups[o];
+        const int over = (std::min(g.right, h.right) - std::max(g.left, h.left) + 4) * (std::min(g.bottom, h.bottom) - std::max(g.top, h.top) + 4);
+        if (!h.sure || g.right + 4 <= h.left || h.right + 4 <= g.left || g.bottom + 4 <= h.top || h.bottom + 4 <= g.top || over <= best) continue;
+        best = over, vx = h.vx, vy = h.vy;
+      }
+    }
+    for (int i = g.from; i < g.to; ++i) moved[i][0] = vx, moved[i][1] = vy;
   }
   const int first = now.margin ? now.margin - now.crop : 0;
   for (int i = count - 1; i >= 0; --i) {

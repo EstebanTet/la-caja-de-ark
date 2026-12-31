@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "../light/light_gl.h"
+#include "../light/pace.h"
 #include "third_party/librashader_ld.h"
 
 #define LOG_TAG "DsnesShader"
@@ -62,6 +63,11 @@ std::mutex g_presetMutex;
 std::string g_preset;
 unsigned g_presetGen = 0;
 std::atomic<bool> g_tooMuch{false};
+std::atomic<bool> g_plain{false};  // the app's own drawing was asked for and is not done: the letters must come in the picture
+
+double nowMs() {
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 std::atomic<bool> g_smooth{true};
 
 /* ---- EGL ---- */
@@ -204,11 +210,14 @@ class Renderer {
     own_ = !preset.empty() && preset[0] == '@';
     lit_ = preset == "@light";
     going_ = false;
-    late_ = seen_ = 0;
+    calm_ = false;
+    g_tooMuch = false;
+    g_plain = false;
     if (own_) {
       if (light_.ready()) return;
       LOGE("this GPU cannot draw the big picture");
       own_ = false;
+      g_plain = true;
       g_tooMuch = true;
     }
     if (preset.empty() || preset[0] == '@') return;
@@ -280,10 +289,22 @@ class Renderer {
     show(display, surface, outFbo_, outW_, outH_, GL_NEAREST);  // waits for the screen
   }
 
+  /* Pictures are being lost, and the game must go smoothly before anything else: one thing less to draw. */
+  void ease(int lost) {
+    if (!own_) return;
+    LOGE("%d%% of the pictures lost: simpler from now on", lost);
+    if (g_smooth && !calm_) {
+      calm_ = true;
+      return;
+    }
+    g_tooMuch = true;
+    if (lit_) lit_ = false;
+    else if (lost >= 50) own_ = false, g_plain = true;  // the plain picture is ugly: only where there is no other way
+  }
+
  private:
   void drawOwn(EGLDisplay display, EGLSurface surface, const uint32_t* pixels, unsigned width,
                unsigned height, const ark_light::Moment& moment) {
-    using Ms = std::chrono::duration<double, std::milli>;
     const double now = nowMs();
     // When this picture should have come, not when it did: the console does not give them all at the same distance.
     const double gap = now - came_;
@@ -291,34 +312,14 @@ class Renderer {
     if (gap < 100) every_ += (gap - every_) * .05;
     due_ += every_;
     due_ = std::abs(now - due_) > 40 ? now : due_ + (now - due_) * .1;
-    const bool measure = ++seen_ % 20 == 0;
-    if (measure) glFinish();  // only the time of this picture
-    const auto begin = std::chrono::steady_clock::now();
     light_.take(pixels, width, height, moment, lit_);
-    paint(measure ? 1 : part());
-    if (measure) {
-      glFinish();
-      const double ms = Ms(std::chrono::steady_clock::now() - begin).count();
-      late_ = ms > 17 ? late_ + 1 : std::max(0, late_ - 1);
-      if (seen_ % 1000 == 0) LOGI("a picture takes %.1f ms", ms);
-      if (late_ >= 6) {  // the game must go smoothly before anything else
-        LOGE("too slow (%.1f ms): simpler from now on", ms);
-        late_ = 0;
-        g_tooMuch = true;
-        if (lit_) lit_ = false;
-        else own_ = false;
-      }
-    }
+    paint(part());
     show(display, surface, outFbo_, outW_, outH_, GL_NEAREST);
-  }
-
-  static double nowMs() {
-    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
   }
 
   // How much of the way from the picture before to the last one is to be seen now.
   float part() {
-    const float p = g_smooth && light_.moves() && every_ > 12 ? (float)std::min(std::max((nowMs() - due_) / every_, 0.), 1.) : 1.f;
+    const float p = g_smooth && !calm_ && light_.moves() && every_ > 12 ? (float)std::min(std::max((nowMs() - due_) / every_, 0.), 1.) : 1.f;
     going_ = p < 1;
     return p;
   }
@@ -472,7 +473,7 @@ class Renderer {
   double came_ = 0, due_ = 0, every_ = 20;  // ms
   bool going_ = false;
   bool own_ = false, lit_ = false;  // the app's own drawing, and with light
-  int seen_ = 0, late_ = 0;
+  bool calm_ = false;  // no moments between two pictures
 };
 
 /* ---- one screen: a window, a render thread and the latest picture waiting for it ---- */
@@ -514,6 +515,7 @@ class Output {
     clearBuffer();
   }
 
+  int lost() const { return lost_; }
   bool owns() const { return owns_.load(); }
 
   /* The lock keeps the notification from slipping between the render thread's check of its
@@ -534,6 +536,8 @@ class Output {
       }
       pixelsW_ = width;
       pixelsH_ = height;
+      if (const int lost = pace_.given(nowMs(), fresh_)) ease_ = lost;
+      lost_ = pace_.share();
       const bool cut = moment.cut || (fresh_ && moment_.cut);  // that one was not drawn
       moment_ = moment;
       moment_.cut = cut;
@@ -585,6 +589,7 @@ class Output {
     for (;;) {
       std::string preset;
       bool presetChanged = false, haveNew = false;
+      int ease = 0;
       {
         std::unique_lock<std::mutex> lock(mutex_);
         if (!renderer.going()) cv_.wait(lock, [&] { return stop_ || fresh_ || presetGenChanged(seenGen); });
@@ -596,6 +601,7 @@ class Output {
           presetChanged = true;
           forceChain_ = false;
         }
+        std::swap(ease, ease_);
         if (fresh_) {
           if (buffer_) {
             if (frame) AHardwareBuffer_release(frame);
@@ -619,6 +625,7 @@ class Output {
       /* Compiling the shaders takes a few hundred ms; the caller does not wait for it, it
          only keeps handing over (and replacing) the latest picture. */
       if (presetChanged) renderer.setPreset(preset);
+      else if (ease) renderer.ease(ease);
       if (!(haveNew || presetChanged)) {
         if (renderer.going()) renderer.go(egl.display, egl.surface);
         continue;
@@ -654,6 +661,9 @@ class Output {
   AHardwareBuffer* buffer_ = nullptr;  // latest bottom frame, waiting for the render thread
   bool fresh_ = false;
   bool stop_ = false;
+  ark_light::Pace pace_;
+  std::atomic<int> lost_{-1};
+  int ease_ = 0;  // for the render thread: it does not keep up
   bool forceChain_ = false;
   std::thread thread_;
   std::atomic<bool> owns_{false};
@@ -712,12 +722,14 @@ void tell(const ark_light::Moment& moment) { g_moment = moment; }
 
 bool wantsTags() {
   std::lock_guard<std::mutex> lock(g_presetMutex);
-  return !g_preset.empty() && g_preset[0] == '@';
+  return !g_plain && !g_preset.empty() && g_preset[0] == '@';
 }
 
 void setSmooth(bool on) { g_smooth = on; }
 
 bool tooMuch() { return g_tooMuch; }
+
+int lost() { return g_top.lost(); }
 
 bool setBottomWindow(ANativeWindow* window) { return startOutput(g_bottom, window); }
 

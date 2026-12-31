@@ -37,6 +37,9 @@ enum class Writing(val title: Say, val color: Int, val onLight: Int) {
     fun on(window: WindowColor) = if (window.light) onLight else color
 }
 
+/** How fast what is said is written, in the order of ark::Tell::Speed. */
+enum class Telling(val title: Say) { AS_MADE(Say.TELL_AS_MADE), SLOW(Say.TELL_SLOW), FAST(Say.TELL_FAST), AT_ONCE(Say.TELL_AT_ONCE) }
+
 /** The letters of what is said. [tall]: how much an x is, in points of the console. */
 enum class Lettering(val title: String?, private val file: String, private val tall: Float, val tight: Float = 0f) {
     AS_MADE(null, "", 0f),

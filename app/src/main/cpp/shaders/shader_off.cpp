@@ -13,6 +13,7 @@ void tell(const ark_light::Moment&) {}
 bool wantsTags() { return false; }
 void setSmooth(bool) {}
 bool tooMuch() { return false; }
+int lost() { return -1; }
 void submit(const uint32_t*, unsigned, unsigned, size_t) {}
 bool setBottomWindow(ANativeWindow*) { return false; }
 void submitBottom(AHardwareBuffer*) {}
