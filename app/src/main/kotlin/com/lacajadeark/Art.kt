@@ -170,7 +170,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     fun has(c: Char) = place(c) >= 0
 
     /** [text] with only letters that the game has: what comes from outside may bring others. */
-    fun plain(text: String) = text.map { c -> if (c == ' ' || has(c)) c else OTHERS[c] ?: '?' }.joinToString("")
+    fun plain(text: String) = text.map { c -> if (c == ' ' || has(c)) "$c" else OTHERS[c] ?: "?" }.joinToString("")
 
     fun width(text: String): Float {
         if (font == null) return write.measureText(text)
@@ -573,7 +573,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         const val VELVET = 178f
         private const val HALL_TOP = 5
         private const val GAP = 5
-        private val OTHERS = mapOf('\u2019' to '\'', '\u2018' to '\'', '\u201C' to '"', '\u201D' to '"', '&' to '+', ';' to ',', '\u2013' to '-', '\u2014' to '-', '\u2026' to '.', '[' to '(', ']' to ')', '*' to '-', '_' to '-', '"' to '\'')
+        private val OTHERS = mapOf('\u2019' to "'", '\u2018' to "'", '\u201C' to "\"", '\u201D' to "\"", '&' to "and", ';' to ",", '\u2013' to "-", '\u2014' to "-", '\u2026' to ".", '[' to "(", ']' to ")", '*' to "-", '_' to "-", '"' to "'")
         private val WOOD = Rect(50, 81, 78, 91)
         private val PAPER = Rect(48, 400, 208, 640)
         private val LEFT_EDGE = Rect(20, 400, 34, 640)

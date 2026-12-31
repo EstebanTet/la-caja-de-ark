@@ -13,6 +13,32 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class DataTest {
+    /** The towns are not spoken of before they are known; then, what they lack, and at the end that it is all done. */
+    @Test
+    fun towns() {
+        Texts.language = "es"
+        fun after(flags: Collection<Int>): State {
+            val digits = IntArray(384)
+            for (n in flags) digits[n / 4] = digits[n / 4] or (1 shl n % 4)
+            return State(flags = digits.joinToString("") { it.toString(16) })
+        }
+        assertEquals(emptyList<Towns.Line>(), Towns.lines(after(emptyList())))
+        assertEquals(listOf(Towns.Kind.TOWN, Towns.Kind.STATE, Towns.Kind.DEED), Towns.lines(after(listOf(0x72))).map { it.kind })
+        assertEquals(Towns.Kind.LOST, Towns.lines(after(listOf(0x72, 0x82))).last().kind)
+        assertEquals(Texts(Say.TOWN_READY), Towns.lines(after(listOf(0x72, 0x81))).last().text)
+        // What waits for another town says so.
+        assertTrue(Towns.lines(after(listOf(0x72, 0x78))).last().text.contains("antes tiene que crecer"))
+        assertFalse(Towns.lines(after(listOf(0x72, 0x78, 0x404))).any { "antes tiene que" in it.text })
+        // The nine letters, in a line; before they are given, who gives them.
+        val burnt = listOf(0x9C, 0xEB, 0x20F, 0x210)
+        assertEquals(Texts(Say.TOWN_WRITER), Towns.lines(after(burnt)).last().text.drop(2))
+        Towns.lines(after(burnt + 0xDD)).last().text.let { assertTrue(it, "Matis" in it && "Rico" !in it) }
+        val done = Towns.all.flatMap { t -> listOf(t.known) + t.stages.flatMap { g -> g.deeds.map { it.flag } + g.grown } }
+        assertEquals(5, Towns.lines(after(done)).count { it.text == Texts(Say.TOWN_WHOLE) })
+        // Without the lie, nothing of what is asked rules out the rest.
+        for (town in Towns.all) for (stage in town.stages) assertTrue(stage.lost.none { it in done })
+    }
+
     @Test
     fun trophies() {
         val all = Trophies.read("1\t10\tA title\tWhat to do\n0\tx\tOther\t\nbroken\n")

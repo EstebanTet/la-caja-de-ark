@@ -42,6 +42,8 @@ class ScreensTest {
         override fun nextSpeed() = Unit
         override fun rewind(on: Boolean) = Unit
         override val speed = 1
+        override var newcomer = false
+        override val runs = true
         override var spell = 1
         override var look = 0
         override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) = then(Answer.DONE)
@@ -274,12 +276,11 @@ class ScreensTest {
                 assertEquals(false, view.back())
                 view.show(PanelView.Page.GUIDE)
                 shoot(view, w, h, "x")
-                while (view.standing != Texts(Say.SAYINGS)) {
-                    val before = view.standing
-                    view.move(1, 0)
-                    if (view.standing == before) view.move(0, -1)
-                }
-                view.activate()
+                view.leaf(Say.TOWNS)
+                shoot(view, w, h, "ficha-$language-$name-ciudades")
+                view.move(0, 1)
+                shoot(view, w, h, "x")
+                view.leaf(Say.SAYINGS)
                 shoot(view, w, h, "ficha-$language-$name-dialogos")
                 view.move(0, -1)
                 shoot(view, w, h, "ficha-$language-$name-dialogos-arriba")
@@ -292,6 +293,15 @@ class ScreensTest {
     /** Where the magic rocks are told, at the left of the gems. */
     private fun w0(view: View) = view.width / 4f - 62
 
+    /** With the pad: up to the leaves, to the first of them, and along. */
+    private fun PanelView.leaf(which: Say) {
+        repeat(3) { move(0, -1) }
+        repeat(3) { move(-1, 0) }
+        repeat(3) { if (standing != Texts(which)) move(1, 0) }
+        assertEquals(Texts(which), standing)
+        activate()
+    }
+
     /** Every hint of the guide is read whole, also the longest, with what it warns of. */
     @Test
     fun guide() {
@@ -300,7 +310,8 @@ class ScreensTest {
         val told = moment!!.resolve("text").readText().lines().filterNot { it.startsWith("f\t") }.joinToString("\n")
         for (language in listOf("es", "en")) {
             Texts.language = language
-            for ((name, flags) in listOf("lana" to listOf(0x26), "agujero" to listOf(0x74), "selva" to listOf(0x15E), "norfesta" to listOf(0x72, 0x202), "mary" to listOf(0x72), "piedras" to listOf(0xB8, 0x17F))) {
+            for ((name, flags) in listOf("lana" to listOf(0x26), "agujero" to listOf(0x74), "selva" to listOf(0x15E), "norfesta" to listOf(0x72, 0x202), "mary" to listOf(0x72), "piedras" to listOf(0xB8, 0x17F),
+                "ciudades" to listOf(0x72, 0x78, 0x163, 0xAD, 0x9C, 0xB5, 0x0D9, 0x9D, 0x404, 0xEB, 0x210, 0x40F))) {
                 val digits = IntArray(384)
                 for (n in flags) digits[n / 4] = digits[n / 4] or (1 shl n % 4)
                 val game = object : Game by Saved(moment) {
@@ -317,6 +328,21 @@ class ScreensTest {
                 shoot(view, 1240, 1080, "guia-$language-$name")
                 view.activate()
                 shoot(view, 1240, 1080, "guia-$language-$name-mas")
+                if (name == "ciudades") {
+                    Quiet.newcomer = true
+                    var card = 0
+                    while (Quiet.newcomer) {
+                        shoot(view, 1240, 1080, "primeros-$language-$card")
+                        assertTrue(card++ < 6)
+                        view.activate()
+                    }
+                    shoot(view, 1240, 1080, "x")
+                    view.leaf(Say.TOWNS)
+                    for (n in 0..5) {
+                        shoot(view, 1240, 1080, "ciudades-$language-$n")
+                        repeat(5) { view.move(0, 1) }
+                    }
+                }
                 view.stop()
             }
         }
@@ -436,6 +462,16 @@ class ScreensTest {
                     Ease.TRICKS.map { MenuView.Row(Texts(it.title), Texts(Say.OFF)) }
             })
             shoot(menu, 1920, 1080, "menu-trucos-$language")
+            val trophies = Trophies.read("1\t5\tCurious Boy\tOpen the blue door in the Elder's house\n0\t10\tWithout a scratch\tBeat a boss without being hit & with the “first” spear; it's not easy at all, and this goes on for a while so that it takes three lines\n0\t25\tThe End\tFinish the game")
+            menu.only(MenuView.Page("${Texts(Say.TROPHIES)} 1/3", tell = { "${menu.art?.plain(trophies[it].what)} (${trophies[it].points} ${Texts(Say.TROPHY_POINTS)})" }) {
+                trophies.map { MenuView.Row(menu.art!!.plain(it.title), if (it.won) Texts(Say.TROPHY_DONE) else null) }
+            })
+            menu.move(1)
+            shoot(menu, 1920, 1080, "menu-logros-$language")
+            menu.only(MenuView.Page(Texts(Say.TROPHIES), Texts(Say.TROPHIES_WHAT)) { listOf(MenuView.Row(Texts(Say.TROPHY_ENTER)), MenuView.Row(Texts(Say.TROPHY_JOIN))) })
+            shoot(menu, 1920, 1080, "menu-cuenta-$language")
+            menu.only(MenuView.Page(Texts(Say.BEGIN), Texts(Say.BEGIN_WHAT)) { listOf(MenuView.Row(Texts(Say.BEGIN_NEW)), MenuView.Row(Texts(Say.BEGIN_OLD))) })
+            shoot(menu, 1920, 1080, "menu-empezar-$language")
             val last = Recap("Loira", 18, Guide.steps[40].hint, 0).text(listOf(Sayings.Line("", "Rey", "Quien devuelva la voz a mi hija tendrá lo que me pida, aunque sea la mitad de este reino y las llaves del castillo.")))
             menu.only(MenuView.Page(Texts(Say.RECAP_TITLE), last) { listOf(MenuView.Row(Texts(Say.GO_ON))) })
             shoot(menu, 1920, 1080, "menu-recordar-$language")

@@ -31,6 +31,8 @@ object Trophies {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val post by lazy { Executors.newSingleThreadExecutor { Thread(it, "trophies").apply { isDaemon = true } } }
     private var agent = ""
+    /** Where the requests go: url, type and body, and back a status with what came. The tests put another. */
+    internal var carry: (String, String, String) -> Pair<Int, ByteArray> = ::send
     private var loop: Thread? = null
 
     /** Who has entered, as they write it; null, nobody. */
@@ -130,7 +132,7 @@ object Trophies {
                 val f = next.split('\n', limit = 4)
                 val id = f[0].toIntOrNull() ?: continue
                 if (id == 0) main.post { hear(app, f.getOrElse(1) { "" }.split('\t')) } else if (f.size == 4) post.execute {
-                    val (status, body) = runCatching { send(f[1], f[2], f[3]) }.getOrElse {
+                    val (status, body) = runCatching { carry(f[1], f[2], f[3]) }.getOrElse {
                         Log.w(TAG, "send: ${it.javaClass.simpleName}")
                         0 to ByteArray(0)
                     }

@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.Surface
 import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -68,7 +69,7 @@ class RealGameTest {
             val art = Art(Core, null, language == "es").apply { dress() }
             val began = System.nanoTime()
             val took = HashMap<String, Long>()
-            for (text in Guide.all + Say.entries.filter { it.name.startsWith("LETTERS") || it.name.startsWith("CLIMB") }.map { Texts(it) }) for (c in text) assertTrue("$c in $text", c == ' ' || art.has(c))
+            for (text in Guide.all + Towns.texts + Say.entries.filter { it.name.startsWith("LETTERS") || it.name.startsWith("CLIMB") }.map { Texts(it) }) for (c in text) assertTrue("$c in $text", c == ' ' || art.has(c))
             for (step in Guide.steps) assertTrue(step.more, art.lines(step.hint, 250f).size <= 3 && art.lines(step.more, 250f).size <= 8)
             for (warning in Guide.allWarnings) assertTrue(warning.text, art.lines(warning.text, 236f).size <= 5)
             for (hall in Hall.entries) for (p in hall.pieces) {
@@ -171,6 +172,59 @@ class RealGameTest {
                 save(draw(), "portada-$language-$name-versiones.png")
             }
         }
+    }
+
+    /** Entering, the list, winning one while playing, coming back with what was given, and leaving: against a server made up here. */
+    @Test
+    fun trophies() {
+        assumeTrue(real != null)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val files = Files(activity.filesDir, activity.noBackupFilesDir.resolve("roms"))
+        File(real, "es.sfc").inputStream().use { files.take(it, Core::look) }
+        assertTrue(Core.start(files.rom("es").path, files.saves.path, activity.filesDir.path))
+        until("the game") { Core.state() != 0 }
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        Trophies.carry = { url, _, body ->
+            assertTrue(url, Trophies.isAllowed(url))
+            asked += body
+            val one = { id: Int, title: String, how: String -> """{"ID":$id,"Title":"$title","Description":"Do it","Flags":3,"Points":10,"MemAddr":"$how","Author":"a","BadgeName":"1","Created":1,"Modified":1,"Type":null,"Rarity":1,"RarityHardcore":1,"BadgeURL":"","BadgeLockedURL":""}""" }
+            when {
+                "p=wrong" in body -> 401 to """{"Success":false,"Code":"invalid_credentials","Error":"No","Status":401}"""
+                "r=login" in body -> 200 to """{"Success":true,"User":"somebody","Token":"TOKEN","Score":1,"SoftcoreScore":2,"Messages":0,"Permissions":1,"AccountType":"Registered"}"""
+                "r=achievementsets" in body -> 200 to """{"Success":true,"GameId":242,"Title":"T","ConsoleId":3,"ImageIconUrl":"http://x/1.png","RichPresenceGameId":242,"RichPresencePatch":"","Sets":[{"AchievementSetId":1,"GameId":242,"Title":null,"Type":"core","ImageIconUrl":"http://x/1.png","Leaderboards":[],"Achievements":[${one(5, "First", "0xH000656=1.30.")},${one(6, "Never", "0xH000656=200")}]}]}"""
+                "r=startsession" in body -> 200 to """{"Success":true,"Unlocks":[],"HardcoreUnlocks":[],"ServerNow":1}"""
+                "r=awardachievement" in body -> 200 to """{"Success":true,"Score":1,"SoftcoreScore":12,"AchievementID":5,"AchievementsRemaining":1}"""
+                else -> 200 to """{"Success":true}"""
+            }.let { it.first to it.second.toByteArray() }
+        }
+        fun wait(what: String, done: () -> Boolean) = until(what) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            done()
+        }
+        val won = ArrayList<String?>()
+        Trophies.onWon = { won += it?.title }
+        Trophies.enter(activity, "somebody", "wrong")
+        wait("the refusal") { Trophies.trouble == Say.TROPHY_WRONG }
+        assertFalse(Trophies.isOn(activity))
+        Trophies.enter(activity, "somebody", "right")
+        wait("who it is") { Trophies.user == "somebody" }
+        assertTrue(Trophies.isOn(activity) && Trophies.trouble == null)
+        // Only what they gave is kept.
+        assertEquals(setOf("name", "user", "token"), activity.getSharedPreferences("trophies", 0).all.keys)
+        assertFalse(activity.getSharedPreferences("trophies", 0).all.values.contains("right"))
+        assertTrue(Core.loadState(File(real, "village.st").path))
+        Trophies.play(activity, files.rom("es"))
+        wait("the list") { Trophies.count != null }
+        assertTrue(asked.any { "m=5223853d5edc9856f2bf8a9f04d01d3a" in it })
+        wait("the prize") { won.isNotEmpty() }
+        assertEquals(listOf<String?>("First"), won)
+        wait("the count") { Trophies.count == 1 to 2 }
+        assertEquals(listOf("Never", "First"), Trophies.all().map { it.title })
+        Trophies.stop()
+        assertTrue(Trophies.all().isEmpty())
+        Trophies.leave(activity)
+        assertFalse(Trophies.isOn(activity))
+        Core.stop()
     }
 
     @Test
@@ -314,7 +368,7 @@ class RealGameTest {
             assertTrue(Core.loadState(File(real, "foe.st").path))
             until("somebody to fight") { State.of(Core.text()).foes.isNotEmpty() }
             State.of(Core.text()).let { println("${it.hero}: ${it.foes} ${Foe.of(it.foes)?.name}") }
-            // With the life always full nobody can beat him, though he stands there; and without it somebody hits him.
+            // With the life always full nobody can beat him, though he walks into them; and without it that costs him.
             fun least(ease: Int): Int {
                 Core.setEase(ease)
                 assertTrue(Core.loadState(File(real, "foe.st").path))
@@ -322,8 +376,16 @@ class RealGameTest {
                 Core.setSpeed(3)
                 val seen = List(40) {
                     Thread.sleep(60)
-                    State.of(Core.text()).life
+                    val s = State.of(Core.text())
+                    val near = s.foes.minByOrNull { Math.abs(it.x) + Math.abs(it.y) }
+                    if (near != null) {
+                        val dx = near.x
+                        val dy = near.y
+                        Core.setButtons(1 shl (if (Math.abs(dx) > Math.abs(dy)) (if (dx > 0) Button.RIGHT else Button.LEFT) else if (dy > 0) Button.DOWN else Button.UP).bit)
+                    }
+                    s.life
                 }
+                Core.setButtons(0)
                 Core.setSpeed(1)
                 return seen.min()
             }

@@ -1054,22 +1054,22 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         val step = Guide.now(s)
         val left = 30f
         val across = w - 2 * left
-        val leaves = listOf(Doing(Texts(Say.NOW)) { leaf(false) }, Doing(Texts(Say.SAYINGS)) { leaf(true) })
+        val leaves = listOf(Doing(Texts(Say.NOW)) { leaf(0) }, Doing(Texts(Say.TOWNS)) { leaf(1) }, Doing(Texts(Say.SAYINGS)) { leaf(2) })
         fun leaves() {
             doings = doings + leaves
             leaves.forEachIndexed { i, d ->
-                val id = doings.size - 2 + i
-                val x = w / 2 - 102 + 104 * i
-                stop(id, x + 50, 36f)
-                art.wood(c, x, 26f, x + 100, 46f, chosen = (i == 1) == talks, dark = (i == 1) != talks)
-                art.centred(c, d.label, x + 50, 28f, if (open && chosen[Page.GUIDE] == id) Art.Ink.GOLD else Art.Ink.CREAM)
-                spot(x, 24f, x + 100, 48f) { d.act() }
+                val id = doings.size - leaves.size + i
+                val x = w / 2 - 137 + 92 * i
+                stop(id, x + 45, 36f)
+                art.wood(c, x, 26f, x + 90, 46f, chosen = i == leaf, dark = i != leaf)
+                art.centred(c, d.label, x + 45, 28f, if (open && chosen[Page.GUIDE] == id) Art.Ink.GOLD else Art.Ink.CREAM)
+                spot(x, 24f, x + 90, 48f) { d.act() }
             }
         }
-        if (talks) {
+        if (leaf != 0) {
             doings = emptyList()
             leaves()
-            return talks(c, art, s)
+            return if (leaf == 1) towns(c, art, s) else talks(c, art, s)
         }
         val telling = step != null && asked === step
         val text = art.lines(if (step == null) Texts(Say.NO_GUIDE) else if (telling) step.more else step.hint, across)
@@ -1133,23 +1133,45 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     // ---- what has been said ----
 
-    private var talks = false
+    /** What to do, the towns, or what has been said. */
+    private var leaf = 0
     /** Points gone up from the last thing said. */
     private var up = 0f
     private var upMost = 0f
 
-    private fun leaf(said: Boolean) {
-        talks = said
-        up = 0f
+    private fun leaf(which: Int) {
+        leaf = which
+        // The towns are read from the top, and what has been said from the end.
+        up = if (which == 1) Float.MAX_VALUE else 0f
         // In each leaf the pad stands on the button of that leaf, or on the first thing to do.
-        chosen[Page.GUIDE] = if (said) 1 else 0
+        chosen[Page.GUIDE] = which
         invalidate()
     }
 
-    private class Row(val text: String, val ink: Art.Ink, val x: Float, val middle: Boolean = false)
+    private class Row(val text: String, val ink: Art.Ink, val x: Float, val middle: Boolean = false, val beside: Boolean = false)
 
     private var rows = emptyList<Row>()
-    private var rowsOf: Triple<List<Sayings.Line>, Float, Art>? = null
+    private var rowsOf: Triple<Any, Float, Art>? = null
+
+    private fun towns(c: Canvas, art: Art, s: State) {
+        val left = 26f
+        val lines = Towns.lines(s)
+        rowsOf = null
+        rows = if (lines.isEmpty()) art.lines(Texts(Say.NO_TOWNS), w - 2 * left - 6).map { Row(it, Art.Ink.BROWN, left) } else buildList {
+            for (line in lines) when (line.kind) {
+                Towns.Kind.TOWN -> {
+                    if (isNotEmpty()) add(Row("", Art.Ink.PALE, 0f))
+                    add(Row(line.text, Art.Ink.RED, 0f, middle = true))
+                }
+                Towns.Kind.DEED -> art.lines(line.text.drop(2), w - 2 * left - 24).forEachIndexed { i, part ->
+                    if (i == 0) add(Row("-", Art.Ink.RED, left))
+                    add(Row(part, Art.Ink.BROWN, left + 14, beside = i == 0))
+                }
+                else -> for (part in art.lines(line.text, w - 2 * left - 10)) add(Row(part, if (line.kind == Towns.Kind.LOST) Art.Ink.RED else Art.Ink.BROWN, left))
+            }
+        }
+        roll(c, art, left)
+    }
 
     /** The last at the bottom; with a line for the place each time that it is another. */
     private fun talks(c: Canvas, art: Art, s: State) {
@@ -1177,8 +1199,15 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 removeAt(lastIndex)
             }
         }
+        roll(c, art, left)
+    }
+
+    /** [rows], as far as they go up and down. */
+    private fun roll(c: Canvas, art: Art, left: Float) {
+        val from = 50f
+        val to = base - 24
         fun tall(r: Row) = if (r.text.isEmpty()) 6f else 15f
-        val all = rows.sumOf { tall(it).toDouble() }.toFloat() + 4
+        val all = rows.sumOf { if (it.beside) 0.0 else tall(it).toDouble() }.toFloat() + 4
         upMost = maxOf(0f, all - (to - from))
         up = up.coerceIn(0f, upMost)
         // Little of it begins at the top.
@@ -1186,6 +1215,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         c.save()
         c.clipRect(0f, from, w, to)
         for (row in rows) {
+            if (row.beside) y -= 15
             if (y > from - 16 && y < to) if (row.middle) {
                 art.centred(c, row.text, w / 2, y, row.ink)
                 val half = art.width(row.text) / 2 + 8
@@ -1273,7 +1303,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             // It stops where the map does: what is drawn says how far.
             return invalidate()
         }
-        if (page == Page.GUIDE && talks && dy != 0) {
+        if (page == Page.GUIDE && leaf != 0 && dy != 0) {
             up -= dy * 45f
             return invalidate()
         }
@@ -1367,7 +1397,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 removeCallbacks(stay)
                 if (pressed?.long != null) postDelayed(stay, LONG_MS)
                 onMap = !stepping && state.playing && page == Page.MAP && mapSpot.contains(x, y)
-                scrolling = !stepping && state.playing && page == Page.GUIDE && talks && y > 48 && y < base
+                scrolling = !stepping && state.playing && page == Page.GUIDE && leaf != 0 && y > 48 && y < base
                 fromUp = up
                 moved = false
                 downX = x

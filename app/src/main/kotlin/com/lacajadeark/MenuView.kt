@@ -21,7 +21,7 @@ class MenuView(context: Context) : View(context) {
     /** [foot]: on the cover it goes below, small, by the number of the version. */
     class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val act: () -> Unit = {})
 
-    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in three lines at most. */
+    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in four lines at most. */
     class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
         var index = 0
     }
@@ -226,7 +226,7 @@ class MenuView(context: Context) : View(context) {
         val pictured = rows.any { it.picture != null }
         val title = start && pages.size == 1
         val wide = if (pictured) 430f else 300f
-        val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(3).let { it + List(3 - it.size) { "" } } }
+        val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(4).let { it + List(4 - it.size) { "" } } }
         val note = told ?: if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
         val named = if (page.title.isEmpty()) 0f else 18f
         val head = 26f + named + note.size * 16 + if (note.isEmpty()) 0 else 4
@@ -245,8 +245,8 @@ class MenuView(context: Context) : View(context) {
         }
         art.parchment(c, x0, y0, x0 + wide, y0 + tall)
         val listed = if (pictured) wide - 128 else wide
-        art.centred(c, page.title, x0 + wide / 2, y0 + 25, Art.Ink.BROWN)
-        note.forEachIndexed { i, line -> art.centred(c, line, x0 + wide / 2, y0 + 26 + named + 16 * i, Art.Ink.PALE) }
+        art.centred(c, page.title, x0 + wide / 2, y0 + 25, Art.Ink.RED)
+        note.forEachIndexed { i, line -> art.centred(c, line, x0 + wide / 2, y0 + 26 + named + 16 * i, Art.Ink.BROWN) }
         val first = (page.index - most / 2).coerceIn(0, maxOf(0, rows.size - most))
         for (n in 0 until shown) {
             val i = first + n
