@@ -767,10 +767,10 @@ class GameActivity : Activity(), PanelView.Actions {
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
 
     private var lettering: Lettering
-        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.AS_MADE
+        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.KRISTA
         set(value) = prefs.edit().putString("lettering", value.name).apply()
     private var ownLettering: Lettering
-        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("ownLettering", null) } ?: Lettering.GRENZE
+        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("ownLettering", null) } ?: Lettering.KRISTA
         set(value) = prefs.edit().putString("ownLettering", value.name).apply()
     private var windowColor: WindowColor
         get() = WindowColor.entries.firstOrNull { it.name == prefs.getString("window", null) } ?: WindowColor.AS_MADE

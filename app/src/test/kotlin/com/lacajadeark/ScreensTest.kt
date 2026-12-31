@@ -74,7 +74,7 @@ class ScreensTest {
         vellum = drawing("pergamino.webp")
         casket = drawing("magia.webp")
         timber = drawing("madera.webp")
-        dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: "GRENZE") }, org.robolectric.RuntimeEnvironment.getApplication().assets)
+        dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: "KRISTA") }, org.robolectric.RuntimeEnvironment.getApplication().assets)
         things = { id -> Drawn.thing(org.robolectric.RuntimeEnvironment.getApplication().assets, id) }
         looks = Look.entries.map { drawing(it.file) }
     }
@@ -498,7 +498,7 @@ class ScreensTest {
                     Ease.TRICKS.map { MenuView.Row(Texts(it.title), Texts(Say.OFF)) }
             })
             shoot(menu, 1920, 1080, "menu-trucos-$language")
-            for ((i, look) in listOf(Triple(WindowColor.PAPER, Writing.SKY, Lettering.LEXEND), Triple(WindowColor.WINE, Writing.AS_MADE, Lettering.AS_MADE), Triple(WindowColor.BLACK, Writing.GOLD, Lettering.DYSLEXIC)).withIndex()) {
+            for ((i, look) in listOf(Triple(WindowColor.PAPER, Writing.SKY, Lettering.LEXEND), Triple(WindowColor.WINE, Writing.AS_MADE, Lettering.AS_MADE), Triple(WindowColor.BLACK, Writing.GOLD, Lettering.DYSLEXIC), Triple(WindowColor.AS_MADE, Writing.AS_MADE, Lettering.KRISTA)).withIndex()) {
                 val sample = Lettering.sample(activity.assets, look.first, look.second, look.third, art::sample)
                 menu.only(MenuView.Page(Texts(Say.TALKS)) {
                     listOf(

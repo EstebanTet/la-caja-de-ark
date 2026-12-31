@@ -188,6 +188,7 @@ El color de los cuadros está en seis tablas de la ROM (`$C581E4`), que valen ta
 El tipo de letra solo va con el filtro propio: `Type` reconoce en esa capa cada letra por su dibujo, la borra y da las nuevas aparte, cuatro puntos por cada uno, que `light_gl.h` pone encima. Lo que no conoce, como la mano o la marca de página, se queda como está.
 `ark_tell.h` cambia en memoria la orden que espera entre letra y letra y la que las hace sonar. Casi todas las frases dicen su propia velocidad, así que el ajuste del juego apenas se nota; el nuestro sí.
 `Lettering.face` dibuja las letras, con sitio de sobra alrededor para que no se corte ninguna tilde.
+«Krista» es la letra del juego redibujada en una lámina. `tools/taller/letras.py` sigue sus contornos y hace la tipografía; lo que el juego no tenía, como «Á» o «;», sale de sus propios trozos.
 
 ## Los trucos
 

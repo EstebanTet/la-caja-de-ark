@@ -43,6 +43,7 @@ enum class Telling(val title: Say) { AS_MADE(Say.TELL_AS_MADE), SLOW(Say.TELL_SL
 /** The letters of what is said. [tall]: how much an x is, in points of the console. */
 enum class Lettering(val title: String?, private val file: String, private val tall: Float, val tight: Float = 0f) {
     AS_MADE(null, "", 0f),
+    KRISTA("Krista", "krista", 7.6f),  // those of the game, drawn again
     GRENZE("Grenze", "grenze", 7.4f),
     ARIMO("Arimo", "arimo", 7f),
     OPEN_SANS("Open Sans", "open-sans", 7f),

@@ -353,10 +353,10 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf<String>(), said())
         key(a)  // what is said: the letters, how big, their colour, that of the window and the translation
+        key(KeyEvent.KEYCODE_DPAD_LEFT)  // Krista is the first: before it, those of the game as they were
+        assertEquals(listOf("windows 0 16777215", "face 0"), said())
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("windows 0 16777215", "face 1"), said())
-        key(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(listOf("windows 0 16777215", "face 0"), said())
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("letters 60"), said())
