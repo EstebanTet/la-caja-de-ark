@@ -394,10 +394,10 @@ static void repainting(const char* file) {
       if (x >= 64 && x < 80 && y >= 144 && y < 160) s = 0x01000000 | (x * 7 & 127) << 8;
     }
   }
-  const auto d = Redrawn::dress(p, seen.data(), 256, 224, 0, 0);
+  const auto d = Redrawn::dress(p, seen.data(), 256, 224, {{3, 2}, {0, 0}});
   const bool good = above > 600 && d && std::abs(d->gain[0] - .5f) < .03f && d->cells[150 * 256 + 70] == 0 && d->cells[110 * 256 + 110] && d->cells[150 * 256 + 100] &&
-                    d->more[150 * 256 + 100] == 0x808080 && (d->cells[150 * 256 + 100] & 0xFFFF) == (9u << 8 | 6) && !Redrawn::dress(p, seen.data(), 256, 224, 5, 3);
-  if (!good) std::printf("repainting: wrong %d %d, %f, %d\n", above, below, d ? d->gain[0] : 0, !Redrawn::dress(p, seen.data(), 256, 224, 5, 3)), std::exit(1);
+                    d->more[150 * 256 + 100] == 0x808080 && (d->cells[150 * 256 + 100] & 0xFFFF) == (9u << 8 | 6) && !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}});
+  if (!good) std::printf("repainting: wrong %d %d, %f, %d\n", above, below, d ? d->gain[0] : 0, !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}})), std::exit(1);
 }
 
 int main(int n, char** a) {

@@ -49,8 +49,14 @@ todos los mapas hechos con los mismos bloques. En cada imagen se compara lo que 
 cambia lo que es igual; lo que el juego suma (rayos, noche, fundidos) se suma también. Una habitación se cambia si está
 pintada entera, o nada: una esquina con el dibujo viejo se nota mucho. `light/painter.h` lo prepara en otro hilo.
 
+Dos láminas nunca salen iguales, así que cada sitio se cubre con trozos lo más grandes posible de la que más tiene. Al moverse
+la cámara, la imagen es la de un momento antes: se compara con las dos posiciones y vale la que casa.
+
 Para añadir una: la imagen en `assets/mundo/`, su línea en `tools/taller/laminas.txt` (mapa, columna, fila y capas, en el
 orden de los archivos) y `laminas <rom> laminas.txt claves.bin`. `luz.cpp` la enseña en el ordenador con `ARK_LAMINAS`.
+
+Antes de añadirla, `tools/taller/laminas.py` mira si encaja, iguala sus colores con las anteriores, pinta de césped los huecos
+por los que el juego enseña su fondo (en la lámina salen negros) y rehace con piezas de otra lo que quede partido entre dos.
 
 Ark se cambiará cuando estén todos sus dibujos: mezclar dos estilos en sus pasos se nota.
 

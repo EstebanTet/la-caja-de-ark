@@ -171,7 +171,7 @@ enum class Say(val es: String, val en: String) {
     CLOUD_NOT_OURS("Ese archivo no es de esta aplicación", "That file is not of this app"),
     CLOUD_NEWER("Esa partida es de una versión más nueva", "That game is from a newer version"),
     NEWS("Novedades", "What is new"),
-    NEWS_NOW("La casa de Ark está redibujada a mano. Se elige en Opciones, en Escenarios.", "Ark's house has been redrawn by hand. You can choose in Options, under Places."),
+    NEWS_NOW("El pueblo de Krista está redibujado a mano: las calles, la casa de Ark y varias más. Se elige en Opciones, en Escenarios.", "The town of Crysta has been redrawn by hand: its streets, Ark's house and several others. You can choose in Options, under Places."),
     GOT_IT("Vale", "OK"),
     SAVE_FILE("Partida del cartucho", "Cartridge save"),
     EXPORT("Sacar una copia (.srm)", "Export a copy (.srm)"),

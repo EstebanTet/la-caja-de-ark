@@ -916,7 +916,14 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       else if (said.on) putBack(picture.data(), line, side, times);
       if (g_painted && tags && times == 1 && !m.flat) {
         const auto place = g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram());
-        m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, (int)m.scrollX, (int)m.scrollY + 1);  // the console begins at its second line
+        // While the camera moves, the picture is of where it was. The console begins at its second line.
+        static ark_light::Redrawn::From before{0, 0};
+        const ark_light::Redrawn::From now{(int16_t)ark::Game(g_rom, dsnes_wram()).word(0x81E), (int)m.scrollY + 1};
+        const int over = (int)m.scrollX - now.first;
+        std::vector<ark_light::Redrawn::From> from{{now.first + over, now.second}};
+        if (before != now) from.push_back({before.first + over, before.second});
+        before = now;
+        m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, from);
       }
       dsnes_shader::tell(m);
       dsnes_shader::submit(picture.data(), line, height, line);

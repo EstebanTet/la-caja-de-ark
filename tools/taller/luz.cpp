@@ -91,7 +91,7 @@ int main(int n, char** v) {
     std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
     if (int map, left, top; !painted.empty() && place >> map >> left >> top) {
       const auto at = redrawn.place(ark::Rom((const uint8_t*)rom.data(), rom.size()), map, nullptr);
-      m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], left, top);
+      m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}});
       std::printf("mapa %x: %zu láminas, %s\n", map, at->sheets.size(), m.dress ? "se cambia" : "se queda");
     }
     light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);

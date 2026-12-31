@@ -37,21 +37,22 @@ class Redrawn {
     bool any() const { return !sheets.empty(); }
   };
 
-  /// The number of each block of a picture; 0 for one of a single colour.
+  /// The number of each block of a picture; 0 for one of a single colour, and for the black and white squares that fill what is never seen.
   static Keys keys(const std::vector<uint32_t>& p, int w, int h) {
     Keys out((size_t)w * h);
     for (int by = 0; by < h; ++by) {
       for (int bx = 0; bx < w; ++bx) {
         const uint32_t* at = &p[((size_t)by * 16 * w + bx) * 16];
         uint32_t k = 2166136261u;
-        bool flat = true;
+        bool flat = true, filler = true;
         for (int i = 0; i < 256; ++i) {
           const uint32_t c = at[(size_t)(i >> 4) * w * 16 + (i & 15)] & 0xFFFFFF;
           flat &= c == (at[0] & 0xFFFFFF);
+          filler &= (c == 0 || c == 0xFFFFFF) && c == (at[(size_t)(i >> 4 & 7) * w * 16 + (i & 7)] & 0xFFFFFF);
           k = (k ^ c) * 16777619u;
           k ^= k >> 15;
         }
-        out[(size_t)by * w + bx] = flat ? 0 : k ? k : 1;
+        out[(size_t)by * w + bx] = flat || filler ? 0 : k ? k : 1;
       }
     }
     return out;
@@ -83,12 +84,12 @@ class Redrawn {
     p->map = map;
     const auto l = rom.load(map, flag);
     std::vector<int> found[2];
+    Keys k[2];
     std::vector<int> uses(sheets_.size(), 0);
     for (int both = 0; both < 2; ++both) {
       if (!draw(l, both, *p)) return p;
-      const Keys k = keys(p->looks[both].was, p->w, p->h);
-      found[both] = find(k, p->w, p->h);
-      whole(k, found[both], p->w, p->h);
+      k[both] = keys(p->looks[both].was, p->w, p->h);
+      found[both] = find(k[both], p->w, p->h);
       for (const int f : found[both]) if (f >= 0) ++uses[f >> 10];
     }
     for (int i = 0; i < kSheets; ++i) {
@@ -98,6 +99,8 @@ class Redrawn {
       *most = 0;
     }
     for (int both = 0; both < 2; ++both) {
+      for (int& f : found[both]) if (f >= 0 && std::find(p->sheets.begin(), p->sheets.end(), f >> 10) == p->sheets.end()) f = -1;
+      whole(k[both], found[both], p->w, p->h);
       auto& cells = p->looks[both].cells;
       cells.assign(found[both].size(), kNowhere);
       for (size_t i = 0; i < cells.size(); ++i) {
@@ -109,10 +112,21 @@ class Redrawn {
     return p;
   }
 
-  /// What is to be changed in a picture with its tags, seen from ([left], [top]) of the place on.
-  static std::shared_ptr<const Dress> dress(const std::shared_ptr<const Place>& place, const uint32_t* picture, int w, int h, int left, int top) {
-    if (!place || !place->any()) return nullptr;
+  using From = std::pair<int, int>;  // left, top
+
+  /// What is to be changed in a picture with its tags, seen from one of [from] of the place on. More than one, since the
+  /// picture may be of before or after the camera has been moved: the one that fits is taken.
+  static std::shared_ptr<const Dress> dress(const std::shared_ptr<const Place>& place, const uint32_t* picture, int w, int h, const std::vector<From>& from) {
+    if (!place || !place->any() || from.empty()) return nullptr;
     const Place& p = *place;
+    int left = from[0].first, top = from[0].second;
+    if (from.size() > 1) {
+      int most = -1;
+      for (const auto& f : from) {
+        const int n = fits(p, picture, w, h, f.first, f.second);
+        if (n > most) most = n, left = f.first, top = f.second;
+      }
+    }
     const int wide = p.w * 16, high = p.h * 16;
     const auto ground = [](uint32_t c) { const int t = c >> 24 & 15; return t == 1 || t == 2; };  // 7, nothing at all, has a colour that says nothing
     // How bright the game shows the place now, each colour, and with which of its looks.
@@ -192,52 +206,45 @@ class Redrawn {
   }
 
  private:
+  // How many neighbours differ in the picture as they do in the place, however bright it is shown.
+  static int fits(const Place& p, const uint32_t* picture, int w, int h, int left, int top) {
+    const int wide = p.w * 16, high = p.h * 16;
+    const auto bright = [](uint32_t c) { return (int)((c & 255) + (c >> 8 & 255) + (c >> 16 & 255)); };
+    int most = 0;
+    for (const auto& look : p.looks) {
+      int n = 0;
+      for (int y = 2; y < h; y += 5) {
+        for (int x = 1; x + 1 < w; x += 3) {
+          const int px = left + x, py = top + y;
+          if (px < 0 || py < 0 || px + 1 >= wide || py >= high) continue;
+          const uint32_t *c = picture + (size_t)y * w + x, *o = &look.was[(size_t)py * wide + px];
+          const int t = c[0] >> 24 & 15, u = c[1] >> 24 & 15;
+          if ((t != 1 && t != 2) || (u != 1 && u != 2)) continue;
+          const int a = bright(c[1]) - bright(c[0]), b = bright(o[1]) - bright(o[0]);
+          n += a * b > 0 || (!a && !b) ? 1 : -1;
+        }
+      }
+      most = std::max(most, n);
+    }
+    return most;
+  }
+
   static float far(uint32_t c, uint32_t o, const float* gain) {
     float d = 0;
     for (int k = 0; k < 3; ++k) d += std::fabs((c >> 8 * k & 255) - (o >> 8 * k & 255) * gain[k]);
     return d;
   }
 
-  // Where to take each block from: the one that goes on from its neighbours, and if there is none, one that has them.
-  std::vector<int> find(const Keys& k, int w, int h) const {
-    std::vector<int> out(k.size(), -1);
-    for (int y = 0; y < h; ++y) {
-      for (int x = 0; x < w; ++x) {
-        const size_t i = (size_t)y * w + x;
-        const auto f = k[i] ? where_.find(k[i]) : where_.end();
-        if (f == where_.end()) continue;
-        int best = -1;
-        for (const int at : f->second) {
-          const Keys& s = sheets_[at >> 10];
-          const int c = at & 31, r = at >> 5 & 31;
-          int much = 0;
-          if (x && c && out[i - 1] == at - 1) much += 6;
-          if (y && r && out[i - w] == at - kSide) much += 6;
-          for (int dy = -1; dy <= 1; ++dy) {
-            for (int dx = -1; dx <= 1; ++dx) {
-              if (x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= h || c + dx < 0 || r + dy < 0 || c + dx >= kSide || r + dy >= kSide) continue;
-              much += s[(r + dy) * kSide + c + dx] == k[i + dy * w + dx] ? 1 : 0;
-            }
-          }
-          if (much > best) best = much, out[i] = at;
-        }
-      }
-    }
-    return out;
-  }
-
-  // A room half painted would be a strange mixture: it is taken all of it, or nothing. A room is what black surrounds.
-  static void whole(const Keys& k, std::vector<int>& found, int w, int h) {
+  // A room is what black surrounds: the blocks of each.
+  static std::vector<std::vector<int>> rooms(const Keys& k, int w, int h) {
+    std::vector<std::vector<int>> all;
     std::vector<uint8_t> seen(k.size(), 0);
-    std::vector<int> room;
     for (size_t first = 0; first < k.size(); ++first) {
       if (!k[first] || seen[first]) continue;
-      room.assign(1, (int)first);
+      std::vector<int> room{(int)first};
       seen[first] = 1;
-      size_t has = 0;
       for (size_t i = 0; i < room.size(); ++i) {
         const int x = room[i] % w, y = room[i] / w;
-        has += found[room[i]] >= 0;
         for (int n = 0; n < 9; ++n) {
           const int nx = x + n % 3 - 1, ny = y + n / 3 - 1, at = ny * w + nx;
           if (nx < 0 || ny < 0 || nx >= w || ny >= h || !k[at] || seen[at]) continue;
@@ -245,7 +252,52 @@ class Redrawn {
           room.push_back(at);
         }
       }
-      if (has < room.size()) for (const int i : room) found[i] = -1;
+      all.push_back(std::move(room));
+    }
+    return all;
+  }
+
+  // Where to take each block from. Two sheets are never painted just alike, so each room is covered with pieces as large as
+  // can be: the one that covers most, then the one that covers most of what is left, and better of a sheet that is there already.
+  std::vector<int> find(const Keys& k, int w, int h) const {
+    std::vector<int> out(k.size(), -1);
+    const int across = w + kSide, down = h + kSide;
+    const auto piece = [&](int cell, int at) {  // a sheet, laid at one place
+      return ((at >> 10) * down + cell / w - (at >> 5 & 31) + kSide) * across + cell % w - (at & 31) + kSide;
+    };
+    for (const auto& room : rooms(k, w, h)) {
+      std::unordered_map<int, std::vector<std::pair<int, int>>> pieces;
+      for (const int cell : room) {
+        const auto f = where_.find(k[cell]);
+        if (f != where_.end()) for (const int at : f->second) pieces[piece(cell, at)].push_back({cell, at});
+      }
+      // By what they cover at most, so that few have to be counted again.
+      std::vector<std::pair<size_t, int>> order;
+      for (const auto& p : pieces) order.push_back({p.second.size(), p.first});
+      std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+      std::vector<uint8_t> used(sheets_.size(), 0);
+      for (;;) {
+        size_t most = 0;
+        int best = 0;
+        for (auto& o : order) {
+          if (o.first * 4 <= most) break;
+          const auto& p = pieces[o.second];
+          size_t n = 0;
+          for (const auto& c : p) n += out[c.first] < 0;
+          if (used[p[0].second >> 10]) n *= 4;
+          if (n > most) most = n, best = o.second;
+        }
+        if (!most) break;
+        for (const auto& c : pieces[best]) if (out[c.first] < 0) out[c.first] = c.second, used[c.second >> 10] = 1;
+      }
+    }
+    return out;
+  }
+
+  // A room half painted would be a strange mixture: it is taken all of it, or nothing.
+  static void whole(const Keys& k, std::vector<int>& found, int w, int h) {
+    for (const auto& room : rooms(k, w, h)) {
+      if (std::any_of(room.begin(), room.end(), [&](int i) { return found[i] < 0; })) for (const int i : room) found[i] = -1;
     }
   }
 
