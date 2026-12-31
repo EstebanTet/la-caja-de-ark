@@ -58,6 +58,32 @@ void main() {
   to = vec4(c, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : 0.);
 })";
 
+/// The ground that somebody has painted again, instead of what the network made of it. It is seen up to the edge of who
+/// stands on it, softly.
+inline const char* const kDressed = R"(
+uniform sampler2D drawn, big, cells, more, s0, s1, s2, s3;
+uniform vec3 gain;
+out vec4 to;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy), most = textureSize(big, 0) - 1;
+  to = texelFetch(drawn, q, 0);
+  ivec4 c = ivec4(texelFetch(cells, q >> 2, 0) * 255. + .5);
+  if (c.a == 0) return;
+  float much = 0.;
+  for (int y = -1; y <= 1; ++y) {
+    for (int x = -1; x <= 1; ++x) {
+      ivec2 n = clamp(q + ivec2(x, y), ivec2(0), most);
+      int tag = int(texelFetch(big, n, 0).a * 255. + .5) & 15;
+      if ((tag == 1 || tag == 2 || tag == 7) && texelFetch(cells, n >> 2, 0).a > 0.) much += 1.;
+    }
+  }
+  if (much == 0.) return;
+  ivec2 at = c.xy * 64 + ivec2(c.z & 15, c.z >> 4) * 4 + (q & 3);
+  vec3 d = (c.a == 1 ? texelFetch(s0, at, 0) : c.a == 2 ? texelFetch(s1, at, 0) : c.a == 3 ? texelFetch(s2, at, 0) : texelFetch(s3, at, 0)).rgb;
+  d = d * gain + (texture(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
+  to.rgb = mix(to.rgb, clamp(d, 0., 1.), much / 9.);
+})";
+
 /// Already big (the world in high definition): only the tag changes.
 inline const char* const kAsItIs = R"(
 uniform sampler2D from;

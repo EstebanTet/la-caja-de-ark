@@ -23,6 +23,15 @@ struct Glow {
   uint8_t what = 0;
 };
 
+/// Which points of the picture have been painted again, and where they are (redrawn.h).
+struct Dress {
+  int place = -1;
+  std::vector<int> sheets;         // up to four
+  float gain[3] = {1, 1, 1};       // how bright the game shows them now
+  std::vector<uint32_t> cells;     // for each point: column and row of its block, which point of it, and 1 + which of [sheets]; 0: nothing
+  std::vector<uint32_t> more;      // what the console adds to it, 128 being nothing
+};
+
 /// What goes with a picture, from the game.
 struct Moment {
   int times = 1;                  // points of the picture for each one of the console
@@ -36,6 +45,7 @@ struct Moment {
   std::vector<int8_t> actors;     // x and y for each point where there is an actor
   std::vector<Glow> glows;
   Words words;
+  std::shared_ptr<const Dress> dress;
 };
 
 }  // namespace ark_light

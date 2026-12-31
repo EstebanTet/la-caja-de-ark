@@ -81,6 +81,10 @@ object Core : Game, Sound {
     /** How what is said is written, by the order of [Telling]; [mute]: the letters make no sound. */
     @JvmStatic external fun setTelling(speed: Int, mute: Boolean)
     @JvmStatic external fun setLetters(size: Int)
+    /** The places painted again: a number for each of their blocks, and their pictures. */
+    @JvmStatic external fun setSheets(keys: ByteArray, files: Array<ByteArray>)
+    /** Whether they are seen. */
+    @JvmStatic external fun setPainted(on: Boolean)
     /** The colours of the windows and of what is said, see [WindowColor] and [Writing]. */
     @JvmStatic external fun setWindows(kind: Int, from: Int, to: Int, menuFrom: Int, menuTo: Int, ink: Int)
     /** Other letters for what is said, see [Lettering.face]; empty, those of the game. */

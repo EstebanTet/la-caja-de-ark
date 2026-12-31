@@ -55,6 +55,11 @@
 #include "target-libretro/libretro.h"
 #ifdef DSNES_SHADERS
 #include "shaders/shader_output.h"
+#ifdef DSNES_SHADERS
+#include <android/bitmap.h>
+#include <android/imagedecoder.h>
+#include "light/painter.h"
+#endif
 #endif
 
 extern "C" const unsigned char* dsnes_wram();
@@ -776,6 +781,25 @@ std::atomic<bool> g_wideAllowed{false};
 std::atomic<bool> g_wideSeen{false};  // the last picture fills it
 
 #ifdef DSNES_SHADERS
+/// A picture in any of the formats that Android knows.
+std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file) {
+  constexpr int kSide = 2048;
+  std::vector<uint32_t> out;
+  AImageDecoder* d = nullptr;
+  if (AImageDecoder_createFromBuffer(file.data(), file.size(), &d) != ANDROID_IMAGE_DECODER_SUCCESS) return out;
+  const AImageDecoderHeaderInfo* i = AImageDecoder_getHeaderInfo(d);
+  if (AImageDecoderHeaderInfo_getWidth(i) == kSide && AImageDecoderHeaderInfo_getHeight(i) == kSide &&
+      AImageDecoder_setAndroidBitmapFormat(d, ANDROID_BITMAP_FORMAT_RGBA_8888) == ANDROID_IMAGE_DECODER_SUCCESS) {
+    out.resize((size_t)kSide * kSide);
+    if (AImageDecoder_decodeImage(d, out.data(), kSide * 4, out.size() * 4) != ANDROID_IMAGE_DECODER_SUCCESS) out.clear();
+  }
+  AImageDecoder_delete(d);
+  return out;
+}
+
+ark_light::Painter g_painter(openPicture);  // the places painted again
+std::atomic<bool> g_painted{true};
+
 // What the light has to know of the picture that has just been made: [columns] wide, with [side] of them empty at each side.
 ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   static int place = -1;
@@ -890,6 +914,10 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       ark_light::Moment m = moment(times, line / times, side / times);
       if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
       else if (said.on) putBack(picture.data(), line, side, times);
+      if (g_painted && tags && times == 1 && !m.flat) {
+        const auto place = g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram());
+        m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, (int)m.scrollX, (int)m.scrollY + 1);  // the console begins at its second line
+      }
       dsnes_shader::tell(m);
       dsnes_shader::submit(picture.data(), line, height, line);
       return;
@@ -1183,6 +1211,9 @@ void emuThread(std::string romPath) {
   g_boxes.forget();
   g_tell.forget();
   g_type.learn(g_rom);
+#ifdef DSNES_SHADERS
+  g_painter.cartridge(g_romCopy.data(), g_romCopy.size());
+#endif
   g_lookNow = -1;
   changeLook();
   g_lastPicture.clear();
@@ -1542,6 +1573,31 @@ Java_com_lacajadeark_Core_setWindows(JNIEnv*, jclass, jint box, jint from, jint 
     ++g_lookTurn;
   }
   apartNow();
+}
+
+/// The sheets of the places painted again, see light/redrawn.h. With the emulator stopped.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setSheets(JNIEnv* env, jclass, jbyteArray keys, jobjectArray files) {
+#ifdef DSNES_SHADERS
+  std::vector<uint32_t> k((size_t)env->GetArrayLength(keys) / 4);
+  env->GetByteArrayRegion(keys, 0, (jsize)k.size() * 4, reinterpret_cast<jbyte*>(k.data()));
+  std::vector<std::vector<uint8_t>> all((size_t)env->GetArrayLength(files));
+  for (size_t i = 0; i < all.size(); ++i) {
+    const auto one = (jbyteArray)env->GetObjectArrayElement(files, (jsize)i);
+    all[i].resize((size_t)env->GetArrayLength(one));
+    env->GetByteArrayRegion(one, 0, (jsize)all[i].size(), reinterpret_cast<jbyte*>(all[i].data()));
+    env->DeleteLocalRef(one);
+  }
+  g_painter.sheets(k, std::move(all));
+  dsnes_shader::setSheets([](int n) { return g_painter.sheet(n); });
+#endif
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setPainted(JNIEnv*, jclass, jboolean on) {
+#ifdef DSNES_SHADERS
+  g_painted = on;
+#endif
 }
 
 JNIEXPORT void JNICALL

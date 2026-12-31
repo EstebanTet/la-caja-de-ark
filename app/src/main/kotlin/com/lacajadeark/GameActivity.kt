@@ -112,6 +112,11 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setFastForwardVolume(if (fastSound) 100 else 0)
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
+        Core.setPainted(painted)
+        thread {
+            val names = assets.list("mundo").orEmpty().filter { it.endsWith(".webp") }.sorted()
+            if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/claves.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
+        }
         Core.setLetters(letters.size)
         tell()
         Core.mend(assets.open("ark/texto-es.bin").use { it.readBytes() })
@@ -742,6 +747,9 @@ class GameActivity : Activity(), PanelView.Actions {
     private var autosave: Boolean
         get() = prefs.getBoolean("autosave", true)
         set(value) = prefs.edit().putBoolean("autosave", value).apply()
+    private var painted: Boolean
+        get() = prefs.getBoolean("painted", true)
+        set(value) = prefs.edit().putBoolean("painted", value).apply()
     private var smooth: Boolean
         get() = prefs.getBoolean("smooth", true)
         set(value) = prefs.edit().putBoolean("smooth", value).apply()
@@ -831,6 +839,10 @@ class GameActivity : Activity(), PanelView.Actions {
                 prefs.edit().putBoolean("remastered", Drawn.on).apply()
                 art?.restyle()
                 for (v in listOf(pad, border, over, panel?.view)) v?.invalidate()
+            }))
+            if (filter.own) add(MenuView.Row(Texts(Say.GROUNDS), Texts(if (painted) Say.GROUNDS_NEW else Say.GROUNDS_OLD), change = {
+                painted = !painted
+                Core.setPainted(painted)
             }))
             if (filter.own) add(MenuView.Row(Texts(Say.SMOOTH), onOff(smooth), change = {
                 smooth = !smooth

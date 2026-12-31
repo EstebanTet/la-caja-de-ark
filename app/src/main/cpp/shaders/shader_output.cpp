@@ -69,6 +69,8 @@ double nowMs() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 std::atomic<bool> g_smooth{true};
+std::mutex g_sheetsMutex;
+ark_light::Light::Sheets g_sheets;
 
 /* ---- EGL ---- */
 
@@ -214,6 +216,10 @@ class Renderer {
     g_tooMuch = false;
     g_plain = false;
     if (own_) {
+      light_.sheets([](int n) {
+        std::lock_guard<std::mutex> lock(g_sheetsMutex);
+        return g_sheets ? g_sheets(n) : nullptr;
+      });
       if (light_.ready()) return;
       LOGE("this GPU cannot draw the big picture");
       own_ = false;
@@ -726,6 +732,11 @@ bool wantsTags() {
 }
 
 void setSmooth(bool on) { g_smooth = on; }
+
+void setSheets(ark_light::Light::Sheets from) {
+  std::lock_guard<std::mutex> lock(g_sheetsMutex);
+  g_sheets = std::move(from);
+}
 
 bool tooMuch() { return g_tooMuch; }
 

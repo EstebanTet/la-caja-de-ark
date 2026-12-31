@@ -18,7 +18,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "../light/moment.h"
 
@@ -59,6 +62,8 @@ void setSmooth(bool on);
 /* True once this GPU has turned out to be too slow or too old for the preset in use, which is
    then drawn more simply. */
 bool tooMuch();
+/// Whoever has the sheets of the places painted again (light/redrawn.h). Before the first picture; it is asked from the render thread.
+void setSheets(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)> from);
 /// Of the last pictures for the top screen, how many in a hundred were never drawn; -1: not known.
 int lost();
 

@@ -58,6 +58,8 @@ CORE(jint, act)(JNIEnv*, jclass, jint what, jint thing) { note("act " + std::to_
 CORE(void, setEase)(JNIEnv*, jclass, jint which) { note("ease " + std::to_string(which)); }
 CORE(void, setClimb)(JNIEnv*, jclass, jint how) { note("climb " + std::to_string(how)); }
 CORE(void, setTelling)(JNIEnv*, jclass, jint speed, jboolean mute) { note("telling " + std::to_string(speed) + (mute ? " mute" : "")); }
+CORE(void, setPainted)(JNIEnv*, jclass, jboolean on) { note(on ? "painted" : "not painted"); }
+CORE(void, setSheets)(JNIEnv*, jclass, jbyteArray, jobjectArray) {}
 CORE(jint, lostPictures)(JNIEnv*, jclass) { return 0; }
 CORE(void, setLetters)(JNIEnv*, jclass, jint size) { note("letters " + std::to_string(size)); }
 CORE(void, mend)(JNIEnv* e, jclass, jbyteArray list) { note("mend " + std::to_string(e->GetArrayLength(list) > 1000)); }

@@ -5,7 +5,10 @@
 
 #include <GLES3/gl3.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -39,6 +42,7 @@ class Light {
     load(source_, w, h, picture);
     if (t == 1) {
       enlarge(source_, twice_, layer_, drawn_);
+      if (m.dress) dress(*m.dress);
     } else {
       pass(drawn_, kAsItIsAt, {&source_});
     }
@@ -60,6 +64,10 @@ class Light {
     softly(glow_[3], glowWide_, glowWideB_, 1);
     softly(glowWide_, glowWide_, glowWideB_, 1.6f);
   }
+
+  /// Whoever has the sheets: the points of one, 2048 x 2048, or nothing if it is not there yet.
+  using Sheets = std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>;
+  void sheets(Sheets from) { sheetsFrom_ = std::move(from); }
 
   /// Whether there is anything to see between the picture before and the last one.
   bool moves() const { return moment_.moves; }
@@ -100,6 +108,7 @@ class Light {
     vao_ = numbers_ = 0;
     w_ = h_ = times_ = 0;
     said_ = Words();
+    std::fill(sheetIs_, sheetIs_ + 4, -1);
     state_ = 0;
   }
 
@@ -211,7 +220,7 @@ class Light {
     moment_.cut = false;
   }
 
-  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kPrograms };
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kDressedAt, kPrograms };
   static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
 
   struct Target {
@@ -223,7 +232,8 @@ class Light {
   std::vector<Target*> all() {
     return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
-            &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_};
+            &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
+            &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3]};
   }
 
   /// Four times as big: twice by its neighbours, and the network over that.
@@ -241,6 +251,36 @@ class Light {
     bind(4, twice[1].tex[0], program_[kDrawnAt], "big");
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, numbers_);
     triangle();
+  }
+
+  void dress(const Dress& d) {
+    if (!sheetsFrom_ || d.cells.size() != (size_t)w_ * h_) return;
+    // Of one place to another most of the sheets stay.
+    int slot[4] = {-1, -1, -1, -1};
+    for (size_t i = 0; i < d.sheets.size() && i < 4; ++i) for (int s = 0; s < 4; ++s) if (sheetIs_[s] == d.sheets[i]) slot[i] = s;
+    for (size_t i = 0; i < d.sheets.size() && i < 4; ++i) {
+      if (slot[i] >= 0) continue;
+      const auto points = sheetsFrom_(d.sheets[i]);
+      if (!points || points->size() != 2048 * 2048) return;
+      for (int s = 0; s < 4 && slot[i] < 0; ++s) if (std::find(slot, slot + 4, s) == slot + 4) slot[i] = s;
+      Target& t = sheet_[slot[i]];
+      if (!t.fbo) make(t, 2048, 2048, false, false);
+      load(t, 2048, 2048, points->data());
+      sheetIs_[slot[i]] = d.sheets[i];
+    }
+    load(cells_, w_, h_, d.cells.data());
+    load(more_, w_, h_, d.more.data());
+    const GLuint p = program_[kDressedAt];
+    use(p, dressed_);
+    bind(0, drawn_.tex[0], p, "drawn");
+    bind(1, twice_[1].tex[0], p, "big");
+    bind(2, cells_.tex[0], p, "cells");
+    bind(3, more_.tex[0], p, "more");
+    static const char* const kNames[4] = {"s0", "s1", "s2", "s3"};
+    for (int i = 0; i < 4; ++i) bind(4 + i, slot[i] < 0 ? 0 : sheet_[slot[i]].tex[0], p, kNames[i]);
+    glUniform3f(where(p, "gain"), d.gain[0], d.gain[1], d.gain[2]);
+    triangle();
+    std::swap(drawn_, dressed_);
   }
 
   // The words change only now and then: a letter more, another page.
@@ -303,6 +343,9 @@ class Light {
       make(twice_[0], w * 2, h * 2, false, false);
       make(twice_[1], w * 4, h * 4, false, false);
       for (Target& l : layer_) make(l, w, h, true, false, 4);
+      make(dressed_, w * 4, h * 4, false, true);
+      make(cells_, w, h, false, false);
+      make(more_, w, h, false, true);
     }
     make(drawn_, w * k, h * k, false, true);
     make(before_, w * k, h * k, false, true);
@@ -499,7 +542,7 @@ class Light {
   }
 
   bool build() {
-    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid};
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed};
     glGenVertexArrays(1, &vao_);
     for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
     const Net net;
@@ -536,6 +579,9 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
+  Target dressed_, cells_, more_, sheet_[4];
+  int sheetIs_[4] = {-1, -1, -1, -1};
+  Sheets sheetsFrom_;
   Target lit_, less_[2], softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };
 

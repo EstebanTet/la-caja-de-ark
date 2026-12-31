@@ -41,6 +41,19 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
 - `Pace` (`light/pace.h`) quita cosas (los pasos intermedios, luego la luz) solo si se pierde más de una imagen de cada cinco durante diez segundos. Medir lo que tarda una no vale: una GPU que va sobrada baja su reloj y tarda más.
 
+## Escenarios redibujados
+
+`light/redrawn.h` cambia el fondo del juego por láminas pintadas (`assets/mundo/NN.webp`, 2048x2048: 32x32 bloques, cuatro
+puntos por cada uno del juego). Del cartucho solo se guarda un número por bloque (`claves.bin`), así que una lámina vale en
+todos los mapas hechos con los mismos bloques. En cada imagen se compara lo que se ve con el mapa del cartucho y solo se
+cambia lo que es igual; lo que el juego suma (rayos, noche, fundidos) se suma también. Una habitación se cambia si está
+pintada entera, o nada: una esquina con el dibujo viejo se nota mucho. `light/painter.h` lo prepara en otro hilo.
+
+Para añadir una: la imagen en `assets/mundo/`, su línea en `tools/taller/laminas.txt` (mapa, columna, fila y capas, en el
+orden de los archivos) y `laminas <rom> laminas.txt claves.bin`. `luz.cpp` la enseña en el ordenador con `ARK_LAMINAS`.
+
+Ark se cambiará cuando estén todos sus dibujos: mezclar dos estilos en sus pasos se nota.
+
 ## Movimiento fluido
 
 `ark_wide::follow` apunta en cada imagen cuánto se han movido los fondos y cada personaje: casando sus piezas con las de antes o, si ha cambiado de postura, por la posición que guarda el juego (`$1000`, 64 bytes cada uno). Entre dos imágenes,

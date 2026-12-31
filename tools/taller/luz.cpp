@@ -8,8 +8,10 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 
 #include "light/light_gl.h"
+#include "light/redrawn.h"
 
 using namespace ark_light;
 
@@ -23,7 +25,7 @@ int main(int n, char** v) {
   EGLint some;
   eglChooseConfig(display, want, &config, 1, &some);
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
-  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid}) {
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed}) {
     const std::string s = std::string(kHead) + t;
     const char* c = s.c_str();
     const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -43,6 +45,27 @@ int main(int n, char** v) {
   glBindFramebuffer(GL_FRAMEBUFFER, buffer);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
   Light light;
+  // Las láminas vueltas a dibujar: ARK_LAMINAS=<rom>,<claves>,<lámina 0 en RGBA de 2048x2048>,<lámina 1>...
+  Redrawn redrawn;
+  std::string rom;
+  std::vector<std::string> painted;
+  const auto file = [](const std::string& name) {
+    std::ifstream in(name, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), {});
+  };
+  if (const char* a = std::getenv("ARK_LAMINAS")) {
+    std::stringstream all(a);
+    std::string keys;
+    std::getline(all, rom, ',');
+    std::getline(all, keys, ',');
+    for (std::string s; std::getline(all, s, ',');) painted.push_back(s);
+    rom = file(rom), keys = file(keys);
+    for (size_t i = 0; i + 4096 <= keys.size(); i += 4096) redrawn.add(Redrawn::Keys((const uint32_t*)&keys[i], (const uint32_t*)&keys[i] + 1024));
+    light.sheets([&](int i) {
+      const std::string b = file(painted[i]);
+      return std::make_shared<const std::vector<uint32_t>>((const uint32_t*)b.data(), (const uint32_t*)b.data() + b.size() / 4);
+    });
+  }
   if (!light.ready()) return 1;
   for (int i = 4; i < n; ++i) {
     std::ifstream in(v[i], std::ios::binary);
@@ -65,6 +88,12 @@ int main(int n, char** v) {
     }
     std::ifstream glows(std::string(v[i]) + ".luces");  // x, y y clase de cada bloque que da luz
     for (int x, y, what; glows >> x >> y >> what;) m.glows.push_back({(int16_t)x, (int16_t)y, (uint8_t)what});
+    std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
+    if (int map, left, top; !painted.empty() && place >> map >> left >> top) {
+      const auto at = redrawn.place(ark::Rom((const uint8_t*)rom.data(), rom.size()), map, nullptr);
+      m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], left, top);
+      std::printf("mapa %x: %zu láminas, %s\n", map, at->sheets.size(), m.dress ? "se cambia" : "se queda");
+    }
     light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);
     light.draw(1, lit, 12.5, buffer, w, h);
     std::vector<uint32_t> out((size_t)w * h);

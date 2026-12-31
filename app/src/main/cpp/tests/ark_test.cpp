@@ -1,6 +1,7 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
-#include "light/pace.h"
+#include "../light/pace.h"
+#include "../light/redrawn.h"
 #include "../ark_balance.h"
 #include "ark_tell.h"
 #include "ark_type.h"
@@ -367,6 +368,38 @@ static void telling(const char* path) {
   if (rom != before) { std::printf("telling: not as it was\n"); std::exit(1); }
 }
 
+// The places painted again: with a sheet made of the first rooms of the village's houses.
+static void repainting(const char* file) {
+  using ark_light::Redrawn;
+  std::ifstream f(file, std::ios::binary);
+  const ark::Bytes data((std::istreambuf_iterator<char>(f)), {});
+  const ark::Rom rom(data.data(), data.size());
+  if (!rom.ok()) return;
+  Redrawn::Place whole;
+  if (!Redrawn::draw(rom.load(0x0B), false, whole)) std::puts("repainting: no place"), std::exit(1);
+  auto k = Redrawn::keys(whole.looks[0].was, whole.w, whole.h);
+  k.resize(32 * 32);
+  Redrawn r;
+  r.add(k);
+  const auto p = r.place(rom, 0x0B, nullptr);
+  int above = 0, below = 0;
+  for (size_t i = 0; i < p->looks[0].cells.size(); ++i) (i < 32 * 32 ? above : below) += p->looks[0].cells[i] != Redrawn::kNowhere;
+  // What the console would show, half as bright, with somebody in the middle and a block that is not what it was.
+  std::vector<uint32_t> seen(256 * 224);
+  for (int y = 0; y < 224; ++y) {
+    for (int x = 0; x < 256; ++x) {
+      const uint32_t c = p->looks[0].was[(size_t)y * p->w * 16 + x];
+      uint32_t& s = seen[(size_t)y * 256 + x] = (c >> 1 & 0x7F7F7F) | 1u << 24;
+      if (x >= 100 && x < 120 && y >= 100 && y < 130) s = 0x05FFFFFF;
+      if (x >= 64 && x < 80 && y >= 144 && y < 160) s = 0x01000000 | (x * 7 & 127) << 8;
+    }
+  }
+  const auto d = Redrawn::dress(p, seen.data(), 256, 224, 0, 0);
+  const bool good = above > 600 && d && std::abs(d->gain[0] - .5f) < .03f && d->cells[150 * 256 + 70] == 0 && d->cells[110 * 256 + 110] && d->cells[150 * 256 + 100] &&
+                    d->more[150 * 256 + 100] == 0x808080 && (d->cells[150 * 256 + 100] & 0xFFFF) == (9u << 8 | 6) && !Redrawn::dress(p, seen.data(), 256, 224, 5, 3);
+  if (!good) std::printf("repainting: wrong %d %d, %f, %d\n", above, below, d ? d->gain[0] : 0, !Redrawn::dress(p, seen.data(), 256, 224, 5, 3)), std::exit(1);
+}
+
 int main(int n, char** a) {
   pace();
   climbing();
@@ -374,6 +407,6 @@ int main(int n, char** a) {
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]);
   std::puts("ok");
 }
