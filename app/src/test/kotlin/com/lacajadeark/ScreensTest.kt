@@ -70,6 +70,7 @@ class ScreensTest {
     private fun Art.dress() {
         fun drawing(name: String) = ours.getOrPut(name) { android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name") }
         title = drawing("titulo.webp")
+        studio = drawing("quintet.webp")
         backdrop = drawing("fondo.webp")
         vellum = drawing("pergamino.webp")
         casket = drawing("magia.webp")

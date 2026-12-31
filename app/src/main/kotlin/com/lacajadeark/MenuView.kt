@@ -222,20 +222,21 @@ class MenuView(context: Context) : View(context) {
         }
         val end = x
         // At the other side, who made the game; over that row, where there is no room for both.
-        val said = Texts(Say.MADE_BY)
-        val long = art.width(said) * SMALL
+        val mark = art.studio
+        val said = Texts(if (mark == null) Say.MADE_BY else Say.GAME_BY)
         val right = w - maxOf(aside() / scale + 14, w * .04f)
-        x = right - long
-        val line = if (end + 12 > x) y - 18 else y
+        x = right - maxOf(art.width(said) * SMALL, if (mark == null) 0f else MARK)
+        var line = if (end + 12 > x) y - 18 else y
+        if (mark != null) {
+            val tall = MARK * mark.height / mark.width
+            art.whole(c, mark, x, line + 14 - tall, x + MARK, line + 14)
+            line -= tall + 2
+        }
         c.save()
         c.translate(x, line)
         c.scale(SMALL, SMALL)
         art.text(c, said, 0f, 0f, Art.Ink.CREAM)
         c.restore()
-        art.studio?.let {
-            val tall = minOf(26f, 80f * it.height / it.width)
-            art.whole(c, it, right - tall * it.width / it.height, line - 4 - tall, right, line - 4)
-        }
     }
 
     private fun list(c: Canvas, art: Art, page: Page, w: Float) {
@@ -364,6 +365,8 @@ class MenuView(context: Context) : View(context) {
         const val H = 270f
         private const val ROW = 19f
         private const val SMALL = .75f
+        /** How wide the mark of the studio is. */
+        private const val MARK = 92f
     }
 }
 

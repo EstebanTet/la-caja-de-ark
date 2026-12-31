@@ -15,6 +15,7 @@ enum class Say(val es: String, val en: String) {
     START("Empezar", "Start"),
     OPTIONS("Opciones", "Options"),
     EXIT("Salir", "Exit"),
+    GAME_BY("Un juego de", "A game by"),
     MADE_BY("Un juego de Quintet", "A game by Quintet"),
     PAUSE("Pausa", "Paused"),
     SAVE("Guardar", "Save"),

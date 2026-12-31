@@ -48,6 +48,7 @@ class RealGameTest {
         fun drawing(name: String) = android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name")
         dress(Lettering.KRISTA, org.robolectric.RuntimeEnvironment.getApplication().assets)
         title = drawing("titulo.webp")
+        studio = drawing("quintet.webp")
         vellum = drawing("pergamino.webp")
         casket = drawing("magia.webp")
         timber = drawing("madera.webp")
