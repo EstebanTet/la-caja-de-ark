@@ -149,7 +149,7 @@ int main(int n, char** v) {
       std::printf("mapa %x: %zu láminas, %s\n", map, at->sheets.size(), m.dress ? "se cambia" : "se queda");
     }
     light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);
-    light.draw(1, lit, 12.5, buffer, w, h);
+    light.draw(1, false, lit, 12.5, buffer, w, h);
     std::vector<uint32_t> out((size_t)w * h);
     glBindFramebuffer(GL_FRAMEBUFFER, buffer);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out.data());

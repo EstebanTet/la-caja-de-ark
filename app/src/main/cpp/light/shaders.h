@@ -137,10 +137,11 @@ void main() {
 /// before knows what there is.
 inline const char* const kBetween = R"(
 uniform sampler2D now, before, flow;
-uniform float left;     // how much of the way is still to go, 1 to 0
-uniform vec4 ground;    // how far both backgrounds have gone, in points of these textures
+uniform vec4 ground;    // how far back both backgrounds are now, in points of these textures
+uniform vec4 rest;      // and how far on from the picture before
 out vec4 to;
 ivec2 most;
+bool out_(vec2 p) { return any(lessThan(p, vec2(-.5))) || any(greaterThan(p, vec2(most) + .5)); }
 vec4 one(sampler2D s, vec2 p) { return texelFetch(s, clamp(ivec2(floor(p + .5)), ivec2(0), most), 0); }
 void main() {
   most = textureSize(now, 0) - 1;
@@ -149,18 +150,19 @@ void main() {
   if (to.a > .8) return;
   vec4 v = texelFetch(flow, ivec2(p) >> 2, 0);
   if (v.r > 0.) {
-    vec4 a = one(now, p + (floor(v.rg * 255. + .5) - 128.) * 4. * left);
+    vec4 a = one(now, p + floor(v.rg * 255. + .5) - 128.);
     if (a.a > .35 && a.a < .8) {
       to = a;
       return;
     }
   }
-  vec4 a = one(now, p - ground.xy * left), b = one(now, p - ground.zw * left);
+  // What comes in by an edge is only in the other picture.
+  vec4 a = out_(p - ground.xy) ? vec4(.5) : one(now, p - ground.xy), b = out_(p - ground.zw) ? vec4(.5) : one(now, p - ground.zw);
   if (b.a > .1 && b.a < .35) to = b;
   else if (a.a <= .1) to = a;
   else {
-    a = one(before, p + ground.xy * (1. - left));
-    b = one(before, p + ground.zw * (1. - left));
+    a = one(before, p + rest.xy);
+    b = one(before, p + rest.zw);
     if (b.a > .1 && b.a < .35) to = b;
     else if (a.a <= .1) to = a;
   }
@@ -204,13 +206,13 @@ void main() {
 /// The pools of light of the lamps and, in the alpha, the shadow in them of whoever stands there. As big as the console's.
 inline const char* const kPools = R"(
 uniform sampler2D shade, flow;
-uniform float time, left;
+uniform float time;
 uniform vec2 size;
 uniform int lamps;
 uniform vec4 lampAt[10], lampIs[10];  // x, y, how much, whether it flickers; colour
 out vec4 to;
 void main() {
-  vec2 here = at * size, on = at + (texture(flow, at).ba * 255. - 128.) * left / size;
+  vec2 here = at * size, on = at + (texture(flow, at).ba * 255. - 128.) * .25 / size;
   float actor = smoothstep(.3, .6, texture(shade, on).r);
   vec3 light = vec3(0.);
   // Each lamp by itself: a pool of light on the floor below it, and the shadows of who stands in it, away from the lamp.
@@ -250,7 +252,7 @@ float under(vec2 p) { \
 }
 FALLS
 uniform sampler2D drawn, shade, near, wide, flow, mask, pools;
-uniform float day, open, time, left;
+uniform float day, open, time;
 uniform vec2 size, scroll, hero;
 uniform int lamps, windows;
 uniform vec4 windowAt[4];  // left, right, sill, how much
@@ -270,7 +272,7 @@ void main() {
   // The drawing itself says how the ground goes up and down; actors are round.
   vec2 n = -3. * vec2(bright(at + vec2(d.x, 0.)) - bright(at - vec2(d.x, 0.)), bright(at + vec2(0., d.y)) - bright(at - vec2(0., d.y)));
   vec2 k = 2.5 / size;
-  vec2 on = at + (texture(flow, at).ba * 255. - 128.) * left / size;  // the shades of this picture, on their way too
+  vec2 on = at + (texture(flow, at).ba * 255. - 128.) * .25 / size;  // the shades of this picture, on their way too
   vec2 r = -vec2(texture(shade, on + vec2(k.x, 0.)).r - texture(shade, on - vec2(k.x, 0.)).r, texture(shade, on + vec2(0., k.y)).r - texture(shade, on - vec2(0., k.y)).r);
   n = mix(n, r * 1.3 + n * .35, actor);
   n = clamp(n, -1., 1.);

@@ -71,7 +71,8 @@ inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures
   g->seen.resize((size_t)g->columns * g->rows);
   g->how.resize(g->seen.size());
   g->covers.assign(g->seen.size(), 0);
-  int8_t vx = h.moves ? h.vx : 0, vy = h.moves ? h.vy : 0;
+  int8_t goes[4] = {};
+  if (h.moves) goes[0] = h.vx, goes[1] = h.vy, goes[2] = h.wx, goes[3] = h.wy;
   bool known = h.moves && !m.actors.empty();
   for (int y = 0; y < g->rows; ++y) {
     for (int x = 0; x < g->columns; ++x) {
@@ -79,8 +80,8 @@ inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures
       g->seen[(size_t)y * g->columns + x] = (p & 0xff00ff00u) | (p & 0xff) << 16 | (p >> 16 & 0xff);
       g->how[(size_t)y * g->columns + x] = h.how[h.top + y][h.left + x];
       if (known || !h.was[h.top + y][h.left + x] || m.actors.empty()) continue;
-      const int8_t* a = &m.actors[((size_t)(g->top + y) * columns + g->left + x) * 2];
-      vx = a[0], vy = a[1], known = true;
+      const int8_t* a = &m.actors[((size_t)(g->top + y) * columns + g->left + x) * 4];
+      std::copy(a, a + 4, goes), known = true;
     }
   }
   const uint32_t* points = sheets[f.sheet]->data();
@@ -94,10 +95,7 @@ inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures
       const size_t at = (size_t)cy * g->columns + cx;
       if (!(g->seen[at] >> 24) || g->covers[at]) continue;
       g->covers[at] = 1;
-      if (known) {
-        int8_t* a = &m.actors[((size_t)(g->top + cy) * columns + g->left + cx) * 2];
-        a[0] = vx, a[1] = vy;
-      }
+      if (known) std::copy(goes, goes + 4, &m.actors[((size_t)(g->top + cy) * columns + g->left + cx) * 4]);
     }
   }
   return g;

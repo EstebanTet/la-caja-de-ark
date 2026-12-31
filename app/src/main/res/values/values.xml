@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">La caja de Ark</string>
-    <color name="night">#3a1410</color>
     <style name="Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>

@@ -87,6 +87,8 @@ Ark se cambiará cuando estén todos sus dibujos: mezclar dos estilos en sus pas
 `ark_wide::follow` apunta en cada imagen cuánto se han movido los fondos y cada personaje: casando sus piezas con las de antes o, si ha cambiado de postura, por la posición que guarda el juego (`$1000`, 64 bytes cada uno). Entre dos imágenes,
 la pantalla dibuja el momento que toca. Llega como mucho una imagen más tarde (20 ms). No se usa en el mapa del mundo ni al retroceder.
 Los pasos de cada personaje siguen siendo los del juego: lo que gana suavidad es el desplazamiento.
+El juego corre a 1, 2, 1, 2 puntos por imagen, y cuando es todo el lugar lo que se mueve, tiembla. Por eso cada cosa se dibuja en la media de sus dos últimas posiciones (`Light::back`, con lo que anduvo en la imagen anterior: `groundWas`, `wx`, `wy`): sale 1,5 constante a cambio de 10 ms.
+Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire libre suele ser el segundo, y el primero, nubes o burbujas que van a su aire.
 
 ## Pantalla ancha
 

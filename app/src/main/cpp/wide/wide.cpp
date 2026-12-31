@@ -525,6 +525,9 @@ Piece pieces[128], before[128];
 int count = 0, countBefore = 0;
 int scrolled[2][2], hdBefore = -1, placeBefore = -1;
 
+int turn = 0;  // pictures followed
+struct Went { int turn = -9, x = 0, y = 0; } wentHe, went[kActors];  // how far Ark and each actor went, and in which
+
 bool stood = false;  // Ark was known in the picture before, and where
 int stoodX = 0, stoodY = 0;
 
@@ -561,14 +564,19 @@ void follow() {
   m.width = now.margin ? kView : 256;
   const bool flat = io.bgMode != 7 && !io.displayDisable;
   int next[2][2] = {{(int)io.bg1.hoffset, (int)io.bg1.voffset}, {(int)io.bg2.hoffset, (int)io.bg2.voffset}};
+  m.floor = SuperFamicom::cpu.wram[0x86A] >> 7;
+  ++turn;
+  const bool knew = m.known;
   m.known = flat && place == placeBefore && wide == hdBefore;
   for (int b = 0; b < 2; ++b) {
     for (int c = 0; c < 2; ++c) {
+      m.groundWas[b][c] = knew ? m.ground[b][c] : 0;
       m.ground[b][c] = near10(next[b][c], scrolled[b][c]);
       scrolled[b][c] = next[b][c];
-      if (clear(m.ground[b][c]) > 24) b ? m.ground[b][c] = 0 : m.known = false;
+      if (clear(m.ground[b][c]) > 24) b != m.floor ? m.ground[b][c] = 0 : m.known = false;
     }
   }
+  const int *floor = m.ground[m.floor], *floorWas = m.groundWas[m.floor];
   placeBefore = flat ? place : -1;
   hdBefore = wide;
   static const uint8_t kW[2][8] = {{8, 8, 8, 16, 16, 32, 16, 16}, {16, 32, 64, 32, 64, 64, 32, 32}};
@@ -579,6 +587,17 @@ void follow() {
   const bool sure = h.known && stood && clear(gonX) <= kFar && clear(gonY) <= kFar;
   h.moves = sure && m.known;
   h.vx = gonX, h.vy = gonY;
+  // What the picture before is not known of goes over the ground as now.
+  const int turnX = floor[0] - floorWas[0], turnY = floor[1] - floorWas[1];
+  const auto was = [&](const Went* w, int vx, int vy) {
+    Went out{turn, vx + turnX, vy + turnY};
+    if (!knew) out.x = out.y = 0;
+    else if (w && w->turn == turn - 1 && clear(w->x - out.x) <= 4 && clear(w->y - out.y) <= 4) out.x = w->x, out.y = w->y;
+    return out;
+  };
+  const Went his0 = was(&wentHe, gonX, gonY);
+  h.wx = his0.x, h.wy = his0.y;
+  if (h.moves) wentHe = {turn, gonX, gonY};
   stood = h.known;
   stoodX = h.found.standsX, stoodY = h.found.standsY;
   for (int n = now.overlay; n < 128; ++n) {
@@ -604,7 +623,7 @@ void follow() {
   memset(m.actors, 0, sizeof m.actors);
   Seat gone[kActors];
   for (int i = 0; i < kActors; ++i) {
-    gone[i] = {(int16_t)(seats[i].x - seatsBefore[i].x) - m.ground[0][0], (int16_t)(seats[i].y - seatsBefore[i].y) - m.ground[0][1]};
+    gone[i] = {(int16_t)(seats[i].x - seatsBefore[i].x) - floor[0], (int16_t)(seats[i].y - seatsBefore[i].y) - floor[1]};
     seatsBefore[i] = seats[i];
   }
   if (!m.known) return;
@@ -615,11 +634,12 @@ void follow() {
   struct Group {
     int from, to, left, top, right, bottom, vx, vy;
     bool sure;
+    int who;
   };
   Group groups[128];
   int many = 0;
   for (int a = 0; a < count;) {
-    Group g{a, a, 9999, 9999, -9999, -9999, 0, 0, false};
+    Group g{a, a, 9999, 9999, -9999, -9999, 0, 0, false, -1};
     int votes[2 * kFar + 1][2 * kFar + 1] = {}, best = 0;
     for (; g.to < count && pieces[g.to].group == pieces[a].group; ++g.to) {
       const Piece& q = pieces[g.to];
@@ -652,15 +672,17 @@ void follow() {
         g.sure = true;
       }
     }
+    g.who = who;
     groups[many++] = g;
     a = g.to;
   }
-  int8_t moved[128][2];
+  int8_t moved[128][4];
+  Went gonNow[kActors];
   for (int n = 0; n < many; ++n) {
     Group& g = groups[n];
     int vx = g.vx, vy = g.vy;
     if (!g.sure) {
-      vx = -m.ground[0][0], vy = -m.ground[0][1];
+      vx = -floor[0], vy = -floor[1];
       int best = 0;
       for (int o = 0; o < many; ++o) {
         const Group& h = groups[o];
@@ -669,13 +691,17 @@ void follow() {
         best = over, vx = h.vx, vy = h.vy;
       }
     }
-    for (int i = g.from; i < g.to; ++i) moved[i][0] = vx, moved[i][1] = vy;
+    const bool he = sure && pieces[g.from].group == his;
+    const Went w = he ? his0 : was(g.who >= 0 ? &went[g.who] : nullptr, vx, vy);
+    if (g.who >= 0) gonNow[g.who] = {turn, vx, vy};
+    for (int i = g.from; i < g.to; ++i) moved[i][0] = vx, moved[i][1] = vy, moved[i][2] = w.x, moved[i][3] = w.y;
   }
+  std::copy(gonNow, gonNow + kActors, went);
   for (int i = 0; i < count; ++i) {
-    if (const int one = owner[pieces[i].number]; one > 1) heroes[one - 1].moves = true, heroes[one - 1].vx = moved[i][0], heroes[one - 1].vy = moved[i][1];
+    if (const int one = owner[pieces[i].number]; one > 1) heroes[one - 1].moves = true, heroes[one - 1].vx = moved[i][0], heroes[one - 1].vy = moved[i][1], heroes[one - 1].wx = moved[i][2], heroes[one - 1].wy = moved[i][3];
   }
-  for (int i = 0; i < count && falls.count; ++i) for (int k = 0; k < falls.count; ++k) if (falls.all[k].sprite == pieces[i].number) falls.all[k].vx = moved[i][0], falls.all[k].vy = moved[i][1];
-  for (int i = 0; i < count && hits.count; ++i) for (int k = 0; k < hits.count; ++k) if (hits.all[k].sprite == pieces[i].number) hits.all[k].vx = moved[i][0], hits.all[k].vy = moved[i][1];
+  for (int i = 0; i < count && falls.count; ++i) for (int k = 0; k < falls.count; ++k) if (falls.all[k].sprite == pieces[i].number) falls.all[k].vx = moved[i][0], falls.all[k].vy = moved[i][1], falls.all[k].wx = moved[i][2], falls.all[k].wy = moved[i][3];
+  for (int i = 0; i < count && hits.count; ++i) for (int k = 0; k < hits.count; ++k) if (hits.all[k].sprite == pieces[i].number) hits.all[k].vx = moved[i][0], hits.all[k].vy = moved[i][1], hits.all[k].wx = moved[i][2], hits.all[k].wy = moved[i][3];
   const int first = now.margin ? now.margin - now.crop : 0;
   for (int i = count - 1; i >= 0; --i) {
     const Piece& q = pieces[i];
@@ -683,8 +709,7 @@ void follow() {
     for (int y = std::max(q.y, 0); y < std::min(q.y + q.h, 224); ++y) {
       for (int x = std::max(q.x + first, 0); x < std::min(q.x + first + q.w, m.width); ++x) {
         if (!solid(q, x - first - q.x, y - q.y)) continue;
-        m.actors[y * m.width + x][0] = moved[i][0];
-        m.actors[y * m.width + x][1] = moved[i][1];
+        memcpy(m.actors[y * m.width + x], moved[i], 4);
       }
     }
   }

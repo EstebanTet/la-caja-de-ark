@@ -57,11 +57,11 @@ struct Over {
 struct Hit {
   std::shared_ptr<const Over> ten;
   int what = 0;
-  float x = 0, y = 0, vx = 0, vy = 0;  // in points of the picture, and how far it has gone since the one before
+  float x = 0, y = 0, vx = 0, vy = 0, wx = 0, wy = 0;  // in points of the picture, how far it has gone since the one before, and how far then
 };
 
 /// Where the shadow of who is in the air falls: its middle and half of its width, in points of the picture, and how far it has gone.
-struct Fall { float x = 0, y = 0, wide = 0, vx = 0, vy = 0; };
+struct Fall { float x = 0, y = 0, wide = 0, vx = 0, vy = 0, wx = 0, wy = 0; };
 
 /// What goes with a picture, from the game.
 struct Moment {
@@ -73,7 +73,9 @@ struct Moment {
   // How far everything has gone since the picture before, in points of the console; without it nothing is drawn in between.
   bool moves = false;
   int ground[2][2] = {};          // the scroll of both backgrounds
-  std::vector<int8_t> actors;     // x and y for each point where there is an actor
+  int floor = 0;                  // which of them is walked on
+  int groundWas[2][2] = {};       // and how far they went the picture before
+  std::vector<int8_t> actors;     // four for each point where there is an actor: x and y, and those of the picture before
   std::vector<Glow> glows;
   Words words;
   std::shared_ptr<const Dress> dress;

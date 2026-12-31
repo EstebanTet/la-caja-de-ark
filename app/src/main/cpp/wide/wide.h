@@ -44,8 +44,10 @@ void follow();
 struct Motion {
   bool known = false;             // false: another place, or the world, which turns
   int ground[2][2] = {};          // the scroll of both backgrounds, this one less the one before
+  int floor = 0;                  // which of them is the one that is walked on: out of doors it is often the second, and the first, clouds
+  int groundWas[2][2] = {};       // and what it was one picture earlier: the game goes 1, 2, 1, 2 points
   int width = 0;                  // columns of the picture, 224 lines
-  int8_t actors[kView * 224][2];  // where there is an actor, how far it has gone
+  int8_t actors[kView * 224][4];  // where there is an actor, how far it has gone, x and y, and how far the picture before
 };
 extern Motion motion;
 
@@ -85,7 +87,7 @@ struct Hits {
   struct Hit {
     int what = 0, x = 0, y = 0;  // its corner, in points of the console
     uint32_t color = 0;
-    int sprite = 0, vx = 0, vy = 0;  // which, and how far it has gone since the picture before
+    int sprite = 0, vx = 0, vy = 0, wx = 0, wy = 0;  // which, how far it has gone since the picture before, and how far then
   } all[kMost];
   bool sprite[128] = {};  // those that are not drawn
 };
@@ -96,7 +98,7 @@ struct Falls {
   int count = 0;
   struct Fall {
     float x = 0, y = 0, wide = 0;  // its middle and half of its width, in points of the console
-    int sprite = 0, vx = 0, vy = 0;
+    int sprite = 0, vx = 0, vy = 0, wx = 0, wy = 0;
   } all[kMost];
   bool sprite[128] = {};
 };
@@ -143,7 +145,7 @@ struct Hero {
   bool on = false;       // he is not in this picture
   bool known = false;    // [found] is of this picture
   bool moves = false;    // and [vx], [vy] is how far he has gone since the one before
-  int vx = 0, vy = 0;
+  int vx = 0, vy = 0, wx = 0, wy = 0;  // and [wx], [wy], the picture before
   Found found;
   int left = 0, top = 0, right = 0, bottom = 0;  // the points round him, in the picture
   uint32_t colors[16] = {};  // his, as the console has them now

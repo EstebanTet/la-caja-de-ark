@@ -334,7 +334,7 @@ class Renderer {
     return p;
   }
 
-  void paint(float part) { light_.draw(part, lit_, nowMs() / 1000, outFbo_, outW_, outH_); }
+  void paint(float part) { light_.draw(part, g_smooth && !calm_, lit_, nowMs() / 1000, outFbo_, outW_, outH_); }
 
   bool prepare(EGLDisplay display, EGLSurface surface, unsigned width, unsigned height) {
     EGLint surfaceW = 0, surfaceH = 0;

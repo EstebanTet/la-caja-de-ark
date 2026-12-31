@@ -37,7 +37,7 @@ class Light {
     const bool first = w != w_ || h != h_ || t != times_;
     if (first) size(w, h, t);
     moment_ = m;
-    moment_.moves = m.moves && !m.cut && !first && t == 1 && m.actors.size() == (size_t)w * h * 2;
+    moment_.moves = m.moves && !m.cut && !first && t == 1 && m.actors.size() == (size_t)w * h * 4;
     std::swap(drawn_, before_);
     load(source_, w, h, picture);
     if (t == 1) {
@@ -89,13 +89,16 @@ class Light {
   bool moves() const { return moment_.moves; }
 
   /// The last picture, or, [part] of the way from the one before to it (0-1), onto [target], which is [outW] x [outH] and
-  /// keeps the first line at 0.
-  void draw(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
-    picture(part, light, seconds, target, outW, outH);
+  /// keeps the first line at 0. [even]: at the speed of the last two pictures, half of one later. The game walks 1, 2, 1, 2
+  /// points, and when it is the whole place that moves, it trembles.
+  void draw(float part, bool even, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
+    left_ = moment_.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0;
+    even_ = even && moment_.moves;
+    picture(light, seconds, target, outW, outH);
     if (state_ > 0 && w_ && moment_.board) marks(moment_.board, 3, target, outW, outH);
     if (state_ > 0 && w_ && moment_.marks) marks(moment_.marks, 0, target, outW, outH);
     if (state_ > 0 && w_ && moment_.title) marks(moment_.title, 1, target, outW, outH);
-    if (state_ > 0 && w_ && !moment_.hits.empty()) hits(moment_.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0, target, outW, outH);
+    if (state_ > 0 && w_ && !moment_.hits.empty()) hits(target, outW, outH);
     said(target, outW, outH);
     if (state_ > 0 && w_ && moment_.quill) marks(moment_.quill, 2, target, outW, outH);
   }
@@ -117,6 +120,12 @@ class Light {
   }
 
  private:
+  float left_ = 0;     // how much of the way is still to go, 1 to 0
+  bool even_ = false;  // as in [draw]
+
+  /// How far back is now what goes [v] in this picture and went [was] in the one before, in points.
+  float back(float v, float was) const { return v * left_ + (even_ ? (was * left_ + v * (1 - left_)) * .5f : 0); }
+
   void said(GLuint target, unsigned outW, unsigned outH) {
     const Words& s = moment_.words;
     if (state_ < 1 || !w_ || !s.w) return;
@@ -143,28 +152,30 @@ class Light {
     glDisable(GL_BLEND);
   }
 
-  void picture(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
+  void picture(bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
     if (!ready() || !w_) return;
     begin();
     const Moment& m = moment_;
-    const float left = m.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0;
     const Target* see = &drawn_;
-    way(left);
-    if (left > 0) {
+    float gone[2][2];
+    for (int b = 0; b < 2; ++b) for (int c = 0; c < 2; ++c) gone[b][c] = back(m.ground[b][c], m.groundWas[b][c]);
+    const bool between = left_ > 0 || even_;
+    way(between);
+    if (between) {
       const GLuint p = program_[kBetweenAt];
       use(p, between_);
       bind(0, drawn_.tex[0], p, "now");
       bind(1, before_.tex[0], p, "before");
       bind(2, flow_.tex[0], p, "flow");
-      glUniform1f(where(p, "left"), left);
-      glUniform4f(where(p, "ground"), m.ground[0][0] * 4, m.ground[0][1] * 4, m.ground[1][0] * 4, m.ground[1][1] * 4);
+      glUniform4f(where(p, "ground"), gone[0][0] * 4, gone[0][1] * 4, gone[1][0] * 4, gone[1][1] * 4);
+      glUniform4f(where(p, "rest"), (m.ground[0][0] - gone[0][0]) * 4, (m.ground[0][1] - gone[0][1]) * 4, (m.ground[1][0] - gone[1][0]) * 4, (m.ground[1][1] - gone[1][1]) * 4);
       triangle();
       see = &between_;
     }
     const auto falls = [&](GLuint p) {
       float is[32] = {};
       const int n = std::min<int>(m.falls.size(), 8);
-      for (int i = 0; i < n; ++i) is[i * 4] = m.falls[i].x - m.falls[i].vx * left, is[i * 4 + 1] = m.falls[i].y - m.falls[i].vy * left, is[i * 4 + 2] = m.falls[i].wide;
+      for (int i = 0; i < n; ++i) is[i * 4] = m.falls[i].x - back(m.falls[i].vx, m.falls[i].wx), is[i * 4 + 1] = m.falls[i].y - back(m.falls[i].vy, m.falls[i].wy), is[i * 4 + 2] = m.falls[i].wide;
       glUniform1i(where(p, "fallen"), n);
       glUniform4fv(where(p, "falls"), 8, is);
     };
@@ -188,10 +199,10 @@ class Light {
       glUniform1f(where(p, "open"), open);
       glUniform1f(where(p, "time"), (float)(seconds - (long)(seconds / 3600) * 3600.));
       glUniform2f(where(p, "size"), scene_.width, scene_.height);
-      glUniform2f(where(p, "scroll"), m.scrollX - m.ground[0][0] * left, m.scrollY - m.ground[0][1] * left);
+      glUniform2f(where(p, "scroll"), m.scrollX - gone[m.floor][0], m.scrollY - gone[m.floor][1]);
     };
     float at[Scene::kLamps * 4] = {}, is[Scene::kLamps * 4] = {}, in[Scene::kWindows * 4] = {};
-    const float bx = m.ground[0][0] * left, by = m.ground[0][1] * left;  // they are of the last picture
+    const float bx = gone[m.floor][0], by = gone[m.floor][1];  // they are of the last picture
     for (size_t i = 0; i < scene_.lamps.size(); ++i) {
       const Scene::Lamp& l = scene_.lamps[i];
       const float a[4] = {l.x + bx, l.y + by, l.much, l.flame ? 1.f : 0.f}, c[4] = {l.r * l.r, l.g * l.g, l.b * l.b, 0};
@@ -208,7 +219,6 @@ class Light {
       use(p, pools_);
       bind(0, shade_.tex[0], p, "shade");
       bind(1, flow_.tex[0], p, "flow");
-      glUniform1f(where(p, "left"), left);
       common(p);
       glUniform1i(where(p, "lamps"), (GLint)scene_.lamps.size());
       glUniform4fv(where(p, "lampAt"), Scene::kLamps, at);
@@ -225,7 +235,6 @@ class Light {
       bind(4, flow_.tex[0], p, "flow");
       bind(5, mask_.tex[0], p, "mask");
       bind(6, pools_.tex[0], p, "pools");
-      glUniform1f(where(p, "left"), left);
       common(p);
       glUniform2f(where(p, "hero"), m.heroX, m.heroY);
       falls(p);
@@ -351,7 +360,7 @@ class Light {
     glDisable(GL_BLEND);
   }
 
-  void hits(float left, GLuint target, unsigned outW, unsigned outH) {
+  void hits(GLuint target, unsigned outW, unsigned outH) {
     const float kx = (float)outW * times_ / w_, ky = (float)outH * times_ / h_;
     const GLuint p = program_[kOverAt];
     glEnable(GL_BLEND);
@@ -366,7 +375,7 @@ class Light {
         hitsAre_[n] = h.ten;
       }
       glBindFramebuffer(GL_FRAMEBUFFER, target);
-      glViewport((GLint)std::lround((h.x - 4 - h.vx * left) * kx), (GLint)std::lround((h.y - 4 - h.vy * left) * ky), (GLsizei)std::lround(16 * kx), (GLsizei)std::lround(16 * ky));
+      glViewport((GLint)std::lround((h.x - 4 - back(h.vx, h.wx)) * kx), (GLint)std::lround((h.y - 4 - back(h.vy, h.wy)) * ky), (GLsizei)std::lround(16 * kx), (GLsizei)std::lround(16 * ky));
       glUseProgram(p);
       bind(0, hits_[n].tex[0], p, "drawn");
       glUniform2f(where(p, "area"), 16 * kx, 16 * ky);
@@ -522,33 +531,34 @@ class Light {
     glDisable(GL_SCISSOR_TEST);
   }
 
-  // For each point of the console: how far has gone the actor that is there with [left] of the way to go (0, none), and
-  // the one nearby, for its shadow. 128 is not to move.
-  void way(float left) {
+  // For each point of the console: how far back is the actor that is there now (0, none), and the one nearby, for its shadow.
+  // In quarters of a point; 128 is not to move.
+  void way(bool some) {
     const unsigned w = flow_.w, h = flow_.h;
-    if (left <= 0 && wayDone_ == 0) return;
-    wayDone_ = left;
-    const int gx = std::min(std::max(128 - moment_.ground[0][0], 0), 255), gy = std::min(std::max(128 - moment_.ground[0][1], 0), 255);
+    if (!some && !wayDone_) return;
+    wayDone_ = some;
+    const auto byte = [](float v) { return (uint8_t)std::min(std::max((int)std::floor(128.5f + v * 4), 1), 255); };
+    const int *floor = moment_.ground[moment_.floor], *was = moment_.groundWas[moment_.floor];
+    const uint8_t gx = byte(-back(floor[0], was[0])), gy = byte(-back(floor[1], was[1]));
     flowing_.assign((size_t)w * h * 4, 0);
-    const bool some = left > 0;
     for (size_t i = 0; i < flowing_.size(); i += 4) flowing_[i + 2] = some ? gx : 128, flowing_[i + 3] = some ? gy : 128;
     if (some) {
       const unsigned bw = w / 8 + 1, bh = h / 8 + 1;
       blocks_.assign((size_t)bw * bh * 2, 0);
       const int8_t* a = moment_.actors.data();
       for (unsigned y = 0; y < h; ++y) {
-        for (unsigned x = 0; x < w; ++x, a += 2) {
+        for (unsigned x = 0; x < w; ++x, a += 4) {
           if (scene_.width == (int)w && !scene_.mask.empty() && !scene_.mask[((size_t)y * w + x) * 4]) continue;
-          const int vx = a[0], vy = a[1];
-          const float dx = x - vx * left, dy = y - vy * left;
+          const float bx = back(a[0], a[2]), by = back(a[1], a[3]), dx = x - bx, dy = y - by;
+          const uint8_t vx = byte(bx), vy = byte(by);
           uint8_t* b = &blocks_[((y / 8) * bw + x / 8) * 2];
-          b[0] = 128 + vx, b[1] = 128 + vy;
-          if (!vx && !vy && !moment_.ground[0][0] && !moment_.ground[0][1]) continue;
+          b[0] = vx, b[1] = vy;
+          if (vx == 128 && vy == 128 && gx == 128 && gy == 128) continue;
           for (int ey = (int)std::floor(dy); ey <= (int)std::ceil(dy); ++ey) {
             for (int ex = (int)std::floor(dx); ex <= (int)std::ceil(dx); ++ex) {
               if (ex < 0 || ey < 0 || ex >= (int)w || ey >= (int)h) continue;
               uint8_t* f = &flowing_[((size_t)ey * w + ex) * 4];
-              f[0] = 128 + vx, f[1] = 128 + vy;
+              f[0] = vx, f[1] = vy;
             }
           }
         }
@@ -711,7 +721,7 @@ class Light {
   int state_ = 0;
   Moment moment_;
   std::vector<uint8_t> flowing_, blocks_;
-  float wayDone_ = -1;
+  bool wayDone_ = true;
   GLuint vao_ = 0;
   GLuint program_[kPrograms] = {};
   GLuint layerProgram_[kNetLayers] = {};

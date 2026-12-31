@@ -923,8 +923,10 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   m.moves = gone.known && times == 1 && !m.cut && !g_rewind;
   if (m.moves) {
     std::memcpy(m.ground, gone.ground, sizeof m.ground);
-    m.actors.assign((size_t)columns * 224 * 2, 0);
-    for (int y = 0; y < 224; ++y) std::memcpy(&m.actors[((size_t)y * columns + side) * 2], gone.actors[y * gone.width], (size_t)gone.width * 2);
+    m.floor = gone.floor;
+    std::memcpy(m.groundWas, gone.groundWas, sizeof m.groundWas);
+    m.actors.assign((size_t)columns * 224 * 4, 0);
+    for (int y = 0; y < 224; ++y) std::memcpy(&m.actors[((size_t)y * columns + side) * 4], gone.actors[y * gone.width], (size_t)gone.width * 4);
   }
   const int p = g.player();
   m.heroX = (g.word(p) - m.scrollX) / columns;
@@ -1101,7 +1103,8 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
           }
           putArkBack(h, picture.data(), line, side);
           for (int y = h.top; h.moves && !m.actors.empty() && y < h.bottom; ++y) {
-            for (int x = h.left; x < h.right; ++x) if (h.was[y][x]) m.actors[((size_t)y * line + side + x) * 2] = h.vx, m.actors[((size_t)y * line + side + x) * 2 + 1] = h.vy;
+            const int8_t goes[4] = {(int8_t)h.vx, (int8_t)h.vy, (int8_t)h.wx, (int8_t)h.wy};
+            for (int x = h.left; x < h.right; ++x) if (h.was[y][x]) std::copy(goes, goes + 4, &m.actors[((size_t)y * line + side + x) * 4]);
           }
         }
       }
@@ -1109,7 +1112,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       for (int i = 0; i < ark_wide::falls.count; ++i) {
         const auto& f = ark_wide::falls.all[i];
         const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
-        m.falls.push_back({f.x + here, f.y, f.wide, m.moves ? (float)f.vx : 0, m.moves ? (float)f.vy : 0});
+        m.falls.push_back({f.x + here, f.y, f.wide, (float)f.vx, (float)f.vy, (float)f.wx, (float)f.wy});
       }
       if (ark_wide::hits.count && tags && g_face) {
         static ark::Count count;
@@ -1127,7 +1130,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
           }
           ark_light::Hit one;
           one.ten = tens[ten.get()], one.what = h.what, one.x = (float)(h.x + here), one.y = (float)h.y;
-          if (!m.actors.empty()) one.vx = (float)h.vx, one.vy = (float)h.vy;
+          one.vx = (float)h.vx, one.vy = (float)h.vy, one.wx = (float)h.wx, one.wy = (float)h.wy;
           m.hits.push_back(one);
         }
       }
