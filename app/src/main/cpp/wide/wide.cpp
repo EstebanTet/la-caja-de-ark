@@ -409,9 +409,21 @@ void name() {
   if (t.count) memset(t.sprite, 0, sizeof t.sprite);
   t.count = 0;
   ++now_;
+  const Caption::Step before = t.trail[t.at];
+  t.at = (t.at + 1) & (Caption::kTrail - 1);
+  t.trail[t.at] = {false, 0, 0};
+  struct End {  // it goes away over the top; anything else is another scene
+    Caption& t;
+    Caption::Step before;
+    ~End() {
+      const Caption::Step is = t.trail[t.at];
+      if (!is.there && before.there && before.y > 0) for (auto& s : t.trail) s.there = false;
+      if (is.there && !before.there && is.y > 0) for (auto& s : t.trail) s = is;  // a moment kept with the name already there
+    }
+  } end{t, before};
   const auto& p = SuperFamicom::ppufast;
   const auto& io = p.io;
-  if (!reads || heading.any || io.bgMode != 1 || io.obj.baseSize || !io.obj.aboveEnable || io.displayDisable) return;
+  if (!reads || heading.any || io.bgMode != 1 || io.obj.baseSize || !(io.obj.aboveEnable || io.obj.belowEnable) || io.displayDisable) return;
   for (int i = 0; i < std::min(now.overlay, 128); ++i) {
     const auto& o = p.objects[i];
     if (!o.size || o.nameselect || o.palette != 2 || o.priority != 3 || o.hflip || o.vflip || o.character < 0xB0 || o.character & 0x11 ^ 0x10) continue;
@@ -433,6 +445,7 @@ void name() {
     l.vx = there ? l.x - was.x : 0, l.vy = there ? l.y - was.y : 0;
     if (std::abs(l.vx) > 24 || std::abs(l.vy) > 24) l.vx = l.vy = l.wx = l.wy = 0;
     was = {now_, l.x, l.y, l.vx, l.vy};
+    if (!l.which) t.trail[t.at] = {true, l.x, l.y};
     t.sprite[i] = true;
     ++t.count;
   }

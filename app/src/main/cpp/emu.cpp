@@ -1135,9 +1135,10 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
           m.hits.push_back(one);
         }
       }
-      if (ark_wide::caption.count && tags && g_face) {
+      if (tags && g_face) {
         static ark::Caption caption;
-        caption.draw(m.hits, ark_wide::caption, ark::Game(g_rom, dsnes_wram()).place(), (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
+        const ark::Game game(g_rom, dsnes_wram());
+        caption.draw(m.hits, ark_wide::caption, game.cutPlace(), game.place(), (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
       }
       if (ark_wide::marks.on && tags) {
         static ark::Count count;
@@ -1799,7 +1800,7 @@ Java_com_lacajadeark_Core_mend(JNIEnv* env, jclass, jbyteArray list) {
 }
 
 JNIEXPORT void JNICALL
-Java_com_lacajadeark_Core_setMended(JNIEnv*, jclass, jboolean on) { g_wordsAsked = on; }
+Java_com_lacajadeark_Core_setMended(JNIEnv*, jclass, jboolean on) { g_wordsAsked = ark::Rom::wholeNames = on; }
 
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {

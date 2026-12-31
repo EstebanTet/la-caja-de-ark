@@ -236,6 +236,25 @@ void climbing() {
 }
 
 // The translation mended: all or nothing, and back to what it was.
+// The names that the game cuts, whole and as they are.
+void naming(const char* path) {
+  std::ifstream f(path, std::ios::binary);
+  const std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), {});
+  const ark::Rom rom(b.data(), b.size());
+  std::vector<std::string> cut, whole;
+  for (int i = 0; i < 0x400; ++i) cut.push_back(rom.mapName(i));
+  ark::Rom::wholeNames = true;
+  for (int i = 0; i < 0x400; ++i) whole.push_back(rom.mapName(i));
+  ark::Rom::wholeNames = false;
+  int changed = 0, stops = 0;
+  for (size_t i = 0; i < cut.size(); ++i) {
+    changed += cut[i] != whole[i];
+    stops += !whole[i].empty() && whole[i].back() == '.';
+    assert(cut[i].empty() == whole[i].empty());
+  }
+  assert(changed > 5 && stops == 0);
+}
+
 void mending(const char* path) {
   std::ifstream f(path, std::ios::binary), g("../assets/ark/texto-es.bin", std::ios::binary);
   Bytes d((std::istreambuf_iterator<char>(f)), {});
@@ -558,6 +577,6 @@ int main(int n, char** a) {
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), finding(a[i]), crowding(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), naming(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), finding(a[i]), crowding(a[i]);
   std::puts("ok");
 }

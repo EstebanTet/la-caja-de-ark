@@ -97,7 +97,9 @@ class Game {
   }
 
   /// The name the game gives to where one is.
-  std::string place() const {
+  std::string place() const { return rom_.whole(cutPlace()); }
+  /// As it is written in the game, with its eight letters at most.
+  std::string cutPlace() const {
     const uint32_t a = word(0x10806) | w_[0x10808] << 16;
     const int bank = a >> 16;
     if (bank < 0x80 || (a & 0xFFFF) < 0x8000) return {};

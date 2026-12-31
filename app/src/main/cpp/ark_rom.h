@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -507,6 +508,24 @@ class Rom {
     return (at((tables().mixes & 0xFF0000) | word(tables().mixes + 2 * (at(a + 1) & 63))) & 3) == 3;
   }
 
+  /// The names of the places have room for eight letters, so some are cut. With this they are given whole.
+  static inline std::atomic<bool> wholeNames{false};
+  std::string whole(const std::string& name) const {
+    static const char* const kSpanish[][2] = {
+        {"Bibliot.", "Biblioteca"}, {"Domicil.", "Domicilio"}, {"Gallin.", "Gallinero"}, {"Lab.", "Laboratorio"}, {"Santuar.", "Santuario"},
+        {"L. Este", "Lado este"}, {"L. Norte", "Lado norte"}, {"L. Oeste", "Lado oeste"}, {"Nido rey", "Nido del rey"},
+        {"Cemetery", "Cementerio"}, {"1st Ave", "Primera avenida"}, {"2nd Ave", "Segunda avenida"},
+        {"Pres.", "Presidencia"}, {"Dep. Des", "Desarrollo"}};
+    static const char* const kEnglish[][2] = {
+        {"Sanctuar", "Sanctuary"}, {"Evegreen", "Evergreen"}, {"E Side", "East Side"}, {"N Side", "North Side"}, {"W Side", "West Side"},
+        {"1st Ave.", "1st Avenue"}, {"2nd Ave.", "2nd Avenue"}, {"Kingnest", "King's Nest"}, {"Pres.", "President"},
+        {"Dev. Dept", "Development"}, {"Furn.", "Furniture"}, {"Kidsgart", "Kindergarten"}};
+    if (!wholeNames) return name;
+    if (language_ == Language::kSpanish) { for (const auto& n : kSpanish) if (name == n[0]) return n[1]; }
+    else for (const auto& n : kEnglish) if (name == n[0]) return n[1];
+    return name;
+  }
+
   /// The name that is shown on coming in: it stands behind the list of who is there. Most have none.
   std::string mapName(int map) const {
     uint32_t a = people(map);
@@ -514,7 +533,7 @@ class Rom {
     a += 2;
     for (int i = 0; i < 400; ++i) {
       const int k = at(a);
-      if (k == 0xFF) return trimmed(text(a + 1));
+      if (k == 0xFF) return whole(trimmed(text(a + 1)));
       if (k == 0xFC) a += 1;
       else if (k == 0xFE || k == 0xFB) a += 5;
       else if (k == 0xFD || k == 0xF0) a += 7;

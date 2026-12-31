@@ -129,18 +129,19 @@ int main(int n, char** v) {
       }
       blows.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
     }
-    if (std::ifstream name(std::string(v[i]) + ".rotulo", std::ios::binary); name) {  // cuántas letras, de cada una x, y, y sus dibujos en fila (ark_caption.h)
-      int many = 0;
+    if (std::ifstream name(std::string(v[i]) + ".rotulo", std::ios::binary); name) {  // cuántas letras se ven y cuántas hay en la fila, de cada una x, y, cuál es, y la fila (ark_caption.h)
+      int many = 0, all = 0;
       name.read(reinterpret_cast<char*>(&many), 4);
-      std::vector<float> at((size_t)many * 2);
-      name.read(reinterpret_cast<char*>(at.data()), many * 8);
+      name.read(reinterpret_cast<char*>(&all), 4);
+      std::vector<float> at((size_t)many * 3);
+      name.read(reinterpret_cast<char*>(at.data()), many * 12);
       auto o = std::make_shared<Over>();
-      o->w = many * 24, o->h = 28;
+      o->w = all * 24, o->h = 28;
       o->points.resize((size_t)o->w * o->h * 16);
       name.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
       for (int k = 0; k < many; ++k) {
         Hit one;
-        one.ten = o, one.what = k, one.many = many, one.left = 4, one.top = 6, one.x = at[2 * k], one.y = at[2 * k + 1];
+        one.ten = o, one.what = (int)at[3 * k + 2], one.many = all, one.left = 4, one.top = 6, one.x = at[3 * k], one.y = at[3 * k + 1];
         m.hits.push_back(one);
       }
     }

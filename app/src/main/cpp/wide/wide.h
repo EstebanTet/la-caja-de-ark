@@ -103,6 +103,11 @@ struct Caption {
     uint32_t color = 0;
   } all[kMost];
   bool sprite[128] = {};  // those that are not drawn
+  /// All of them go the same way as the first, each one [kAfter] pictures after the one before: where that one has been.
+  static constexpr int kAfter = 4, kTrail = 128;
+  struct Step { bool there; int x, y; } trail[kTrail] = {};
+  int at = 0;  // the last one
+  const Step& ago(int n) const { return trail[(at - n) & (kTrail - 1)]; }
 };
 extern Caption caption;
 /// The black ovals below who is in the air, that are sprites too: with a soft shadow instead they are not drawn.
