@@ -211,6 +211,7 @@ class GameActivity : Activity(), PanelView.Actions {
             it.backdrop = drawing("fondo.webp")
             it.timber = drawing("madera.webp")
             it.vellum = drawing("pergamino.webp")
+            it.board()?.let(Core::setBoard)
             it.casket = drawing("magia.webp")
             it.things = { id -> Drawn.thing(assets, id) }
             it.runner = drawing("anda.webp")

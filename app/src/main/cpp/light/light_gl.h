@@ -90,6 +90,7 @@ class Light {
   /// keeps the first line at 0.
   void draw(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
     picture(part, light, seconds, target, outW, outH);
+    if (state_ > 0 && w_ && moment_.board) marks(moment_.board, 3, target, outW, outH);
     if (state_ > 0 && w_ && moment_.marks) marks(moment_.marks, 0, target, outW, outH);
     if (state_ > 0 && w_ && moment_.title) marks(moment_.title, 1, target, outW, outH);
     if (state_ > 0 && w_ && !moment_.hits.empty()) hits(moment_.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0, target, outW, outH);
@@ -107,7 +108,7 @@ class Light {
     vao_ = numbers_ = 0;
     w_ = h_ = times_ = 0;
     said_ = Words();
-    marksAre_[0] = marksAre_[1] = marksAre_[2] = hitsAre_[0] = hitsAre_[1] = nullptr;
+    marksAre_[0] = marksAre_[1] = marksAre_[2] = marksAre_[3] = hitsAre_[0] = hitsAre_[1] = nullptr;
     std::fill(sheetIs_, sheetIs_ + 4, -1);
     guiseIs_[0] = guiseIs_[1] = guiseIs_[2] = guiseIs_[3] = false;
     state_ = 0;
@@ -269,7 +270,7 @@ class Light {
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
             &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
-            &seen_, &how_, &marks_[0], &marks_[1], &marks_[2], &hits_[0], &hits_[1], &guise_[0], &guise_[1], &guise_[2], &guise_[3]};
+            &seen_, &how_, &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1], &guise_[0], &guise_[1], &guise_[2], &guise_[3]};
   }
 
   /// Four times as big: twice by its neighbours, and the network over that.
@@ -693,10 +694,10 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target dressed_, cells_, more_, sheet_[4], seen_, how_, marks_[3], hits_[2], guise_[4];
+  Target dressed_, cells_, more_, sheet_[4], seen_, how_, marks_[4], hits_[2], guise_[4];
   std::shared_ptr<const Over> hitsAre_[2];
   int hitsNext_ = 0;
-  std::shared_ptr<const Over> marksAre_[3];
+  std::shared_ptr<const Over> marksAre_[4];
   int sheetIs_[4] = {-1, -1, -1, -1};
   bool guiseIs_[4] = {};
   std::vector<uint32_t> withHim_;

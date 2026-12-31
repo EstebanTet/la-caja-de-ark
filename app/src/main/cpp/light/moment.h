@@ -77,7 +77,7 @@ struct Moment {
   std::shared_ptr<const Dress> dress;
   std::shared_ptr<const Guise> guise;
   std::shared_ptr<const Over> marks;
-  std::shared_ptr<const Over> title, quill;  // of the screen of what is saved
+  std::shared_ptr<const Over> board, title, quill;  // of the screen of what is saved
   std::vector<Hit> hits;
   std::vector<Fall> falls;
 };

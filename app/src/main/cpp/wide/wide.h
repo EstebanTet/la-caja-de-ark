@@ -66,7 +66,7 @@ bool letter(unsigned tile);
 /// A number or a small word over the scene, that is not in the picture: somebody else draws it (ark_count.h).
 struct Mark {
   static constexpr int kWords = 4;
-  int what = 0;             // 0-9; 10, the bar between two; from 11 on, a word: life, level, thing, time
+  int what = 0;             // 0-9; 10, the bar between two; from 11 on, a word: life, level, thing, time; 15, the two points of the time
   int x = 0, y = 0;         // where the console has it, in points
   uint32_t color[4] = {};   // from above to below, R in the low byte
 };
@@ -112,6 +112,7 @@ struct Heading {
   bool quill = false;             // it is not drawn either
   int quillX = 0, quillY = 0;
   float bright = 1;               // of the screen, 0-1
+  bool alone = false;             // there is nothing in the parchment that somebody else does not draw: it can be another
   bool any = false, sprite[128] = {};
 };
 extern Heading heading;

@@ -20,10 +20,11 @@ class Count {
     std::vector<uint32_t> points;    // four for each one, 0xAABBGGRR with the colour already as much as its alpha
   };
 
-  std::shared_ptr<const Seen> draw(const ark_wide::Marks& m, const std::shared_ptr<const Face>& face, bool spanish) {
+  /// [paper]: they are written on parchment, with ink, so bright; 0, over the scene.
+  std::shared_ptr<const Seen> draw(const ark_wide::Marks& m, const std::shared_ptr<const Face>& face, bool spanish, float paper = 0) {
     if (!m.on || !m.count || !face) return nullptr;
-    if (drawn_ && face == face_ && m.count == count_ && spanish == spanish_ && !std::memcmp(m.all, last_, sizeof(m.all[0]) * m.count)) return drawn_;
-    face_ = face, count_ = m.count, spanish_ = spanish;
+    if (drawn_ && face == face_ && m.count == count_ && spanish == spanish_ && paper == paper_ && !std::memcmp(m.all, last_, sizeof(m.all[0]) * m.count)) return drawn_;
+    face_ = face, count_ = m.count, spanish_ = spanish, paper_ = paper;
     std::memcpy(last_, m.all, sizeof(m.all[0]) * m.count);
     auto s = std::make_shared<Seen>();
     int left = 256, top = 224, right = 0, bottom = 0;
@@ -36,12 +37,13 @@ class Count {
     static const char* const kWords[2][ark_wide::Mark::kWords] = {{"LIFE", "LEVEL", "ITEM", "TIME"}, {"VIDA", "NIVEL", "ITEM", "TIEM"}};
     for (int i = 0; i < m.count; ++i) {
       const ark_wide::Mark& a = m.all[i];
+      const uint32_t ink = look::mix(0, 0x12243A, paper), red = look::mix(0, 0x1A3A8C, paper), dark[4] = {ink, ink, ink, ink}, title[2] = {red, red};
       const float x = (a.x - left) * 4.f, y = (a.y - top) * 4.f;
-      if (a.what < 11) {
-        const char one[2] = {a.what == 10 ? '/' : (char)('0' + a.what), 0};
-        write(*s, one, x, y + 8, 46, 32, a.color, 4);
+      if (a.what < 11 || a.what == 15) {
+        const char one[2] = {a.what == 15 ? ':' : a.what == 10 ? '/' : (char)('0' + a.what), 0};
+        write(*s, one, x, y + 8, 46, 32, paper > 0 ? dark : a.color, 4);
       } else {
-        write(*s, kWords[spanish][a.what - 11], x, y + 4, 27, 64, a.color, 2);
+        write(*s, kWords[spanish][a.what - 11], x, y + 4, 27, 64, paper > 0 ? title : a.color, 2);
       }
     }
     return drawn_ = s;
@@ -55,6 +57,7 @@ class Count {
     if (tens_.size() > 15) tens_.erase(tens_.begin());  // a fade has many
     face_ = face;
     drawn_ = nullptr;
+    paper_ = 0;
     auto s = std::make_shared<Seen>();
     s->w = 160, s->h = 16;
     s->points.assign((size_t)s->w * s->h * 16, 0);
@@ -71,7 +74,7 @@ class Count {
   struct Box { int left = Face::kW, top = Face::kH, right = 0, bottom = 0; };
 
   /// Of the letters of the game.
-  static int code(char c) { return c >= '0' && c <= '9' ? c - '0' + 0x63 : c >= 'A' && c <= 'Z' ? c - 'A' + 0x21 : 0x7D; }
+  static int code(char c) { return c >= '0' && c <= '9' ? c - '0' + 0x63 : c >= 'A' && c <= 'Z' ? c - 'A' + 0x21 : c == ':' ? 0x6F : 0x7D; }
 
   Box box(int code) const {
     Box b;
@@ -109,10 +112,10 @@ class Count {
       pen += face_->wide[code(*c)] / 16.f * kx;
     }
     // Dark round it, so that it is read over anything; and the colours of the console, from above to below.
-    const int r = across > 40 ? 3 : 4;
+    const int r = paper_ > 0 ? 0 : across > 40 ? 3 : 4;
     for (int oy = top; oy < bottom; ++oy) {
       for (int ox = left; ox < right; ++ox) {
-        float round = 0;
+        float round = ink[(size_t)(oy - top) * wideInk + ox - left];
         for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) {
           const int nx = ox + dx, ny = oy + dy;
           if (nx < left || ny < top || nx >= right || ny >= bottom) continue;
@@ -151,6 +154,7 @@ class Count {
   std::vector<std::pair<uint32_t, std::shared_ptr<const Seen>>> tens_;
   std::shared_ptr<const Face> tenFace_;
   bool spanish_ = false;
+  float paper_ = 0;
 };
 
 }  // namespace ark

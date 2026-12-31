@@ -288,10 +288,13 @@ bool g_wordsNow = false;  // emulation thread only
 std::mutex g_lookMutex;
 ark::Dye g_dyeAsked;
 std::shared_ptr<const ark::Face> g_faceAsked;
+using Board = std::vector<uint32_t>;  // 1024 x 896, 0xAABBGGRR
+std::shared_ptr<const Board> g_boardAsked;
 std::atomic<int> g_lookTurn{0};  // grows with each change of those two
 int g_lookNow = -1;              // from here on, emulation thread only
 ark::Dye g_dye;
 std::shared_ptr<const ark::Face> g_face;
+std::shared_ptr<const Board> g_board;  // what is behind the list of what is saved
 ark::Boxes g_boxes;
 ark::Tell g_tell;
 std::atomic<int> g_tellAsked{0};  // ark::Tell::Speed, and 8 without the sound of the letters
@@ -307,6 +310,7 @@ void changeLook() {
     g_lookNow = g_lookTurn;
     g_dye = g_dyeAsked;
     g_face = g_faceAsked;
+    g_board = g_boardAsked;
   }
   g_boxes.paint(dsnes_rom_mut(), dsnes_rom_size(), g_dye);
   g_tell.set(dsnes_rom_mut(), dsnes_rom_size(), g_tellAsked & 7, g_tellAsked & 8);
@@ -893,11 +897,25 @@ void heading(ark_light::Moment& m, const ark_wide::Heading& h, int side) {
       title = o, last = codes, color = h.color, face = g_face;
     }
     m.title = title;
+    if (h.alone && g_board) {
+      static std::shared_ptr<const ark_light::Over> board;
+      static std::shared_ptr<const Board> of;
+      static float lit = -1;
+      if (!board || of != g_board || lit != h.bright || board->x != side) {
+        auto o = std::make_shared<ark_light::Over>();
+        o->x = side, o->y = 0, o->w = 256, o->h = 224;
+        o->points = *g_board;
+        const uint32_t much = (uint32_t)std::lround(h.bright * 256);
+        if (much < 256) for (uint32_t& c : o->points) c = 0xFF000000 | ((c & 0xFF00FF) * much >> 8 & 0xFF00FF) | ((c & 0xFF00) * much >> 8 & 0xFF00);
+        board = o, of = g_board, lit = h.bright;
+      }
+      m.board = board;
+    }
   }
   if (h.quill) {
-    if (!feather || bright != h.bright || feather->x != h.quillX + side || feather->y != h.quillY) {
+    if (!feather || bright != h.bright || feather->x != h.quillX + side - 5 || feather->y != h.quillY) {
       auto o = std::make_shared<ark_light::Over>();
-      o->x = h.quillX + side, o->y = h.quillY, o->w = o->h = 16;
+      o->x = h.quillX + side - 5, o->y = h.quillY, o->w = o->h = 16;
       o->points = ark::quill(h.bright);
       feather = o, bright = h.bright;
     }
@@ -988,7 +1006,10 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
 #endif
   if (said.on && (g_dye.paper || g_dye.ink != 0xFFFFFF || g_face)) {
     ark::Dye dye = g_dye;
-    if (said.menu) dye.paper = false, dye.ink = 0xFFFFFF;  // on parchment, as it was
+    if (said.menu) {
+      dye.paper = tags && g_face && g_board && ark_wide::heading.alone;
+      dye.ink = dye.paper ? ark::look::mix(0, 0x3A2412, ark_wide::heading.bright) : 0xFFFFFF;
+    }
     const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, dye, tags ? g_face : nullptr, said.menu);
 #ifdef DSNES_SHADERS
     g_over = over;
@@ -1047,7 +1068,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         static std::shared_ptr<const ark_light::Over> over;
         static int from = 0;
         const int here = (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0);  // in the middle, wherever the scene is
-        const auto seen = count.draw(ark_wide::marks, g_face, g_rom.language() == ark::Language::kSpanish);
+        const auto seen = count.draw(ark_wide::marks, g_face, g_rom.language() == ark::Language::kSpanish, ark_wide::heading.alone && g_board ? ark_wide::heading.bright : 0);
         if (seen && (seen != last || from != here)) {
           auto o = std::make_shared<ark_light::Over>();
           o->x = seen->x + here, o->y = seen->y, o->w = seen->w, o->h = seen->h;
@@ -1715,6 +1736,20 @@ Java_com_lacajadeark_Core_setWide(JNIEnv*, jclass, jboolean on) {
 static void apartNow() {
   std::lock_guard<std::mutex> lock(g_lookMutex);
   ark_wide_letters(g_letters < 1 || g_dyeAsked.paper || g_dyeAsked.ink != 0xFFFFFF || g_faceAsked);
+}
+
+/// What is behind the list of what is saved, 1024 x 896 as a Bitmap gives it; another size, that of the game.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setBoard(JNIEnv* env, jclass, jintArray points) {
+  std::shared_ptr<Board> board;
+  if (env->GetArrayLength(points) == 1024 * 896) {
+    board = std::make_shared<Board>(1024 * 896);
+    env->GetIntArrayRegion(points, 0, 1024 * 896, reinterpret_cast<jint*>(board->data()));
+    for (uint32_t& c : *board) c = 0xFF000000 | (c >> 16 & 0xFF) | (c & 0xFF00) | (c & 0xFF) << 16;
+  }
+  std::lock_guard<std::mutex> lock(g_lookMutex);
+  g_boardAsked = std::move(board);
+  ++g_lookTurn;
 }
 
 /// How big is what somebody says, in hundredths of what the console did. Only the pictures drawn bigger know how.

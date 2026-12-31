@@ -450,6 +450,22 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         whole(on, p, x0, y0, x1, y1)
     }
 
+    /** The screen of what is saved, without what is written: the parchment on the sky of the cover. 1024 x 896; null without parchment. */
+    fun board(): IntArray? {
+        lying ?: return null
+        val all = Bitmap.createBitmap(1024, 896, Bitmap.Config.ARGB_8888)
+        val on = Canvas(all)
+        on.scale(4f, 4f)
+        Cover.sky(on, 256f, 224f, 0)
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (n in 1..6) {
+            dark.color = 0x22000000
+            on.drawRoundRect(12f - n, 58f - n, 244f + n, 219f + n, 6f + n, 6f + n, dark)
+        }
+        sheet(on, 7f, 53f, 249f, 219f)
+        return IntArray(1024 * 896).also { all.getPixels(it, 0, 1024, 0, 0, 1024, 896); all.recycle() }
+    }
+
     /** The shadow of somebody who stands at [y]. */
     fun shadow(on: Canvas, middle: Float, y: Float, half: Float) {
         glow.shader = RadialGradient(0f, 0f, half * .8f, intArrayOf(0xB0000000.toInt(), 0x70000000, 0), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP)

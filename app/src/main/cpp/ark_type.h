@@ -101,8 +101,8 @@ class Type {
   /// Puts its colours, and with a [face] takes the letters from it: they are given apart, four points for each one,
   /// 0xAABBGGRR with the colour already as much as its alpha.
   std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face, bool menu = false) {
-    const bool paper = how.paper && !plain;
-    const uint32_t ink = how.paper && plain ? 0xFFFFFF : how.ink;  // over the scene there is no paper
+    const bool paper = how.paper && (!plain || menu);
+    const uint32_t ink = how.paper && !paper ? 0xFFFFFF : how.ink;  // over the scene there is no paper
     std::vector<One> said;
     std::vector<uint32_t> behind(h, 0);
     if (!plain) {

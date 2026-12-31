@@ -92,6 +92,8 @@ object Core : Game, Sound {
     @JvmStatic external fun setWindows(kind: Int, from: Int, to: Int, menuFrom: Int, menuTo: Int, ink: Int)
     /** Other letters for what is said, see [Lettering.face]; empty, those of the game. */
     @JvmStatic external fun setFace(much: ByteArray, wide: IntArray)
+    /** What is behind the list of what is saved: [Art.board]. */
+    @JvmStatic external fun setBoard(points: IntArray)
     /** Points of the world, 1 to 4, for each one that the console draws. */
     @JvmStatic external fun setFine(times: Int)
 

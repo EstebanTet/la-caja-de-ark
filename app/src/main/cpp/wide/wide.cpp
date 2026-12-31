@@ -224,10 +224,14 @@ bool saving() {
   if (h.any) h = Heading();
   const auto& p = SuperFamicom::ppufast;
   const auto& io = p.io;
-  if (io.bgMode != 1 || io.obj.baseSize || io.displayDisable || word16(0x47E) != 4) return false;
-  bool roll = false;
-  for (int i = 0; i < 128 && !roll; ++i) roll = p.objects[i].character == 2 && p.objects[i].nameselect && p.objects[i].size && p.objects[i].palette == 6 && p.objects[i].x == 24;
-  if (!roll) return false;
+  if (io.bgMode != 1 || io.obj.baseSize || io.displayDisable) return false;
+  // It is written over whatever place he was in, so the place says nothing.
+  bool above = false, below = false;
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    if (o.character == 2 && o.nameselect && o.size && o.palette == 6 && o.x == 24) above |= o.y == 56, below |= o.y == 204;
+  }
+  if (!above || !below) return false;
   h.any = true;
   h.bright = io.displayBrightness / 15.f;
   const auto pixel = [&](const auto& o, int x, int y) {
@@ -353,6 +357,14 @@ void mark() {
         m.all[m.count++] = a;
         continue;
       }
+      if (n == 0x49 && (tile(x, y + 1) & 0x3FF) == 0x59) {
+        const unsigned below = tile(x, y + 1);
+        a.what = 15;
+        a.color[0] = color(t, 3), a.color[1] = color(t, 2), a.color[2] = color(below, 3), a.color[3] = color(below, 2);
+        m.cell[y * 32 + x] = m.cell[(y + 1 & 31) * 32 + x] = true;
+        m.all[m.count++] = a;
+        continue;
+      }
       for (const auto& w : kWords) {
         if ((int)n != w.first || (int)(tile(x + 1, y) & 0x3FF) != w.second) continue;
         a.what = w.what;
@@ -364,6 +376,21 @@ void mark() {
     }
   }
   m.on = m.count > 0;
+}
+
+// Whether all that is written in the parchment has been taken.
+void alone() {
+  const auto& p = SuperFamicom::ppufast;
+  const auto& bg = p.io.bg3;
+  Heading& h = heading;
+  h.alone = h.any && h.count && (letters.menu || !letters.on) && !(bg.hoffset & 511) && !(bg.voffset & 511) && !bg.screenSize;
+  for (int y = 0; y < 28 && h.alone; ++y) {
+    for (int x = 1; x < 31 && h.alone; ++x) {
+      const unsigned n = p.vram[(bg.screenAddress + y * 32 + x) & 0x7FFF] & 0x3FF;
+      const bool inside = letters.on && y >= letters.row && y < letters.row + letters.rows && x >= letters.column && x < letters.column + letters.columns;
+      h.alone = !n || (marks.on && marks.cell[y * 32 + x]) || (inside && letter(n));
+    }
+  }
 }
 
 bool shaded = false;
@@ -450,6 +477,7 @@ void begin(bool big) {
   std::copy(seatsNext, seatsNext + kActors, seats);
   window();
   mark();
+  alone();
   hit(big);
   look(big);
 }

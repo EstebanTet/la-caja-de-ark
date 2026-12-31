@@ -129,7 +129,7 @@ int main(int n, char** v) {
     if (std::ifstream falls(std::string(v[i]) + ".caidas"); falls) {  // x, y y medio ancho de cada sombra de quien está en el aire
       for (Fall f; falls >> f.x >> f.y >> f.wide;) m.falls.push_back(f);
     }
-    const std::pair<const char*, std::shared_ptr<const Over>*> kOvers[] = {{".cifras", &m.marks}, {".titulo", &m.title}, {".pluma", &m.quill}};
+    const std::pair<const char*, std::shared_ptr<const Over>*> kOvers[] = {{".cifras", &m.marks}, {".titulo", &m.title}, {".pluma", &m.quill}, {".tablero", &m.board}};
     for (const auto& [end, to] : kOvers) if (std::ifstream marks(std::string(v[i]) + end, std::ios::binary); marks) {  // x, y, ancho y alto, y sus puntos (ark_count.h)
       auto o = std::make_shared<Over>();
       int is[4];
