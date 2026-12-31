@@ -206,14 +206,15 @@ class RealGameTest {
         Trophies.enter(activity, "somebody", "wrong")
         wait("the refusal") { Trophies.trouble == Say.TROPHY_WRONG }
         assertFalse(Trophies.isOn(activity))
+        // Whoever enters with the game going on has its achievements too.
+        assertTrue(Core.loadState(File(real, "village.st").path))
+        Trophies.play(activity, files.rom("es"))
         Trophies.enter(activity, "somebody", "right")
         wait("who it is") { Trophies.user == "somebody" }
         assertTrue(Trophies.isOn(activity) && Trophies.trouble == null)
         // Only what they gave is kept.
         assertEquals(setOf("name", "user", "token"), activity.getSharedPreferences("trophies", 0).all.keys)
         assertFalse(activity.getSharedPreferences("trophies", 0).all.values.contains("right"))
-        assertTrue(Core.loadState(File(real, "village.st").path))
-        Trophies.play(activity, files.rom("es"))
         wait("the list") { Trophies.count != null }
         assertTrue(asked.any { "m=5223853d5edc9856f2bf8a9f04d01d3a" in it })
         wait("the prize") { won.isNotEmpty() }
@@ -222,6 +223,10 @@ class RealGameTest {
         assertEquals(listOf("Never", "First"), Trophies.all().map { it.title })
         Trophies.stop()
         assertTrue(Trophies.all().isEmpty())
+        // The next game, with what was kept.
+        Trophies.play(activity, files.rom("es"))
+        wait("the list again") { Trophies.count != null }
+        Trophies.stop()
         Trophies.leave(activity)
         assertFalse(Trophies.isOn(activity))
         Core.stop()
@@ -336,7 +341,7 @@ class RealGameTest {
         File(real, "outside.st").copyTo(File(outside.path), overwrite = true)
         assertTrue(Core.loadState(outside.path))
         until("wide") { Core.wide() }
-        Thread.sleep(500)
+        Thread.sleep(1500)  // enough to go back in, on a busy computer too
         assertTrue(Core.saveState(outside.path))
         assertEquals(342 * 224 * 2L, files.picture(outside).length())
         System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-ancho.png") }

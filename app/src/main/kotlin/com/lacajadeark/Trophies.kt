@@ -66,7 +66,8 @@ object Trophies {
 
     fun leave(context: Context) {
         prefs(context).edit().clear().apply()
-        close()
+        if (playing) close()
+        playing = false
         leave()
         user = null
         count = null
@@ -75,30 +76,46 @@ object Trophies {
         onChange()
     }
 
-    /** The game that begins, if somebody has entered. Not from the main thread: it reads all of it. */
-    fun play(context: Context, rom: File) {
+    /** The game that begins. Whoever enters later, with it going on, has its achievements from then on. */
+    fun play(context: Context, rom: File) = main.post {
+        game = rom
+        count = null
+        again(context)
+    }
+
+    /** As far as it did not get before: who it is, or the game. */
+    fun again(context: Context) {
         val kept = prefs(context)
         val token = kept.getString("token", null) ?: return
-        val sum = sum(rom)
-        main.post {
-            begin(context)
-            count = null
-            if (user == null && !entering) {
-                entering = true
-                enter(kept.getString("user", "").orEmpty().toByteArray(), token.toByteArray(), true)
+        begin(context)
+        if (user != null) return look()
+        if (entering) return
+        entering = true
+        trouble = null
+        enter(kept.getString("user", "").orEmpty().toByteArray(), token.toByteArray(), true)
+        onChange()
+    }
+
+    private fun look() {
+        val rom = game ?: return
+        post.execute {
+            val sum = runCatching { sum(rom) }.getOrNull() ?: return@execute
+            main.post {
+                if (game !== rom || user == null) return@post
+                open(sum.toByteArray())
+                playing = true
             }
-            open(sum.toByteArray())
-            playing = true
         }
     }
 
     fun stop() {
-        if (!playing) return
-        playing = false
+        game = null
         count = null
-        close()
+        if (playing) close()
+        playing = false
     }
 
+    private var game: File? = null
     private var playing = false
 
     /** Those of the game that is being played. */
@@ -149,6 +166,7 @@ object Trophies {
                 user = f[1]
                 trouble = null
                 prefs(context).edit().putString("name", f[1]).putString("user", f.getOrElse(2) { f[1] }).putString("token", f.getOrElse(3) { "" }).apply()
+                look()
             } else leave()  // who went away while they were answering
             "nouser" -> {
                 entering = false

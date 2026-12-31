@@ -10,13 +10,14 @@
 | Filtros de `app/src/main/assets/shaders` | libretro/slang-shaders; el autor de cada uno está en su archivo | La de cada archivo |
 | Real-ESRGAN (modelo anime 6B): de sus resultados aprendió la red de `light/net.h`; no va en la aplicación | Xintao Wang y colaboradores | BSD de 3 cláusulas |
 | Dónde guarda sus datos el juego | terranigma-disasm. Se han leído sus notas; no hay código suyo | MIT |
+| rcheevos (`third_party/rcheevos`), para los logros de [RetroAchievements](https://retroachievements.org) | RetroAchievements.org | MIT |
 | Letra Pixelify Sans (`fonts`) | Stefie Justprince | OFL 1.1 |
 
 Se han leído, sin tomar código, las notas de Quintet-Recomp (ucraneo83) y Terranigma-Recomp (Benexdrake), PolyForm Noncommercial.
 
-Los diez marcos de `assets/borders` los generó con Gemini el autor de esta aplicación; aquí se han recortado y limpiado.
+Los doce marcos de `assets/borders` los generó con Gemini el autor de esta aplicación; aquí se han recortado y limpiado.
 
-Los dibujos de Ark, el pergamino y el título en grande de `assets/ark` los aportó el autor de esta aplicación (los de Ark, hechos con Gemini); aquí se han recortado. La madera la pinta `tools/taller/madera.py`. Ark y el logotipo de Terranigma son de sus dueños.
+Los dibujos de Ark, el pergamino y el título en grande de `assets/ark` los aportó el autor de esta aplicación (los de Ark, hechos con Gemini); aquí se han recortado. Lo mismo la caja de la magia (`magia.webp`), los 83 personajes y monstruos de `assets/drawn` y los 124 objetos de `assets/icons`. La madera la pinta `tools/taller/madera.py`. Ark y el logotipo de Terranigma son de sus dueños.
 
 El icono y la gema del panel están dibujados para esta aplicación.
 

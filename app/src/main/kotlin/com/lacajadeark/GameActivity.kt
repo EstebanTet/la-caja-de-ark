@@ -849,7 +849,7 @@ class GameActivity : Activity(), PanelView.Actions {
         if (Trophies.entering) listOf(MenuView.Row(Texts(Say.TROPHY_ENTERING)))
         else if (Trophies.isOn(this)) listOfNotNull(
             MenuView.Row(Texts(Say.TROPHY_LIST), Trophies.count?.let { "${it.first}/${it.second}" }) { listTrophies() },
-            state?.let { MenuView.Row(it) },
+            state?.let { MenuView.Row(it, Texts(Say.TROPHY_AGAIN)) { Trophies.again(this) } },
             MenuView.Row(Texts(Say.TROPHY_LEAVE), art?.plain(Trophies.name(this))) { Trophies.leave(this) },
         ) else listOfNotNull(
             state?.let { MenuView.Row(it) },
@@ -1633,7 +1633,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val IN_VAIN = 8
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
-        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "terranigma-disasm", "GPLv3")
+        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "terranigma-disasm", "GPLv3")
         val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER,

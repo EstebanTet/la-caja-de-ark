@@ -136,3 +136,21 @@ Con el juego ya en su pantalla de partidas (`playTheme`), `SongPlayer` duerme la
 - `ark_talk.h` sigue, imagen a imagen, por dónde va leyendo el juego el texto, y lee lo mismo: solo sale lo que ya se ha visto en pantalla, con el sitio y quién habla. `Core.heard()` da las nuevas; `Sayings.kt` guarda las doscientas últimas, un archivo por idioma.
 - `foes()` en `ark_game.h` recorre los que se mueven en la sala y se queda con los que tienen fila de monstruo y vida. Van en las líneas `e` del panel (número, vida, máximo, nivel, x, y); `Foe.kt` elige el herido más cercano, o si no el que esté muy cerca, y le pone nombre y dibujo.
 - La ficha sale de `PanelView.sheet`. Lo de `assets/ark` no es del juego: `recorta.py` quita el fondo verde de los dibujos, `pergamino.py` rompe los bordes del pergamino y `madera.py` pinta la madera con ruido, sin nada que se repita. Cada tablón enseña el trozo de madera que le toca por su sitio en la pantalla (`Art.cut`). Sin esos archivos se usan la madera y el pergamino del juego.
+
+## Las ciudades
+
+`Towns.kt` copia lo que mira el juego (`D4:FC73`, en la ROM inglesa) cada vez que se sale al mapa del mundo: cuando están todas las marcas de una lista, y no se viene
+de esa ciudad ni se está encima, la ciudad pasa a su mapa siguiente. Quién las pone y dónde está se ha leído de las listas de actores, tiendas y cofres de la ROM.
+
+- `$206` (mentir a Bell) cierra casi todo: sin la segunda Liberita no hay Stoma, ni las tres chicas, ni la primera luz (`$20F`), que piden Loira, Litz, Nirlago y Costasol.
+- El plato de Mick cambia con el idioma: hamburguesa en inglés, tortilla de patatas en español.
+
+## Los logros
+
+`trophies.h` envuelve rcheevos y no sabe de red: `next()` da lo que hay que pedir y `answer()` recibe lo que vino. `Trophies.kt` lo lleva, solo a `retroachievements.org`.
+Siempre en modo casual. Al cargar un momento o retroceder se avisa con `jump()`, para que ese salto no gane nada. De la cuenta se guarda la ficha que dan, nunca la contraseña, y queda fuera de las copias de Android.
+Se prueba con un servidor inventado (`tests/trophies_test.cpp` y `RealGameTest.trophies`).
+
+## Los trucos
+
+`ark_balance.h` los aplica entre imagen e imagen, sin cambiar la ROM. La magia más fuerte repite el golpe mientras el juego marca que hay un hechizo (`$97C`, `$10`).
