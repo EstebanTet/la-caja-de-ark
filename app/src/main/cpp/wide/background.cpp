@@ -90,6 +90,10 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
 
     uint tileNumber = placed && (x < 8 || x >= 240)
       ? ark_wide::word(source == Source::BG2, self.hoffset, self.voffset, x, (int)y) : getTile(self, hoffset, voffset);
+    if(source == Source::BG3 && ark_wide::marks.on && ark_wide::marks.cell[(voffset >> 3 & 31) << 5 | (hoffset >> 3 & 31)]) {  //ark_wide
+      x += 8;
+      continue;
+    }
     uint32_t* apart = nullptr;  //ark_wide: the window with what somebody says goes to its own picture
     if(said) {
       const int c = (int)(hoffset >> 3 & 31) - said->column, r = (int)(voffset >> 3 & 31) - said->row;

@@ -25,7 +25,7 @@ int main(int n, char** v) {
   EGLint some;
   eglChooseConfig(display, want, &config, 1, &some);
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
-  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed}) {
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed, kGuise}) {
     const std::string s = std::string(kHead) + t;
     const char* c = s.c_str();
     const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -66,6 +66,15 @@ int main(int n, char** v) {
       return std::make_shared<const std::vector<uint32_t>>((const uint32_t*)b.data(), (const uint32_t*)b.data() + b.size() / 4);
     });
   }
+  if (const char* a = std::getenv("ARK_HEROE")) {
+    std::vector<std::string> names;
+    std::stringstream all(a);
+    for (std::string s; std::getline(all, s, ',');) names.push_back(s);
+    light.guises([names, file](int i) {
+      const std::string b = file(names[i]);
+      return std::make_shared<const std::vector<uint32_t>>((const uint32_t*)b.data(), (const uint32_t*)b.data() + b.size() / 4);
+    });
+  }
   if (!light.ready()) return 1;
   for (int i = 4; i < n; ++i) {
     std::ifstream in(v[i], std::ios::binary);
@@ -88,6 +97,31 @@ int main(int n, char** v) {
     }
     std::ifstream glows(std::string(v[i]) + ".luces");  // x, y y clase de cada bloque que da luz
     for (int x, y, what; glows >> x >> y >> what;) m.glows.push_back({(int16_t)x, (int16_t)y, (uint8_t)what});
+    if (std::ifstream his(std::string(v[i]) + ".ark", std::ios::binary); his) {  // Ark vuelto a dibujar: lo que hay en Guise, y ARK_HEROE=<lámina 0 en RGBA>,<lámina 1>
+      auto g = std::make_shared<Guise>();
+      int is[14];
+      his.read(reinterpret_cast<char*>(is), sizeof is);
+      his.read(reinterpret_cast<char*>(g->gain), 12);
+      his.read(reinterpret_cast<char*>(g->add), 12);
+      g->sheet = is[0], g->from[0] = is[1], g->from[1] = is[2], g->w = is[3], g->h = is[4], g->x = is[5], g->y = is[6];
+      g->mirrored = is[7], g->less = is[8], g->left = is[10], g->top = is[11], g->columns = is[12], g->rows = is[13];
+      g->seen.resize((size_t)g->columns * g->rows);
+      g->covers.resize(g->seen.size());
+      his.read(reinterpret_cast<char*>(g->seen.data()), g->seen.size() * 4);
+      g->how.resize(g->seen.size());
+      his.read(reinterpret_cast<char*>(g->how.data()), g->how.size() * 4);
+      his.read(reinterpret_cast<char*>(g->covers.data()), g->covers.size());
+      m.guise = g;
+    }
+    if (std::ifstream marks(std::string(v[i]) + ".cifras", std::ios::binary); marks) {  // x, y, ancho y alto, y sus puntos (ark_count.h)
+      auto o = std::make_shared<Over>();
+      int is[4];
+      marks.read(reinterpret_cast<char*>(is), sizeof is);
+      o->x = is[0], o->y = is[1], o->w = is[2], o->h = is[3];
+      o->points.resize((size_t)o->w * o->h * 16);
+      marks.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
+      m.marks = o;
+    }
     std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
     if (int map, left, top; !painted.empty() && place >> map >> left >> top) {
       const auto at = redrawn.place(ark::Rom((const uint8_t*)rom.data(), rom.size()), map, nullptr);

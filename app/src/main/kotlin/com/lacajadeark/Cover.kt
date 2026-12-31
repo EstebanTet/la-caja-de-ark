@@ -108,10 +108,10 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
 
     companion object {
         /** Null when the game does not give the pictures. It takes a while. */
-        fun of(game: Game): Cover? {
+        fun of(game: Game, runner: Bitmap?): Cover? {
             val above = world(game, "earth") ?: return null
             val below = world(game, "under earth") ?: return null
-            return Cover(above, below, (0 until 6).mapNotNull { game.large("actor:-2:2:$it", FINER) })
+            return Cover(above, below, (0 until 6).mapNotNull { n -> runner?.let { Bitmap.createBitmap(it, n * it.width / 6, 0, it.width / 6, it.height) } ?: game.large("actor:-2:2:$n", FINER) }.onEach { it.setHasMipMap(true) })
         }
 
         /** All the points the game has of a world, in strips. Its colours have five bits each: so many are kept, and it is half as big. */
@@ -150,7 +150,7 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
         private const val TURN = 60_000L
         private const val HERO = 1.35f
         /** How many times as big Ark is drawn again. */
-        private const val FINER = 8
+        const val FINER = 8
         private val TRIANGLES = ShortArray(RINGS * RAYS * 6).also { all ->
             var n = 0
             for (ring in 0 until RINGS) for (ray in 0 until RAYS) {

@@ -70,7 +70,7 @@ double nowMs() {
 }
 std::atomic<bool> g_smooth{true};
 std::mutex g_sheetsMutex;
-ark_light::Light::Sheets g_sheets;
+ark_light::Light::Sheets g_sheets, g_guises;
 
 /* ---- EGL ---- */
 
@@ -219,6 +219,10 @@ class Renderer {
       light_.sheets([](int n) {
         std::lock_guard<std::mutex> lock(g_sheetsMutex);
         return g_sheets ? g_sheets(n) : nullptr;
+      });
+      light_.guises([](int n) {
+        std::lock_guard<std::mutex> lock(g_sheetsMutex);
+        return g_guises ? g_guises(n) : nullptr;
       });
       if (light_.ready()) return;
       LOGE("this GPU cannot draw the big picture");
@@ -736,6 +740,11 @@ void setSmooth(bool on) { g_smooth = on; }
 void setSheets(ark_light::Light::Sheets from) {
   std::lock_guard<std::mutex> lock(g_sheetsMutex);
   g_sheets = std::move(from);
+}
+
+void setGuises(ark_light::Light::Sheets from) {
+  std::lock_guard<std::mutex> lock(g_sheetsMutex);
+  g_guises = std::move(from);
 }
 
 bool tooMuch() { return g_tooMuch; }

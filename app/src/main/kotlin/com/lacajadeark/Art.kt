@@ -57,6 +57,8 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private var lying: Bitmap? = null
     /** A board of wood, larger than any screen. */
     @Volatile var timber: Bitmap? = null
+    /** The six steps of Ark running, one beside another, [Cover.FINER] times as large as the game's; null: those of the game. */
+    @Volatile var runner: Bitmap? = null
     /** Ark in each [Look]. */
     @Volatile var looks: List<Bitmap?> = emptyList()
     private val icons = HashMap<Int, Bitmap?>()
@@ -103,7 +105,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         }
         // The network does not see letters in it: it has its own way, see cpp/ark_logo.h.
         if (logo != null) from.picture("big logo")?.let { replace(logo, it) }
-        cover = Cover.of(from)
+        cover = Cover.of(from, runner)
     }
 
     private fun replace(sheet: Sheet, by: Bitmap) = synchronized(sheet) {

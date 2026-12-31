@@ -13,6 +13,7 @@ void tell(const ark_light::Moment&) {}
 bool wantsTags() { return false; }
 void setSmooth(bool) {}
 void setSheets(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>) {}
+void setGuises(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>) {}
 bool tooMuch() { return false; }
 int lost() { return -1; }
 void submit(const uint32_t*, unsigned, unsigned, size_t) {}

@@ -84,6 +84,31 @@ void main() {
   to.rgb = mix(to.rgb, clamp(d, 0., 1.), much / 9.);
 })";
 
+/// Ark painted again, over a picture without him. What is in front of him has a soft edge.
+inline const char* const kGuise = R"(
+uniform sampler2D drawn, sheet, seen, how;
+uniform ivec4 place;  // where it goes, and its size
+uniform ivec2 from;
+uniform vec4 box;     // the points round it
+uniform int mirrored;
+uniform vec3 gain, add;
+uniform float sign;
+out vec4 to;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy), p = q - place.xy;
+  to = texelFetch(drawn, q, 0);
+  if (p.x < 0 || p.y < 0 || p.x >= place.z || p.y >= place.w) return;
+  if (mirrored == 1) p.x = place.z - 1 - p.x;
+  vec4 c = texelFetch(sheet, from + p, 0);
+  if (c.a == 0.) return;
+  vec2 at = ((vec2(q) + .5) * .25 - box.xy) / box.zw;
+  vec4 s = texture(seen, at);
+  float much = c.a * smoothstep(.3, .7, s.a);
+  vec3 d = clamp(c.rgb * gain + add, 0., 1.) * (texture(how, at).r * 255. / 128.) + sign * s.rgb;
+  to.rgb = mix(to.rgb, clamp(d / max(s.a, .01), 0., 1.), much);
+  if (much > .15) to.a = .5;
+})";
+
 /// Already big (the world in high definition): only the tag changes.
 inline const char* const kAsItIs = R"(
 uniform sampler2D from;

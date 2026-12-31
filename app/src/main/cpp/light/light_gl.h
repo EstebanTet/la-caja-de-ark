@@ -43,10 +43,22 @@ class Light {
     if (t == 1) {
       enlarge(source_, twice_, layer_, drawn_);
       if (m.dress) dress(*m.dress);
+      if (m.guise) guise(*m.guise);
     } else {
       pass(drawn_, kAsItIsAt, {&source_});
     }
     take(m.words);
+    if (m.guise && t == 1) {  // he is there, although not in the picture
+      const Guise& g = *m.guise;
+      withHim_.assign(picture, picture + (size_t)w * h);
+      for (int y = 0; y < g.rows; ++y) {
+        for (int x = 0; x < g.columns; ++x) {
+          uint32_t& p = withHim_[(size_t)(g.top + y) * w + g.left + x];
+          if (g.covers[(size_t)y * g.columns + x]) p = (p & 0xffffff) | 5u << 24;
+        }
+      }
+      picture = withHim_.data();
+    }
     scene_.look(picture, w, h, t, m.cut, m.glows);
     if (!light || m.flat) return;
     load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
@@ -68,6 +80,8 @@ class Light {
   /// Whoever has the sheets: the points of one, 2048 x 2048, or nothing if it is not there yet.
   using Sheets = std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>;
   void sheets(Sheets from) { sheetsFrom_ = std::move(from); }
+  /// The same, with those of Ark.
+  void guises(Sheets from) { guisesFrom_ = std::move(from); }
 
   /// Whether there is anything to see between the picture before and the last one.
   bool moves() const { return moment_.moves; }
@@ -76,6 +90,7 @@ class Light {
   /// keeps the first line at 0.
   void draw(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
     picture(part, light, seconds, target, outW, outH);
+    if (state_ > 0 && w_ && moment_.marks) marks(*moment_.marks, target, outW, outH);
     const Words& s = moment_.words;
     if (state_ < 1 || !w_ || !s.w) return;
     const GLuint p = program_[kSaidAt];
@@ -108,7 +123,9 @@ class Light {
     vao_ = numbers_ = 0;
     w_ = h_ = times_ = 0;
     said_ = Words();
+    marksAre_ = nullptr;
     std::fill(sheetIs_, sheetIs_ + 4, -1);
+    guiseIs_[0] = guiseIs_[1] = guiseIs_[2] = guiseIs_[3] = false;
     state_ = 0;
   }
 
@@ -220,7 +237,7 @@ class Light {
     moment_.cut = false;
   }
 
-  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kDressedAt, kPrograms };
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kDressedAt, kGuiseAt, kPrograms };
   static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
 
   struct Target {
@@ -233,7 +250,8 @@ class Light {
     return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
-            &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3]};
+            &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
+            &seen_, &how_, &marks_, &guise_[0], &guise_[1], &guise_[2], &guise_[3]};
   }
 
   /// Four times as big: twice by its neighbours, and the network over that.
@@ -279,6 +297,56 @@ class Light {
     static const char* const kNames[4] = {"s0", "s1", "s2", "s3"};
     for (int i = 0; i < 4; ++i) bind(4 + i, slot[i] < 0 ? 0 : sheet_[slot[i]].tex[0], p, kNames[i]);
     glUniform3f(where(p, "gain"), d.gain[0], d.gain[1], d.gain[2]);
+    triangle();
+    std::swap(drawn_, dressed_);
+  }
+
+  void marks(const Over& o, GLuint target, unsigned outW, unsigned outH) {
+    if (o.w < 1 || o.h < 1) return;
+    if (&o != marksAre_.get()) {
+      if (marks_.w != o.w * 4u || marks_.h != o.h * 4u) make(marks_, o.w * 4, o.h * 4, false, true);
+      load(marks_, o.w * 4, o.h * 4, o.points.data());
+      marksAre_ = moment_.marks;
+    }
+    const float kx = (float)outW * times_ / w_, ky = (float)outH * times_ / h_;
+    const GLuint p = program_[kOverAt];
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    glViewport((GLint)std::lround(o.x * kx), (GLint)std::lround(o.y * ky), (GLsizei)std::lround(o.w * kx), (GLsizei)std::lround(o.h * ky));
+    glUseProgram(p);
+    bind(0, marks_.tex[0], p, "drawn");
+    glUniform2f(where(p, "area"), o.w * kx, o.h * ky);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    triangle();
+    glDisable(GL_BLEND);
+  }
+
+  void guise(const Guise& g) {
+    if (g.sheet < 0 || g.sheet > 3 || g.columns < 1 || g.rows < 1) return;
+    Target& t = guise_[g.sheet];
+    if (!guiseIs_[g.sheet]) {
+      const auto points = guisesFrom_ ? guisesFrom_(g.sheet) : nullptr;
+      if (!points || points->size() != 2048 * 2048) return;
+      make(t, 2048, 2048, false, false);
+      load(t, 2048, 2048, points->data());
+      guiseIs_[g.sheet] = true;
+    }
+    if (seen_.w != (unsigned)g.columns || seen_.h != (unsigned)g.rows) make(seen_, g.columns, g.rows, false, true), make(how_, g.columns, g.rows, false, true);
+    load(seen_, g.columns, g.rows, g.seen.data());
+    load(how_, g.columns, g.rows, g.how.data());
+    const GLuint p = program_[kGuiseAt];
+    use(p, dressed_);
+    bind(0, drawn_.tex[0], p, "drawn");
+    bind(1, t.tex[0], p, "sheet");
+    bind(2, seen_.tex[0], p, "seen");
+    bind(3, how_.tex[0], p, "how");
+    glUniform4i(where(p, "place"), g.x, g.y, g.w, g.h);
+    glUniform2i(where(p, "from"), g.from[0], g.from[1]);
+    glUniform4f(where(p, "box"), g.left, g.top, g.columns, g.rows);
+    glUniform1i(where(p, "mirrored"), g.mirrored);
+    glUniform3f(where(p, "gain"), g.gain[0], g.gain[1], g.gain[2]);
+    glUniform3f(where(p, "add"), g.add[0], g.add[1], g.add[2]);
+    glUniform1f(where(p, "sign"), g.less ? -1.f : 1.f);
     triangle();
     std::swap(drawn_, dressed_);
   }
@@ -542,7 +610,7 @@ class Light {
   }
 
   bool build() {
-    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed};
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed, kGuise};
     glGenVertexArrays(1, &vao_);
     for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
     const Net net;
@@ -579,9 +647,12 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target dressed_, cells_, more_, sheet_[4];
+  Target dressed_, cells_, more_, sheet_[4], seen_, how_, marks_, guise_[4];
+  std::shared_ptr<const Over> marksAre_;
   int sheetIs_[4] = {-1, -1, -1, -1};
-  Sheets sheetsFrom_;
+  bool guiseIs_[4] = {};
+  std::vector<uint32_t> withHim_;
+  Sheets sheetsFrom_, guisesFrom_;
   Target lit_, less_[2], softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };
 

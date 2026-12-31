@@ -1,6 +1,7 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
 #include "../light/pace.h"
+#include "../light/figures.h"
 #include "../light/redrawn.h"
 #include "../ark_balance.h"
 #include "ark_tell.h"
@@ -400,6 +401,49 @@ static void repainting(const char* file) {
   if (!good) std::printf("repainting: wrong %d %d, %f, %d\n", above, below, d ? d->gain[0] : 0, !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}})), std::exit(1);
 }
 
+// Ark among the sprites: each of his drawings as the game would put it, both ways, with somebody before him in the list.
+static void finding(const char* file) {
+  using ark_light::Figures;
+  std::ifstream f(file, std::ios::binary), l("../../assets/heroe/ark.bin", std::ios::binary), m("app/src/main/assets/heroe/ark.bin", std::ios::binary), n("../assets/heroe/ark.bin", std::ios::binary);
+  const ark::Bytes data((std::istreambuf_iterator<char>(f)), {});
+  std::istream& from = l ? (std::istream&)l : m ? (std::istream&)m : (std::istream&)n;
+  const std::vector<uint8_t> list((std::istreambuf_iterator<char>(from)), {});
+  const ark::Rom rom(data.data(), data.size());
+  if (!rom.ok()) return;
+  Figures all;
+  all.read(list);
+  all.cartridge(rom);
+  if (!all.ready()) std::puts("finding: nothing is ready"), std::exit(1);
+  std::vector<uint16_t> video(0x8000);
+  const int many = list[4] | list[5] << 8, steps = list[6] | list[7] << 8;
+  int found = 0, right = 0;
+  for (int i = 0; i < steps; ++i) {
+    const uint8_t* s = &list[8 + many * 16 + i * 12];
+    const auto far = [&](uint32_t a) { return (uint32_t)(rom.word(a) | rom.at(a + 2) << 16); };
+    const uint32_t at = far(0xC0A24F + 6 * (s[0] - 1)) + (s[2] | s[3] << 8), tiles = far(0xC0A24F + 6 * (s[0] - 1) + 3);
+    const int count = rom.at(at + 16), flip = i & 1;
+    if (count > 100) continue;
+    ark_wide::Sprite who[128];
+    for (auto& w : who) w.y = 240;
+    who[0].y = 50, who[0].look = 0x72;
+    for (int k = 0; k < count; ++k) {
+      const uint32_t p = at + 17 + 7 * k;
+      auto& w = who[3 + k];
+      const int look = rom.word(p + 5);
+      w.x = (uint16_t)((100 - rom.at(at + flip) + rom.at(p + 1 + flip)) & 511);
+      w.y = (uint16_t)((100 - rom.at(at + 2) + rom.at(p + 3)) & 255);
+      w.big = rom.at(p) != 0, w.hflip = (look >> 14 & 1) ^ flip, w.vflip = look >> 15 & 1;
+      w.look = (uint16_t)(k * 2 & 0x1FF);
+      for (int b = 0; b < 16; ++b) video[(w.look * 16 + b) & 0x7FFF] = rom.word(tiles + (look & 0x1FF) * 32 + 2 * b);
+    }
+    ark_wide::Found is;
+    if (!all.find(who, video.data(), 0, 0x1000, is)) continue;
+    ++found;
+    right += is.figure == (s[4] | s[5] << 8) && is.to - is.from == count;
+  }
+  if (found * 100 < steps * 97 || right * 100 < steps * 90) std::printf("finding: %d and %d right of %d\n", found, right, steps), std::exit(1);
+}
+
 int main(int n, char** a) {
   pace();
   climbing();
@@ -407,6 +451,6 @@ int main(int n, char** a) {
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), finding(a[i]);
   std::puts("ok");
 }

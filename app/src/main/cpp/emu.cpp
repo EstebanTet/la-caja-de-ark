@@ -50,6 +50,7 @@
 #include "ark_words.h"
 #include "ark_tell.h"
 #include "ark_type.h"
+#include "ark_count.h"
 #include "play_tools.h"
 #include "sound_queue.h"
 #include "target-libretro/libretro.h"
@@ -58,6 +59,7 @@
 #ifdef DSNES_SHADERS
 #include <android/bitmap.h>
 #include <android/imagedecoder.h>
+#include "light/guise.h"
 #include "light/painter.h"
 #endif
 #endif
@@ -361,7 +363,8 @@ void keepPicture(const uint8_t* data, unsigned width, unsigned height, size_t pi
   for (unsigned y = 0; y < 224; ++y) {
     const auto* row = reinterpret_cast<const uint32_t*>(data + y * times * pitch);
     for (unsigned x = 0; x < columns; ++x) {
-      const uint32_t p = row[x * times];
+      const uint32_t own = times == 1 && ark_wide::hero.on && columns <= ark_wide::kView ? ark_wide::hero.was[y][x] : 0;
+      const uint32_t p = own ? own : row[x * times];
       g_lastPicture[y * columns + x] = (uint16_t)((p >> 8 & 0xf800) | (p >> 5 & 0x7e0) | (p >> 3 & 0x1f));
     }
   }
@@ -800,6 +803,38 @@ std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file) {
 ark_light::Painter g_painter(openPicture);  // the places painted again
 std::atomic<bool> g_painted{true};
 
+// Ark painted again. His sheets come from another thread; the emulation one takes them when it can.
+struct Dresser {
+  std::mutex mutex;
+  std::vector<uint8_t> list;  // from here to [now], once
+  std::vector<std::shared_ptr<const std::vector<uint32_t>>> sheets;
+  ark_light::Figures now;
+  uint32_t his[16] = {};
+  bool ready = false;
+
+  void cartridge(const ark::Rom& rom) {
+    now.cartridge(rom);
+    ready = ark_light::Figures::colors(rom, his) && now.ready();
+  }
+  void service(const ark::Rom& rom) {
+    std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+    if (!lock || list.empty()) return;
+    now.read(list);
+    list.clear();
+    cartridge(rom);
+  }
+  std::shared_ptr<const std::vector<uint32_t>> sheet(int n) {
+    std::lock_guard<std::mutex> lock(mutex);
+    return n >= 0 && n < (int)sheets.size() ? sheets[n] : nullptr;
+  }
+};
+Dresser g_dresser;
+std::atomic<bool> g_dressed{true};
+
+bool findArk(const ark_wide::Sprite* sprites, const uint16_t* video, unsigned base, unsigned base2, ark_wide::Found& out) {
+  return g_dresser.ready && g_dressed && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() && g_dresser.now.find(sprites, video, base, base2, out);
+}
+
 // What the light has to know of the picture that has just been made: [columns] wide, with [side] of them empty at each side.
 ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   static int place = -1;
@@ -831,6 +866,17 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   return m;
 }
 #endif
+
+/// Who draws the picture will not draw Ark: he goes where the console had him.
+void putArkBack(uint32_t* picture, unsigned line, unsigned side) {
+  const ark_wide::Hero& h = ark_wide::hero;
+  for (int y = h.top; y < h.bottom; ++y) {
+    for (int x = h.left; x < h.right; ++x) {
+      const uint32_t p = h.was[y][x];
+      if (p) picture[(size_t)y * line + side + x] = (p & 0xff00ff00u) | (p & 0xff) << 16 | (p >> 16 & 0xff);
+    }
+  }
+}
 
 /// Who draws the picture will not draw the letters: they go where the console had them.
 void putBack(uint32_t* picture, unsigned line, unsigned side, unsigned times) {
@@ -908,12 +954,35 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
 #endif
   }
 #ifdef DSNES_SHADERS
+  const bool hidden = ark_wide::hero.on && times == 1;
   {
     std::lock_guard<std::mutex> lock(g_windowMutex);
     if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
       ark_light::Moment m = moment(times, line / times, side / times);
       if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
       else if (said.on) putBack(picture.data(), line, side, times);
+      if (hidden) {
+        if (tags) {
+          std::lock_guard<std::mutex> hold(g_dresser.mutex);
+          m.guise = ark_light::guise(ark_wide::hero, g_dresser.now, g_dresser.his, g_dresser.sheets, ark_wide::now.margin - ark_wide::now.crop, (int)side, (int)line, m);
+        }
+        if (!m.guise) putArkBack(picture.data(), line, side);
+      }
+      if (ark_wide::marks.on && tags) {
+        static ark::Count count;
+        static std::shared_ptr<const ark::Count::Seen> last;
+        static std::shared_ptr<const ark_light::Over> over;
+        static int from = 0;
+        const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
+        const auto seen = count.draw(ark_wide::marks, g_face, g_rom.language() == ark::Language::kSpanish);
+        if (seen && (seen != last || from != here)) {
+          auto o = std::make_shared<ark_light::Over>();
+          o->x = seen->x + here, o->y = seen->y, o->w = seen->w, o->h = seen->h;
+          o->points = seen->points;
+          last = seen, from = here, over = o;
+        }
+        m.marks = seen ? over : nullptr;
+      }
       if (g_painted && tags && times == 1 && !m.flat) {
         const auto place = g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram());
         // While the camera moves, the picture is of where it was. The console begins at its second line.
@@ -930,6 +999,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       return;
     }
   }
+  if (hidden) putArkBack(picture.data(), line, side);
 #endif
   if (said.on) putBack(picture.data(), line, side, times);
   g_presenter.submit(line, height);
@@ -1202,6 +1272,10 @@ void emuThread(std::string romPath) {
   setpriority(PRIO_PROCESS, gettid(), -10);  // the sound waits for this thread, and only for it
   g_sound.forget();
   openAudio();
+#ifdef DSNES_SHADERS
+  g_dresser.cartridge(g_rom);
+  ark_wide::draws(findArk);
+#endif
   bool wasPaused = false;
   bool wasRewinding = false;
   g_history.clear();
@@ -1235,6 +1309,10 @@ void emuThread(std::string romPath) {
   double coreTotal = 0;
 
   while (g_running) {
+#ifdef DSNES_SHADERS
+    g_dresser.service(g_rom);
+    ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
+#endif
     serviceStateRequest();
     if (g_paused) {
       if (!wasPaused) closeAudio();  // some phones do not go on well with a stream left waiting
@@ -1597,6 +1675,39 @@ Java_com_lacajadeark_Core_setSheets(JNIEnv* env, jclass, jbyteArray keys, jobjec
   }
   g_painter.sheets(k, std::move(all));
   dsnes_shader::setSheets([](int n) { return g_painter.sheet(n); });
+#endif
+}
+
+/// Ark painted again, see light/figures.h: the list, and the pictures of its sheets.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setHero(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
+#ifdef DSNES_SHADERS
+  if (g_dresser.sheet(0)) return;  // they are always the same
+  std::vector<uint8_t> l((size_t)env->GetArrayLength(list));
+  env->GetByteArrayRegion(list, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
+  std::vector<std::shared_ptr<const std::vector<uint32_t>>> all;
+  for (jsize i = 0; i < env->GetArrayLength(files); ++i) {
+    const auto one = (jbyteArray)env->GetObjectArrayElement(files, i);
+    std::vector<uint8_t> file((size_t)env->GetArrayLength(one));
+    env->GetByteArrayRegion(one, 0, (jsize)file.size(), reinterpret_cast<jbyte*>(file.data()));
+    env->DeleteLocalRef(one);
+    auto points = openPicture(file);
+    if (points.empty()) return;
+    all.push_back(std::make_shared<const std::vector<uint32_t>>(std::move(points)));
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_dresser.mutex);
+    g_dresser.sheets = std::move(all);
+    g_dresser.list = std::move(l);
+  }
+  dsnes_shader::setGuises([](int n) { return g_dresser.sheet(n); });
+#endif
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setDressed(JNIEnv*, jclass, jboolean on) {
+#ifdef DSNES_SHADERS
+  g_dressed = on;
 #endif
 }
 

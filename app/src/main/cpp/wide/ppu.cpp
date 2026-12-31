@@ -123,7 +123,7 @@ auto PPU::main() -> void {
 
 auto PPU::scanline() -> void {
   if(vcounter() == 0) {
-    ark_wide::begin();
+    ark_wide::begin(hdScale() > 1);
     if(latch.overscan && !io.overscan) {
       //when disabling overscan, clear the overscan area that won't be rendered to:
       for(uint y = 1; y <= 240; y++) {

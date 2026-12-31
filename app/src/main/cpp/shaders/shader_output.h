@@ -64,6 +64,8 @@ void setSmooth(bool on);
 bool tooMuch();
 /// Whoever has the sheets of the places painted again (light/redrawn.h). Before the first picture; it is asked from the render thread.
 void setSheets(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)> from);
+/// The same, with those of Ark (light/guise.h).
+void setGuises(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)> from);
 /// Of the last pictures for the top screen, how many in a hundred were never drawn; -1: not known.
 int lost();
 

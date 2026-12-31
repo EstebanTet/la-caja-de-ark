@@ -1,0 +1,132 @@
+// The numbers and the small words over the scene (life, level, what is at hand), with the letters that have been chosen for
+// what is said. The console draws them with tiles of their own: wide/wide.h finds them and leaves them out of the picture.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <vector>
+
+#include "ark_type.h"
+#include "wide/wide.h"
+
+namespace ark {
+
+class Count {
+ public:
+  struct Seen {
+    int x = 0, y = 0, w = 0, h = 0;  // in points of the console, from the first of its 256 columns
+    std::vector<uint32_t> points;    // four for each one, 0xAABBGGRR with the colour already as much as its alpha
+  };
+
+  std::shared_ptr<const Seen> draw(const ark_wide::Marks& m, const std::shared_ptr<const Face>& face, bool spanish) {
+    if (!m.on || !m.count || !face) return nullptr;
+    if (drawn_ && face == face_ && m.count == count_ && spanish == spanish_ && !std::memcmp(m.all, last_, sizeof(m.all[0]) * m.count)) return drawn_;
+    face_ = face, count_ = m.count, spanish_ = spanish;
+    std::memcpy(last_, m.all, sizeof(m.all[0]) * m.count);
+    auto s = std::make_shared<Seen>();
+    int left = 256, top = 224, right = 0, bottom = 0;
+    for (int i = 0; i < m.count; ++i) {
+      left = std::min(left, m.all[i].x - 8), top = std::min(top, m.all[i].y - 4);
+      right = std::max(right, m.all[i].x + 32), bottom = std::max(bottom, m.all[i].y + 22);
+    }
+    s->x = left, s->y = top, s->w = right - left, s->h = bottom - top;
+    s->points.assign((size_t)s->w * s->h * 16, 0);
+    static const char* const kWords[2][ark_wide::Mark::kWords] = {{"LIFE", "LEVEL", "ITEM", "TIME"}, {"VIDA", "NIVEL", "ITEM", "TIEM"}};
+    for (int i = 0; i < m.count; ++i) {
+      const ark_wide::Mark& a = m.all[i];
+      const float x = (a.x - left) * 4.f, y = (a.y - top) * 4.f;
+      if (a.what < 11) {
+        const char one[2] = {a.what == 10 ? '/' : (char)('0' + a.what), 0};
+        write(*s, one, x, y + 8, 46, 32, a.color, 4);
+      } else {
+        write(*s, kWords[spanish][a.what - 11], x, y + 4, 27, 64, a.color, 2);
+      }
+    }
+    return drawn_ = s;
+  }
+
+ private:
+  struct Box { int left = Face::kW, top = Face::kH, right = 0, bottom = 0; };
+
+  /// Of the letters of the game.
+  static int code(char c) { return c >= '0' && c <= '9' ? c - '0' + 0x63 : c >= 'A' && c <= 'Z' ? c - 'A' + 0x21 : 0x7D; }
+
+  Box box(int code) const {
+    Box b;
+    const uint8_t* p = face_->much.data() + (size_t)code * Face::kW * Face::kH;
+    for (int y = 0; y < Face::kH; ++y) for (int x = 0; x < Face::kW; ++x) {
+      if (p[y * Face::kW + x] > 40) b.left = std::min(b.left, x), b.right = std::max(b.right, x + 1), b.top = std::min(b.top, y), b.bottom = std::max(b.bottom, y + 1);
+    }
+    return b;
+  }
+
+  // [tall]: how much a number, or a capital, is; [across]: where it goes in the middle of.
+  void write(Seen& s, const char* text, float x, float y, float tall, float across, const uint32_t* color, int colors) const {
+    const Box like = box(code(across > 40 ? 'E' : '0'));
+    if (like.bottom <= like.top) return;
+    float k = tall / (like.bottom - like.top), wide = 0;
+    for (const char* c = text; *c; ++c) wide += face_->wide[code(*c)] / 16.f * k;
+    const float most = across + (across > 40 ? 10 : 6);
+    const float narrow = wide > most ? most / wide : 1;
+    float pen = x + (across - wide * narrow) / 2;
+    const int line = s.w * 4, down = s.h * 4;
+    std::vector<float> ink((size_t)line * down, 0);
+    for (const char* c = text; *c; ++c) {
+      const uint8_t* p = face_->much.data() + (size_t)code(*c) * Face::kW * Face::kH;
+      const float kx = k * narrow;
+      for (int oy = std::max(0, (int)(y - tall * .4f)); oy < std::min(down, (int)(y + tall * 1.5f)); ++oy) {
+        for (int ox = std::max(0, (int)(pen - Face::kLeft * kx)); ox < std::min(line, (int)(pen + (Face::kW - Face::kLeft) * kx)); ++ox) {
+          float much = 0;  // nine of its points, since it gets smaller
+          for (int i = 0; i < 9; ++i) much += at(p, (ox + (i % 3 + .5f) / 3 - pen) / kx + Face::kLeft, (oy + (i / 3 + .5f) / 3 - y) / k + like.top);
+          float& to = ink[(size_t)oy * line + ox];
+          to = std::max(to, much / 9);
+        }
+      }
+      pen += face_->wide[code(*c)] / 16.f * kx;
+    }
+    // Dark round it, so that it is read over anything; and the colours of the console, from above to below.
+    const int r = across > 40 ? 3 : 4;
+    for (int oy = std::max(0, (int)y - 12); oy < std::min(down, (int)(y + tall + 24)); ++oy) {
+      for (int ox = std::max(0, (int)x - 24); ox < std::min(line, (int)(x + across + 24)); ++ox) {
+        float round = 0;
+        for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) {
+          const int nx = ox + dx, ny = oy + dy;
+          if (nx < 0 || ny < 0 || nx >= line || ny >= down) continue;
+          const float in = ink[(size_t)ny * line + nx] * std::min(1.f, std::max(0.f, r + .5f - std::sqrt((float)(dx * dx + dy * dy))));
+          round = std::max(round, in);
+        }
+        const float a = ink[(size_t)oy * line + ox];
+        if (round <= 0) continue;
+        const float v = std::min(std::max((oy - y) / tall, 0.f), 1.f) * (colors - 1);
+        const int n = std::min((int)v, colors - 2);
+        uint32_t& to = s.points[(size_t)oy * line + ox];
+        const float under = 1 - round;
+        uint32_t out = 0;
+        for (int c = 0; c < 3; ++c) {
+          const float is = ((color[n] >> 8 * c & 255) * (1 - (v - n)) + (color[n + 1] >> 8 * c & 255) * (v - n)) * a;
+          out |= (uint32_t)std::lround(std::min(255.f, is + (to >> 8 * c & 255) * under)) << 8 * c;
+        }
+        to = out | (uint32_t)std::lround(std::min(255.f, round * 255 + (to >> 24) * under)) << 24;
+      }
+    }
+  }
+
+  static float at(const uint8_t* p, float x, float y) {
+    x -= .5f, y -= .5f;
+    const int ix = (int)std::floor(x), iy = (int)std::floor(y);
+    if (ix < 0 || iy < 0 || ix + 1 >= Face::kW || iy + 1 >= Face::kH) return 0;
+    const float fx = x - ix, fy = y - iy;
+    const uint8_t* q = p + iy * Face::kW + ix;
+    return ((q[0] * (1 - fx) + q[1] * fx) * (1 - fy) + (q[Face::kW] * (1 - fx) + q[Face::kW + 1] * fx) * fy) / 255;
+  }
+
+  std::shared_ptr<const Face> face_;
+  std::shared_ptr<const Seen> drawn_;
+  ark_wide::Mark last_[ark_wide::Marks::kMost];
+  int count_ = 0;
+  bool spanish_ = false;
+};
+
+}  // namespace ark

@@ -113,9 +113,12 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
         Core.setPainted(painted)
+        Core.setDressed(heroNew)
         thread {
             val names = assets.list("mundo").orEmpty().filter { it.endsWith(".webp") }.sorted()
             if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/claves.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
+            val his = assets.list("heroe").orEmpty().filter { it.endsWith(".webp") }.sorted()
+            if (his.isNotEmpty()) Core.setHero(assets.open("heroe/ark.bin").use { it.readBytes() }, Array(his.size) { i -> assets.open("heroe/${his[i]}").use { it.readBytes() } })
         }
         Core.setLetters(letters.size)
         tell()
@@ -209,6 +212,7 @@ class GameActivity : Activity(), PanelView.Actions {
             it.vellum = drawing("pergamino.webp")
             it.casket = drawing("magia.webp")
             it.things = { id -> Drawn.thing(assets, id) }
+            it.runner = drawing("anda.webp")
             it.looks = Look.entries.map { look -> drawing(look.file) }
             it.dress(ownLettering, assets)
             menu.art = it
@@ -750,6 +754,9 @@ class GameActivity : Activity(), PanelView.Actions {
     private var painted: Boolean
         get() = prefs.getBoolean("painted", true)
         set(value) = prefs.edit().putBoolean("painted", value).apply()
+    private var heroNew: Boolean
+        get() = prefs.getBoolean("dressed", true)
+        set(value) = prefs.edit().putBoolean("dressed", value).apply()
     private var smooth: Boolean
         get() = prefs.getBoolean("smooth", true)
         set(value) = prefs.edit().putBoolean("smooth", value).apply()
@@ -843,6 +850,10 @@ class GameActivity : Activity(), PanelView.Actions {
             if (filter.own) add(MenuView.Row(Texts(Say.GROUNDS), Texts(if (painted) Say.GROUNDS_NEW else Say.GROUNDS_OLD), change = {
                 painted = !painted
                 Core.setPainted(painted)
+            }))
+            if (filter.own) add(MenuView.Row(Texts(Say.HERO), Texts(if (heroNew) Say.HERO_NEW else Say.HERO_OLD), change = {
+                heroNew = !heroNew
+                Core.setDressed(heroNew)
             }))
             if (filter.own) add(MenuView.Row(Texts(Say.SMOOTH), onOff(smooth), change = {
                 smooth = !smooth

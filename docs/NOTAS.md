@@ -41,6 +41,17 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
 - `Pace` (`light/pace.h`) quita cosas (los pasos intermedios, luego la luz) solo si se pierde más de una imagen de cada cinco durante diez segundos. Medir lo que tarda una no vale: una GPU que va sobrada baja su reloj y tarda más.
 
+## Ark redibujado
+
+`assets/heroe/` lleva sus 641 dibujos (cuatro puntos por cada uno del juego) y `ark.bin`, que dice a qué paso del cartucho
+corresponde cada uno. `light/figures.h` reconoce el paso por los sprites de la imagen: tamaños, sitios y dibujo de cada pieza.
+`wide/` no lo pinta entonces, y apunta punto por punto qué tiene delante, qué luz le cae y qué habría pintado la consola, por si
+hay que devolverlo. `light/guise.h` lo junta y el programa `kGuise` lo pinta con los colores del momento: golpes, noche, fundidos.
+Si sus colores son otros del todo, o el filtro no es HD-2D, se ve el del juego. Uno mismo se compara: quitarlo y devolverlo tiene
+que dar la imagen de la consola, punto por punto.
+
+Los números y rótulos de encima de la escena (vida, nivel) se quitan igual y los escribe `ark_count.h` con la letra elegida.
+
 ## Escenarios redibujados
 
 `light/redrawn.h` cambia el fondo del juego por láminas pintadas (`assets/mundo/NN.webp`, 2048x2048: 32x32 bloques, cuatro

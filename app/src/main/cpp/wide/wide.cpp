@@ -246,15 +246,108 @@ void window() {
 
 }  // namespace
 
+Marks marks;
+
+namespace {
+
+bool counted = false;
+
+void mark() {
+  Marks& m = marks;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  const auto& w = io.bg3.window;
+  if (m.on) memset(m.cell, 0, sizeof m.cell);
+  m.on = false;
+  m.count = 0;
+  if (!counted || io.bgMode != 1 || !io.bg3.aboveEnable || io.bg3.screenSize || io.bg3.tileSize || (w.aboveEnable && (w.oneEnable || w.twoEnable)) || io.displayDisable) return;
+  const auto vram = [&](unsigned a) { return p.vram[a & 0x7FFF]; };
+  // The numbers are there: those of the 0 and the 1 are looked at.
+  static const uint16_t kZero[8] = {0, 0, 0, 0x1c, 0x1c3e, 0x3649, 0x2255, 0x6295}, kOne[8] = {0, 0, 0, 0x0e, 0x0e1f, 0x1e21, 0x344a, 0x043a};
+  for (int i = 0; i < 8; ++i) if (vram(io.bg3.tiledataAddress + 0x21 * 8 + i) != kZero[i] || vram(io.bg3.tiledataAddress + 0x22 * 8 + i) != kOne[i]) return;
+  const auto tile = [&](int x, int y) { return vram(io.bg3.screenAddress + (y & 31) * 32 + x); };
+  const auto color = [&](unsigned t, int c) {
+    const uint32_t v = p.lightTable[io.displayBrightness][p.cgram[(t >> 10 & 7) * 4 + c]];
+    return (v & 0xff00) | (v & 0xff) << 16 | (v >> 16 & 0xff);
+  };
+  static const struct { int what, first, second, third; } kWords[] = {{11, 0x02, 0x03, 0}, {12, 0x3D, 0x3E, 0x2E}, {13, 0x0C, 0x0D, 0}, {14, 0x0E, 0x0F, 0}};
+  for (int y = 0; y < 28; ++y) {
+    for (int x = 1; x < 31; ++x) {
+      const unsigned t = tile(x, y), n = t & 0x3FF;
+      if (!n || (t & 0xC000) || m.count == Marks::kMost || m.cell[y * 32 + x]) continue;
+      Mark a;
+      a.x = (x * 8 - (int)(io.bg3.hoffset & 255) + 256) % 256;
+      a.y = (y * 8 - 1 - (int)(io.bg3.voffset & 255) + 256) % 256;
+      if ((n >= 0x21 && n <= 0x2A) || n == 0x2F) {
+        const unsigned below = tile(x, y + 1);
+        if ((below & 0xC3FF) != n + 0x10) continue;
+        a.what = n == 0x2F ? 10 : n - 0x21;
+        a.color[0] = color(t, 3), a.color[1] = color(t, 2), a.color[2] = color(below, 3), a.color[3] = color(below, 2);
+        m.cell[y * 32 + x] = m.cell[(y + 1 & 31) * 32 + x] = true;
+        m.all[m.count++] = a;
+        continue;
+      }
+      for (const auto& w : kWords) {
+        if ((int)n != w.first || (int)(tile(x + 1, y) & 0x3FF) != w.second) continue;
+        a.what = w.what;
+        a.color[0] = color(t, 1), a.color[1] = color(t, 2);
+        m.cell[y * 32 + x] = m.cell[y * 32 + x + 1] = true;
+        if (w.third && (int)(tile(x + 2, y) & 0x3FF) == w.third) m.cell[y * 32 + x + 2] = true;
+        m.all[m.count++] = a;
+      }
+    }
+  }
+  m.on = m.count > 0;
+}
+
+}  // namespace
+
+void counts(bool apart) { counted = apart; }
+
 bool letter(unsigned tile) {
   tile &= 0x3FF;
   return (tile >= 0x60 && tile <= 0x1C7) || tile == 0x2B || tile == 0x2C || tile == 0x3B || tile == 0x3C;
 }
 
-void begin() {
+Hero hero;
+
+namespace {
+
+Hero::Find finds = nullptr;
+
+void look(bool big) {
+  Hero& h = hero;
+  if (h.on) for (int y = h.top; y < h.bottom; ++y) for (int x = h.left; x < h.right; ++x) h.seen[y][x] = h.was[y][x] = h.how[y][x] = 0;
+  h.on = h.less = false;
+  const auto& p = SuperFamicom::ppufast;
+  if (!finds || p.io.bgMode == 7 || big) return;
+  Sprite all[128];
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    all[i] = {(uint16_t)o.x, (uint16_t)o.y, (uint16_t)(o.character | o.nameselect << 8), (uint8_t)o.size, (uint8_t)o.hflip, (uint8_t)o.vflip, (uint8_t)o.palette, (uint8_t)o.priority};
+  }
+  const auto& io = p.io.obj;
+  if (io.first || io.baseSize) return;  // the sizes of the game: 8 and 16
+  if (!finds(all, p.vram, io.tiledataAddress, io.tiledataAddress + ((1 + io.nameselect) << 12), h.found) || h.found.from < now.overlay) return;
+  const int first = now.margin ? now.margin - now.crop : 0, wide = now.margin ? kView : 256;
+  const auto down = [](int v) { return v >= 0 ? v / 4 : -((3 - v) / 4); };
+  h.left = std::max(0, down(h.found.x) + first - 2);
+  h.top = std::max(0, down(h.found.y) - 2);
+  h.right = std::min(wide, down(h.found.x + h.found.w) + first + 3);
+  h.bottom = std::min(224, down(h.found.y + h.found.h) + 3);
+  h.on = h.left < h.right && h.top < h.bottom;
+}
+
+}  // namespace
+
+void draws(Hero::Find find) { finds = find; }
+
+void begin(bool big) {
   now = next;
   std::copy(seatsNext, seatsNext + kActors, seats);
   window();
+  mark();
+  look(big);
 }
 
 Motion motion;
@@ -400,7 +493,7 @@ void again() {
   const auto& io = SuperFamicom::ppufast.io;
   hurry = 3;
   prepare(false, io.bgMode);
-  begin();
+  begin(false);
 }
 
 }  // namespace ark_wide

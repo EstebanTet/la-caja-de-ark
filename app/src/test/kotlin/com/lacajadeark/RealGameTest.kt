@@ -154,7 +154,7 @@ class RealGameTest {
         for (language in listOf("en", "es")) {
             assertEquals(language, Core.look(File(real, "$language.sfc").path))
             Texts.language = language
-            val art = Art(Core, null, language == "es").apply { refine(); dress() }
+            val art = Art(Core, null, language == "es").apply { runner = activity.assets.open("ark/anda.webp").use(android.graphics.BitmapFactory::decodeStream); refine(); dress() }
             assertNotNull(art.cover)
             for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("movil", 2400, 1080), Triple("4x3", 1440, 1080), Triple("cuadrado", 1240, 1080))) {
                 val pad = TouchPad(activity, { _, _ -> }, {}).apply { this.art = art; inMenu = true }

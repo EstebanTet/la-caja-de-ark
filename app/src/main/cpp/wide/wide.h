@@ -36,7 +36,7 @@ unsigned word(int background, unsigned hoffset, unsigned voffset, int x, int y);
 /// Before the game sends a picture to the PPU: [dark], nothing is to be seen.
 void prepare(bool dark, int mode);
 /// Before the first line of a picture.
-void begin();
+void begin(bool big);
 /// Once its middle has been drawn: how far everything has gone since the picture before.
 void follow();
 
@@ -61,6 +61,55 @@ struct Letters {
 extern Letters letters;
 /// A tile of the third background with a letter, or with the hand that chooses.
 bool letter(unsigned tile);
+
+/// A number or a small word over the scene, that is not in the picture: somebody else draws it (ark_count.h).
+struct Mark {
+  static constexpr int kWords = 4;
+  int what = 0;             // 0-9; 10, the bar between two; from 11 on, a word: life, level, thing, time
+  int x = 0, y = 0;         // where the console has it, in points
+  uint32_t color[4] = {};   // from above to below, R in the low byte
+};
+struct Marks {
+  static constexpr int kMost = 64;
+  bool on = false;
+  int count = 0;
+  Mark all[kMost];
+  bool cell[1024] = {};     // the tiles of the third background that are not drawn
+};
+extern Marks marks;
+/// Whether somebody will draw them. Emulation thread.
+void counts(bool apart);
+
+/// One of the 128 sprites of a picture, as the console keeps it.
+struct Sprite {
+  uint16_t x = 0, y = 0, look = 0;  // look: its first tile, and 256 if it is of the second table
+  uint8_t big = 0, hflip = 0, vflip = 0, palette = 0, priority = 0;
+};
+
+/// Ark among them, and the drawing that goes in his place (light/figures.h).
+struct Found {
+  int from = 0, to = 0;  // his sprites
+  int figure = 0;
+  bool mirrored = false;
+  int x = 0, y = 0, w = 0, h = 0;  // where the drawing goes: from the first of the 256 columns, in quarters of a point
+};
+
+/// Who is played, left out of the picture so that somebody draws him over it.
+struct Hero {
+  using Find = bool (*)(const Sprite* sprites, const uint16_t* video, unsigned base, unsigned base2, Found& out);
+  bool on = false;       // he is not in this picture
+  Found found;
+  int left = 0, top = 0, right = 0, bottom = 0;  // the points round him, in the picture
+  uint32_t colors[16] = {};  // his, as the console has them now
+  bool less = false;  // the console takes away what is in [seen], and does not add it
+  // For each of those points: what is added to who is there, and in the top byte 255, or 0 where something is in front.
+  uint32_t seen[224][kView];
+  uint8_t how[224][kView];  // and how much there is of him: 128, all
+  uint32_t was[224][kView];  // what the console would have drawn of him, with a 5 in the top byte; 0, nothing
+};
+extern Hero hero;
+/// Who finds him; none: he stays in the picture. Emulation thread.
+void draws(Hero::Find find);
 
 }  // namespace ark_wide
 

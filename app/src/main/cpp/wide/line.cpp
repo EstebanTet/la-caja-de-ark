@@ -347,6 +347,44 @@ auto PPU::Line::render(bool fieldID) -> void {
                 (256 + 2 * ppu.widescreen())*scale*offset, ppu.widescreen());
   }
 
+  if(int row = int(this->y) - 1; ark_wide::hero.on && row >= ark_wide::hero.top && row < ark_wide::hero.bottom && scale == 1) {  //ark_wide
+    auto& h = ark_wide::hero;
+    const auto& his = ppufast.objects[h.found.from];
+    const uint8 source = his.palette < 4 ? Source::OBJ1 : Source::OBJ2, priority = io.obj.priority[his.priority & 3];
+    const int margin = ppufast.widescreen(), first = margin ? margin - ark_wide::now.crop : 0;
+    for(int at = h.left; at < h.right; at++) {
+      const uint is = h.seen[row][at];
+      const uint32 color = luma[cgram[h.was[row][at]]];
+      const bool drawn = h.was[row][at];
+      h.seen[row][at] = h.how[row][at] = h.was[row][at] = 0;
+      if(!is) continue;
+      const int x = at - first + margin;
+      if(!windowAbove[ppufast.winXadHd(x, false)]) continue;  //black
+      const Pixel own{source, priority, color};
+      const bool mixes = windowBelow[ppufast.winXadHd(x, true)];
+      uint32 more = 0;
+      uint much = 128;
+      if(is & 1) {
+        if(mixes && io.col.enable[source]) {
+          const bool himself = io.col.blendMode && is & 2;
+          const bool half = io.col.halve && (himself || !io.col.blendMode || below[x].source != Source::COL);
+          if(himself) much = io.col.mathMode ? 0 : half ? 128 : 255;
+          else more = (io.col.blendMode ? below[x].color : bgFixedColors[0]) & 0xffffff, much = half ? 64 : 128;
+        }
+        if(drawn) h.was[row][at] = pixel(x, own, is & 2 ? own : below[x], 0, 0, 0, bgFixedColors[0]) & 0xffffff | 5 << 24;
+      } else {
+        if(!mixes || !io.col.blendMode || io.col.mathMode || !io.col.enable[above[x].source]) continue;
+        more = above[x].color & 0xffffff;
+        much = io.col.halve ? 64 : 128;
+        if(drawn) h.was[row][at] = pixel(x, above[x], own, 0, 0, 0, bgFixedColors[0]);
+      }
+      if(more && io.col.mathMode) h.less = true;
+      if(much == 64) more = more >> 1 & 0x7f7f7f;
+      h.seen[row][at] = more | 0xff000000;
+      h.how[row][at] = much;
+    }
+  }
+
   uint wsm = (ppu.widescreen() == 0 || ppu.wsOverride()) ? 0 : ppu.wsMarker();
   uint wsma = ppu.wsMarkerAlpha();
 
