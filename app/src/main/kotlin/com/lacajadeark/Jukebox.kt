@@ -9,7 +9,7 @@ enum class Track(val number: Int, val es: String, val en: String, private val pl
     PROLOGUE(53, "Prólogo", "Prologue", "36:0:0"),
     TITLE(55, "Título", "Title", "36:8:16"),
     CHOICE(27, "Elegir partida", "Choosing a game", "29:16:17"),
-    CRYSTA(3, "Krista", "Crysta", "10:18:8"),
+    CRYSTA(3, "Krysta", "Crysta", "10:18:8"),
     NIGHT_TALK(13, "Charla en la noche", "A talk at night", "10:44:3"),
     SAGE(48, "Una voz en la caja", "A voice in the box", "14:0:16"),
     CHAPTER(28, "Un nuevo capítulo", "A new chapter", "257:0:0"),

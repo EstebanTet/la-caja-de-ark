@@ -19,7 +19,7 @@ import android.view.View
 class MenuView(context: Context) : View(context) {
     /** [value]: what is chosen now, which [change] moves to the next (1) or the one before (-1). [picture]: beside the list. */
     /** [foot]: on the cover it goes below, small, by the number of the version. */
-    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val act: () -> Unit = {})
+    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val done: Boolean = false, val act: () -> Unit = {})
 
     /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in four lines at most. */
     class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
@@ -262,6 +262,7 @@ class MenuView(context: Context) : View(context) {
                 val end = right - 8
                 art.text(c, row.value, end - art.width(row.value), y + 1, if (on) Art.Ink.GOLD else Art.Ink.PALE)
             }
+            if (row.done) tick(c, art, right - 20, y + 4, if (on) Art.Ink.GOLD else Art.Ink.RED)
             places += RectF(left, y, right, y + ROW) to i
         }
         // There are more, above or below.
@@ -277,6 +278,14 @@ class MenuView(context: Context) : View(context) {
         row.picture?.invoke()?.let {
             val tall = if (it.width > 256) 63f else 84f  // 16:9 or 4:3
             art.picture(c, it, null, x, y + (84 - tall) / 2, x + 112, y + (84 + tall) / 2, soft = true)
+        }
+    }
+
+    /** Done, in any language: 11 dots wide and 8 high. */
+    private fun tick(c: Canvas, art: Art, x: Float, y: Float, ink: Art.Ink) {
+        for (i in 0 until 11) {
+            val down = if (i < 4) 3 + i else 10 - i
+            art.fill(c, ink.light, x + i, y + down, x + i + 1, y + down + 2)
         }
     }
 

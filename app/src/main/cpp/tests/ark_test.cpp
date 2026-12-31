@@ -4,6 +4,7 @@
 #include "../ark_panel.h"
 #include "../ark_song.h"
 #include "../ark_plan.h"
+#include "../ark_words.h"
 
 #include <cassert>
 #include <cstdio>
@@ -225,12 +226,47 @@ void climbing() {
   }
 }
 
+// The translation mended: all or nothing, and back to what it was.
+void mending(const char* path) {
+  std::ifstream f(path, std::ios::binary), g("../assets/ark/texto-es.bin", std::ios::binary);
+  Bytes d((std::istreambuf_iterator<char>(f)), {});
+  const Bytes list((std::istreambuf_iterator<char>(g)), {}), was = d;
+  assert(!list.empty());
+  Words words;
+  assert(!words.put(d.data(), d.size(), true));
+  words.read(list.data(), list.size());
+  assert(!words.put(d.data(), d.size(), false) && d == was);
+  const bool es = Rom(d.data(), d.size()).language() == Language::kSpanish;
+  assert(words.put(d.data(), d.size(), true) == es && (d != was) == es);
+  if (!es) return;
+  assert(Rom(d.data(), d.size()).at(0xC38A88 + 2) == 0x59);  // Krysta
+  assert(!words.put(d.data(), d.size(), true));
+  // In the middle of each text: always at the beginning of a letter, and never out of it.
+  for (size_t i = 0; i + 6 < list.size(); i += 6 + list[i + 3]) {
+    const uint32_t at = list[i] | list[i + 1] << 8 | list[i + 2] << 16;
+    for (uint32_t k = 0; k <= list[i + 3]; ++k) {
+      Bytes w(0x2000, 0);
+      w[0xDC0] = (uint8_t)(at + k), w[0xDC1] = (uint8_t)((at + k) >> 8), w[0xDC2] = (uint8_t)(0xC0 | (at + k) >> 16);
+      words.settle(d.data(), w.data());
+      const uint32_t now = (at & 0xFF0000) | w[0xDC1] << 8 | w[0xDC0];
+      assert(now >= at + k && now <= at + k + 1 && now <= at + list[i + 3]);
+      uint32_t p = at;
+      while (p < now) p += d[p] == 0xE5 || d[p] == 0xE6 ? 2 : 1;
+      assert(p == now);
+    }
+  }
+  assert(words.put(d.data(), d.size(), false) && d == was);
+  d[list[0] | list[1] << 8 | list[2] << 16] ^= 1;
+  const Bytes other = d;
+  assert(!words.put(d.data(), d.size(), true) && d == other);
+}
+
 int main(int n, char** a) {
   climbing();
   easing();
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]);
   std::puts("ok");
 }

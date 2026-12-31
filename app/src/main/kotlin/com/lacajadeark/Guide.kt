@@ -67,7 +67,7 @@ object Guide {
 
     private val STEPS = listOf(
         // ---- 1: the world below ----
-        step(0x026, KRISTA, "Date una vuelta por Krista y habla con todos.", "Take a walk around Crysta and talk to everybody.",
+        step(0x026, KRISTA, "Date una vuelta por Krysta y habla con todos.", "Take a walk around Crysta and talk to everybody.",
             "Entra en las casas, enreda un poco y habla con el Sabio, que vive en la casa más grande.", "Go into the houses, make some mischief and talk to the Elder, in the biggest house."),
         step(0x028, KRISTA, "El Sabio está enfadado. Toca pedir perdón.", "The Elder is cross with you. Time to say sorry.",
             "Ve al Telar, donde tejen las chicas, y discúlpate con la encargada.", "Go to the weavers' house and apologise to the woman in charge."),
@@ -85,7 +85,7 @@ object Guide {
             "Aquí mandan las palancas: pruébalas todas y fíjate en qué cambia. Al final hay ocho enemigos.", "Levers rule here: try them all and watch what changes. Eight foes wait at the end."),
         free(0x107, below(46, 11), "Ve a la cuarta torre.", "Go to the fourth tower.",
             "Arriba te esperan tres guerreros. Ve de uno en uno y no te dejes rodear.", "Three warriors wait at the top. Take them one at a time and do not get surrounded."),
-        step(0x029, KRISTA, "Vuelve a Krista: Naomi puede hacer algo con lo que has encontrado.", "Back to Crysta: Elle can make something out of what you found.",
+        step(0x029, KRISTA, "Vuelve a Krysta: Naomi puede hacer algo con lo que has encontrado.", "Back to Crysta: Elle can make something out of what you found.",
             "Dale a Naomi el Hilo de Diamante.", "Give Elle the Crystal Thread."),
         step(0x02D, KRISTA, "Naomi está tejiendo. Dale tiempo.", "Elle is weaving. Give her time.",
             "Duerme en tu cama, habla con ella y vuelve a dormir. Al despertar tendrás la Capa.", "Sleep in your bed, talk to her and sleep again. When you wake up you will have the Cape."),
@@ -151,7 +151,7 @@ object Guide {
             "Pon la Campana en el botón X: suena cuando vas por buen camino.", "Put the bell on the X button: it rings when you go the right way."),
         step(0x140, above(41, 72), "Sigue hasta Storkolm.", "Go on to Storkolm.",
             "En el pueblo hay lobos: no pises el centro del prado y se irán.", "There are wolves in the village: keep off the middle of the green and they will leave."),
-        step(0x148, NORFESTA, "Storkolm se parece mucho a Krista.", "Storkolm looks a lot like Crysta.",
+        step(0x148, NORFESTA, "Storkolm se parece mucho a Krysta.", "Storkolm looks a lot like Crysta.",
             "Entra en las casas con Mei-Lin hasta dar con un retrato de familia.", "Go into the houses with Meilin until you find a family portrait."),
         step(0x06E, LOIRA, "Ya tienes el retrato. Vuelve con el rey.", "You have the portrait. Back to the king.",
             "Habla con Mei-Lin y ve al salón del trono.", "Talk to Meilin and go to the throne room."),
@@ -216,7 +216,7 @@ object Guide {
             "Habla con él: el camino hacia abajo está abierto otra vez.", "Talk to him: the way down is open again."),
         step(0x198, above(207, 177), "Vuelve por donde llegaste al mundo.", "Go back where you came into the world.",
             "Habla con el Sabio en el portal y salta por el agujero.", "Talk to the Elder at the portal and jump into the hole."),
-        step(0x19A, KRISTA, "Krista otra vez. Alguien te espera.", "Crysta again. Somebody is waiting for you.",
+        step(0x19A, KRISTA, "Krysta otra vez. Alguien te espera.", "Crysta again. Somebody is waiting for you.",
             "Habla con la gente y sube a ver al Sabio. Luego búscalo fuera, en el pueblo.", "Talk to people and go up to see the Elder. Then look for him outside, in the village."),
         step(0x1B1, null, "Solo queda uno: Gaia Oscura.", "Only one is left: Dark Gaia.",
             "Guarda antes de entrar. Lleva las armas del Héroe y todas las curas que puedas.", "Save before going in. Take the Hero's weapons and all the cures you can."),
@@ -225,7 +225,7 @@ object Guide {
     )
 
     private val WARNINGS = listOf(
-        Warning(0x074, listOf(0x15D), "Cuando saltes por el agujero no podrás volver a las torres: abre antes todos sus cofres y los de Krista.",
+        Warning(0x074, listOf(0x15D), "Cuando saltes por el agujero no podrás volver a las torres: abre antes todos sus cofres y los de Krysta.",
             "Once you jump into the hole you cannot return to the towers: open all their chests, and those of Crysta, first."),
         Warning(0x15E, listOf(0x161), "Plantas, pájaros y animales te hablan ahora. Cuando vuelvan los humanos dejarán de hacerlo: escúchalos antes de Eklemata.",
             "Plants, birds and animals speak to you now. They will stop when mankind returns: listen to them before Eklemata."),

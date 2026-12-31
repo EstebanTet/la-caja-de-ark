@@ -296,6 +296,14 @@ class RealGameTest {
             Core.stop()
         }
 
+        // The translation, mended or as it was, out of the game and in it.
+        Core.mend(File("src/main/assets/ark/texto-es.bin").readBytes())
+        for ((mended, said) in listOf(false to "Hechizo protege", true to "Te protege")) {
+            Core.setMended(mended)
+            Core.look(files.rom("es").path)
+            assertTrue(said, said in Core.describe(0x0E).replace("\n", " "))
+        }
+
         // Spanish, in the house where the game begins.
         assertEquals("es", Core.look(files.rom("es").path))
         Core.setSurface(Surface(SurfaceTexture(0)))
@@ -362,12 +370,14 @@ class RealGameTest {
             val said = Sayings(File(activity.cacheDir, "said").also { it.delete() })
             Core.setSpeed(3)
             repeat(30) {
+                Core.setMended(it % 3 != 0)  // in the middle of what is being said, too
                 Core.setButtons(if (it % 2 == 0) 1 shl Button.A.bit else 0)
                 Thread.sleep(120)
                 said.add(Core.heard())
             }
             Core.setButtons(0)
             Core.setSpeed(1)
+            Core.setMended(true)
             for (l in said.lines()) println("${l.place} | ${l.who} | ${l.text}")
             assertTrue(said.lines().isNotEmpty())
             assertTrue(Core.loadState(File(real, "foe.st").path))

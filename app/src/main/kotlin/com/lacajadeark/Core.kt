@@ -72,6 +72,11 @@ object Core : Game, Sound {
     /** Bits of [Ease]. */
     @JvmStatic external fun setEase(which: Int)
 
+    /** The slips of the Spanish translation (assets/ark/texto-es.bin), mended in memory. Before the first [look]. */
+    @JvmStatic external fun mend(list: ByteArray)
+    /** Whether they are; for the pictures and the words out of the game, from the next [look] on. */
+    @JvmStatic external fun setMended(on: Boolean)
+
     /** How big are the windows where somebody speaks, in hundredths of what they were. */
     @JvmStatic external fun setLetters(size: Int)
     /** Points of the world, 1 to 4, for each one that the console draws. */

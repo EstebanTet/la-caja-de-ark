@@ -113,6 +113,8 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
         Core.setLetters(letters.size)
+        Core.mend(assets.open("ark/texto-es.bin").use { it.readBytes() })
+        Core.setMended(mended)
         Drawn.on = prefs.getBoolean("remastered", true)
         Trophies.onChange = { menu.update() }
         Trophies.onWon = { one -> menu.say(if (one == null) Texts(Say.TROPHY_ALL) else "${Texts(Say.TROPHY_WON)}: ${art?.plain(one.title) ?: one.title}") }
@@ -752,6 +754,10 @@ class GameActivity : Activity(), PanelView.Actions {
         get() = prefs.getBoolean("fast_sound", true)
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
 
+    private var mended: Boolean
+        get() = prefs.getBoolean("mended", true)
+        set(v) = prefs.edit().putBoolean("mended", v).apply()
+
     private var fine: Int
         get() = prefs.getInt("fine", 2)
         set(value) = prefs.edit().putInt("fine", value).apply()
@@ -815,6 +821,11 @@ class GameActivity : Activity(), PanelView.Actions {
                 letters = next(Letters.entries, letters, it)
                 Core.setLetters(letters.size)
             }))
+            if (language == "es") add(MenuView.Row(Texts(Say.MENDED), onOff(mended), change = {
+                mended = !mended
+                Core.setMended(mended)
+                Core.look(files.rom("es").path)
+            }))
             add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
                 Core.setFine(fine)
@@ -869,13 +880,13 @@ class GameActivity : Activity(), PanelView.Actions {
         }) {
             all.map { one ->
                 // The longest do not fit with their mark.
-                val room = if (one.won) 140f else 220f
+                val room = if (one.won) 200f else 220f
                 var title = plain(one.title)
                 if ((art?.width(title) ?: 0f) > room) {
                     while (title.isNotEmpty() && (art?.width("$title...") ?: 0f) > room) title = title.dropLast(1)
                     title = title.trimEnd() + "..."
                 }
-                MenuView.Row(title, if (one.won) Texts(Say.TROPHY_DONE) else null)
+                MenuView.Row(title, done = one.won)
             }
         })
     }

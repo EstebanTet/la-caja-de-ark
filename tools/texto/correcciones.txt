@@ -1,0 +1,341 @@
+# Correcciones del texto español: «lo que dice > lo que dirá», allí donde salga. Un espacio vale también por el salto de línea,
+# que se queda en su sitio; con | se dice dónde va. Con @ delante, lo que dice es una palabra entera.
+# -- Lo que pide otro corte de línea
+los postigos > las compuertas
+postigos. > compuertas.
+son la forma de verdad de los humanos > son la forma|verdadera de|los humanos
+Por eso es por lo que destruyeron este pueblo y > Por eso|destruyeron|este pueblo y
+Quédate y se nuestro invitado > Quédate y sé|nuestro invitado
+Acuéstate en la cama de delante Que duermas > Acuéstate en la|cama de delante.|Que duermas
+La casa de Mei- Lin está aquí detrás > La casa de|Mei-Lin está aquí|detrás
+No sabemos porqué, pero el Rey de Loira mandó > No sabemos por|qué, pero el Rey|de Loira mandó
+los resultados de las votación. > los resultados|de la votación.
+sepa utilizarla la adecuadamente > sepa utilizarla|adecuadamente
+científico de de Devota > científico|de Devota
+Hierba Helada enla fuente > Hierba Helada|en la fuente
+parezcan, es lo se llama > parezcan, es|lo que se llama
+un animal amigo Necesitan. ayuda > un animal amigo.|Necesitan|ayuda
+Con su danza y y mi música > Con su danza y|mi música
+comer hasta que no dé la > comer hasta que|dé la
+Arco y flecha son son las armas del > Arco y flecha|son las armas del
+cocido calentito! tito! ¡Sólo > cocido calentito!|¡Sólo
+están deseperadas. ¿Cómo podemos salvar el bosque? > están|muy mal. ¿Cómo|podemos salvar el|bosque?
+sólo espero que no te lo pienses > sólo|espero que no|te eches atrás
+El azul cristalno presagia nada bueno. > El azul cristal|no augura nada|bueno.
+¡Ya no hay ni impuestos decretos reales! > ¡Ya no hay|impuestos ni|decretos reales!
+Con un sólo voto de diferencia > Con un voto|de diferencia
+Dama Fidia! Por favor.. > Dama Fidia!|Por favor.
+El whisky está, bien pero ahora está de moda > El whisky está|bien, pero ahora|se lleva
+No sé cuando fue, pero yo he matado > No sé cuándo fue,|pero yo maté
+Estelar Stockolm está justo al otro > Puente Estelar|Storkolm|está al otro
+Hechizo protege de > Te protege|de
+Puedes proteger a esta > ¿Proteges|a esta
+8 Gemas y la sandías a > 8 Gemas,|sandías a
+La copa detrás tuya está llena hasta el borde... Risa... > La copa tras de ti|está llena|hasta el borde...|Ja, ja...
+al pie de la tumba al final del tiempo llama alniño dorado > en la tumba al fin|del tiempo llama|al niño dorado
+...Pero su fardo está lleno > ...Tu equipaje|está lleno
+Pero sólo ha renacido la tierra Sigue sin haber vida > Pero sólo ha|vuelto la tierra.|Aún no hay vida
+Vinimos ver el Castillo Dragón, pero no está > Vinimos a ver|el Castillo y no|está
+En la superfice has visto un > En la superficie|hay un
+Pero nuestro hijos viajarán > Nuestros hijos|van
+puedo regarlo > puedo darlo
+hecho a Naomi!? > hecho a Naomi?
+Tu cuerpo, no todos > Tu cuerpo... no,|todos
+¿Qué quieres qué haga > ¿Qué quieres que haga
+@Quéee > Queeé
+@Estas dentro > Estás dentro
+@Esta a punto > Está a punto
+Long esta raro > Long está raro
+@camára > cámara
+@Tomátelo > Tómatelo
+@Cortalas > Córtalas
+¿Qué estas > ¿Qué estás
+¡El Zoo de Costa Dorada! ¡Animales exóticos! > ¡El Zoo de|Costasol!|¡Fauna exótica!
+libertad a Berruga Será el final del mundo > libertad a|Berruga. Será el|final del mundo
+# -- El sentido
+Tengo el número|de Berruga. > A Berruga lo|tengo calado.
+Pero me jugué mi tiempo. > Pero supe|esperar.
+no queda mucho donde ir. Manténlo unido. > ya queda|poco. Aguanta.
+cinturones de proyectil > cinturones|cohete
+¡Eh! ¿Que son un brazo o dos? > ¡Bah! ¿Qué más|da un brazo?
+¡Era un grito de repente desde atrás! > ¡Un grito,|justo detrás!
+Esa niña no suena que sepa como hacer > No parece que|esa niña sepa
+funcionar la unidad. > usar el aparato.
+Mi señor feudal > Mi señor
+mi señor feudal > mi señor
+un monje viajante > un monje errante
+hacer por ti como viajante > hacer por ti,|viajero
+el fardo está lleno > el equipaje|está lleno
+Morir y para que nazca una nueva vida, > Morir, y que|nazca una nueva|vida,
+significa un dolor > trae un dolor
+para que renazca del mundo > para que|renazca el mundo
+Rezaremos para vuestros viajes siempre sean seguros > Rezaremos para que|vuestros viajes|sean seguros
+y teman a la > y temen a la
+han sido predeterminados > han sido|predeterminadas
+una mano... Risita. > una mano... Ji, ji.
+# -- Los nombres
+@Krista > Krysta
+pueblo de Cristal > pueblo de|Krysta
+@Stockolm > Storkolm
+@Marylin > Marilyn
+@Anciano > Sabio
+@Gramps > Abuelo
+@Suramérica > Sudamérica
+@Astarica > Astárica
+@Periton > Peritón
+@Ginsen > Ginseng
+# -- Letras
+@uturo > futuro
+un laberibto un laberinto > todo él|un laberinto
+@díficil > difícil
+@fente > frente
+@constestar > contestar
+@encontrale > encontrarle
+@accesso > acceso
+@cuidad > ciudad
+@lgnorar > Ignorar
+A pasado una > Ha pasado una
+Hoy a llegado > Hoy ha llegado
+¡Ah mí me > ¡A mí me
+No te visto > No te he visto
+Nunca me encontrado > Nunca me he|encontrado
+alinearos > alineaos
+Taparos > Tapaos
+Ayudádme > Ayudadme
+Buscádla > Buscadla
+traédla > traedla
+cogédlo > cogedlo
+Todo los que > Todos los que
+hay muchas gente > hay mucha gente
+hay un hierba > hay una hierba
+avión está muertos > avión están|muertos
+Voces que imploran ser liberados > Voces que imploran|ser liberadas
+Creo fue que Wong > Creo que|fue Wong
+en el la planta 2 > en la planta 2
+¿me oye Alguien? > ¿Me oye alguien?
+Es porqué hice > Es porque hice
+¡Por qué ha herido > ¡Porque ha herido
+No entiendo porqué > No entiendo|por qué
+¿porqué no te > ¿por qué no te
+¿Qué quien es > ¿Que quién es
+¿Qué esto es una > ¿Que esto es una
+¡Qué alguien... > ¡Que alguien...
+¿Cómo la petanca? > ¿Como la petanca?
+¡Qué no falte > ¡Que no falte
+¿Qúe es > ¿Qué es
+qué poco romántico que eres > qué poco|romántico eres
+@tu mismo > tú mismo
+Sólo tu podrías > Sólo tú podrías
+Tu usas esa > Tú usas esa
+nunca te moriste > no moriste nunca
+¡Hagámos > ¡Hagamos
+¡Demuéstra > ¡Demuestra
+¡Elíge > ¡Elige
+¡Vámos > ¡Vamos
+¡Que chucho > ¡Qué chucho
+¡Que tontos > ¡Qué tontos
+¡Que mareo > ¡Qué mareo
+¡Que ganas > ¡Qué ganas
+Que peste > Qué peste
+Que vida esta > Qué vida esta
+Que mundo tan > Qué mundo tan
+que cómodo > qué cómodo
+que pena > qué pena
+Que sueño más > Qué sueño más
+Dámelo a mi. > Dámelo a mí.
+Dámelo a mi > Dámelo a mí
+@A mi me > A mí me
+A mi también > A mí también
+a mi no me hace > a mí no me hace
+detrás de mi está > detrás de mí está
+sobre mi! > sobre mí!
+demasiado a mi. > demasiado a mí.
+Si por mi fuera > Si por mí fuera
+@pónte > ponte
+leéte esto > lee esto
+leételo > léetelo
+# -- Pegadas
+unavela que lo > una vela que lo
+Mei-Linte ha > Mei-Lin te ha
+Mágicate queda > Mágica te queda
+unasvacaciones > unas vacaciones
+Setadímelo > Seta, dímelo
+Gemasla pieza > Gemas la pieza
+# -- Repetidas
+mi mi...edo > mi...edo
+y el el presente > y el presente
+de de mis poderes > de mis poderes
+si a a la > si a la
+ni le le he > ni le he
+que que descanse > que descanse
+un un nuevo > un nuevo
+el el cuidado > el cuidado
+gota de de agua > gota de agua
+se se extienden > se extienden
+en en lobos > en lobos
+Suena a a agua > Suena a agua
+a a Naomi > a Naomi
+# -- Comas y puntos
+haré, lo mismo > haré lo mismo
+Desde que ha, vuelto, > Desde que ha vuelto,
+quiero, ser monje > quiero ser monje
+Lord, Kumari > Lord Kumari
+descripción de un, objeto > descripción de un objeto
+A menos que, lleves > A menos que lleves
+camino.. > camino.
+trabajo, horrible > trabajo horrible
+novio ha sido, inútil > novio ha sido inútil
+posibilidades, económicas > posibilidades económicas
+podrás, ver > podrás ver
+añadimos, habitaciones > añadimos habitaciones
+Dale a probar, este Vino > Dale a probar este Vino
+todos, se presenten > todos se presenten
+En el cuarto, trasero > En el cuarto trasero
+ayuda, a que la gente > ayuda a que la gente
+un puerto, pequeño > un puerto pequeño
+hubiera dicho, que sí > hubiera dicho que sí
+un viaje, de prueba > un viaje de prueba
+sol a, sol > sol a sol
+ruido, y ajetreo > ruido y ajetreo
+islas y, continentes > islas y continentes
+diamante..., de nuestro > diamante de nuestro
+También cura, heridas > También cura heridas
+capitán Colón, ha llevado > capitán Colón ha llevado
+Colón y, parte > Colón y parte
+para que, empieces > para que empieces
+Después de haber, visto > Después de haber visto
+Ahora, toca, suavemente > Ahora toca suavemente
+pero, adiós para > pero adiós para
+Así que, se ha > Así que se ha
+Así que, el héroe > Así que el héroe
+Así que, no podemos > Así que no podemos
+Así que, estabas > Así que estabas
+Ah, así que, por fin > Ah, así que por fin
+Tú también estás, solo. > Tú también estás solo.
+date, prisa > date prisa
+Ahora que estoy, yo, > Ahora que estoy yo,
+muy bien, cómo > muy bien cómo
+niñas, lloronas > niñas lloronas
+El constructor, de > El constructor de
+te daré, mi tesoro > te daré mi tesoro
+todos los, trabajos > todos los trabajos
+devolverte el dinero, de > devolverte el dinero de
+duermen, como, nosotros > duermen como nosotros
+un sitio muy, tranquilo > un sitio muy tranquilo
+que busca, casa, > que busca casa,
+más que un, pueblecito > más que un pueblecito
+ciudad está el, caudaloso > ciudad está el caudaloso
+impidiendo el, desarrollo > impidiendo el desarrollo
+debéis, considerar > debéis considerar
+entendí el, verdadero > entendí el verdadero
+te alejes, mucho > te alejes mucho
+Es el de la, derecha > Es el de la derecha
+¿por qué, no vienes > ¿por qué no vienes
+al Rey de, Loira > al Rey de Loira
+Mi difunto marido, decía > Mi difunto marido decía
+hoy me. siento > hoy me siento
+una. mano > una mano
+Había un tipo, que > Había un tipo que
+pistas, de aterrizaje > pistas de aterrizaje
+somnífero, del > somnífero del
+Cuchilla, usada > Cuchilla usada
+Este líquido, es ácido > Este líquido es ácido
+humanos, sabrán > humanos sabrán
+Sus diseños y precios, ahora > Sus diseños y precios ahora
+Piensa que, Naomi > Piensa que Naomi
+detrás, de los > detrás de los
+Antes de que te diga adiós para, > Antes de que te|diga adiós para
+bajo ella, empieza > bajo ella empieza
+Hay un médico. Que necesita > Hay un médico que necesita
+Entre ellos. Mis mejores > Entre ellos, mis mejores
+800 Gemas'. > 800 Gemas.
+Estamos' en > Estamos en
+gran final'. > gran final.
+desarrollo' de > desarrollo de
+a la gente'. > a la gente.
+¿Es guapa la Princesa ¡Espero > ¿Es guapa la Princesa? ¡Espero
+fiestas cada día ¡Sólo > fiestas cada día! ¡Sólo
+Voy a beber hasta morir! > ¡Voy a beber hasta morir!
+Bienvenido a la Posada > ¡Bienvenido a la Posada
+Todo el marisco que > ¡Todo el marisco que
+¡Un momento! ¡Sr. Wong! ¡Qué quiere > ¡Un momento! ¡Sr. Wong! ¿Qué quiere
+energi-, zante > energi-|zante
+no lo pa-, rezca > no lo pa-|rezca
+El Rey ha muerto Dicen > El Rey ha muerto. Dicen
+enseñarte Sígueme > enseñarte. Sígueme
+perdónala Algún > perdónala. Algún
+preocupes Te voy > preocupes. Te voy
+Ven conmigo Tengo > Ven conmigo. Tengo
+cambiado mucho Aviones > cambiado mucho. Aviones
+espejismos Pero no me > espejismos. Pero no me
+activos No pasa > activos. No pasa
+muy bien ¿verdad > muy bien, ¿verdad
+haya hecho más ¡Vuelve > haya hecho más. ¡Vuelve
+muy bonita Son > muy bonita. Son
+ahora No es posible > ahora. No es posible
+# -- Tildes
+@dió > dio
+@vió > vio
+@dí > di
+@trás > tras
+@Trás > Tras
+@bién > bien
+@sóis > sois
+@váis > vais
+@huído > huido
+@construído > construido
+@destruído > destruido
+@destruída > destruida
+@reconstruída > reconstruida
+@reconstruír > reconstruir
+@Construímos > Construimos
+@ésto > esto
+@Heróica > Heroica
+@dándo > dando
+@estabamos > estábamos
+@Estabamos > Estábamos
+@ultimamente > últimamente
+@reir > reír
+@oido > oído
+@ésta vez > esta vez
+Si, he visto > Sí, he visto
+Si, algo así > Sí, algo así
+Si, es cierto > Sí, es cierto
+Si, las luces > Sí, las luces
+Si, por favor > Sí, por favor
+Si, claro > Sí, claro
+Si, el precio > Sí, el precio
+Si, si, tengo > Sí, sí, tengo
+Si, ya había > Sí, ya había
+Ah, si? > Ah, sí?
+si señor > sí señor
+No se qué > No sé qué
+No sé que hacer > No sé qué hacer
+sé que ha pasado > sé qué ha pasado
+Me pregunto que > Me pregunto qué
+Mira como salto > Mira cómo salto
+Si sabes como > Si sabes cómo
+no sabes como > no sabes cómo
+No sé como > No sé cómo
+no sé como > no sé cómo
+saben como > saben cómo
+idea de como > idea de cómo
+No entiendo como > No entiendo cómo
+Veamos como > Veamos cómo
+Verás como > Verás cómo
+dime como te > dime cómo te
+puede saber que haces > puede saber qué haces
+quien es este > quién es este
+Mira que bonito > Mira qué bonito
+@Hasta cuando > Hasta cuándo
+¿Cuando se > ¿Cuándo se
+¿Desde cuando > ¿Desde cuándo
+¡Cuanto tiempo > ¡Cuánto tiempo
+lugar dónde establecernos > lugar donde establecernos
+olvidado dónde > olvidado donde
+cógeme cómo te > cógeme como te
+un sólo sitio > un solo sitio
+linea de salida > línea de salida
+aún así > aun así
+
+Con toda esta madera podré hacer un > Con toda|esta madera haré|un

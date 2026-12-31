@@ -151,6 +151,13 @@ de esa ciudad ni se está encima, la ciudad pasa a su mapa siguiente. Quién las
 Siempre en modo casual. Al cargar un momento o retroceder se avisa con `jump()`, para que ese salto no gane nada. De la cuenta se guarda la ficha que dan, nunca la contraseña, y queda fuera de las copias de Android.
 Se prueba con un servidor inventado (`tests/trophies_test.cpp` y `RealGameTest.trophies`).
 
+## La traducción corregida
+
+`tools/texto/correcciones.txt` dice qué se cambia y por qué; `texto.py`, con tu ROM española, hace `assets/ark/texto-es.bin`, que solo lleva los trozos cambiados.
+El juego escribe una letra por byte y sus palabras frecuentes en dos: escribiendo más o menos palabras en corto, cada frase ocupa justo lo mismo que antes y nada se mueve de sitio. Diez palabras del diccionario que ningún texto usaba dejan el suyo a otras más útiles.
+`ark_words.h` lo pone en la copia que está en memoria, y lo quita. Lo pone todo o nada: si algún trozo no es el esperado, no toca el juego. Un momento guardado a media frase sigue en la letra siguiente.
+`texto.py` avisa de lo que no cabe (`LONG`, `WIDE`, `TALL`) y de las reglas que no encuentran nada (`UNUSED`).
+
 ## Los trucos
 
 `ark_balance.h` los aplica entre imagen e imagen, sin cambiar la ROM. La magia más fuerte repite el golpe mientras el juego marca que hay un hechizo (`$97C`, `$10`).

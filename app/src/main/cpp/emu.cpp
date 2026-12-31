@@ -47,6 +47,7 @@
 #include "light/enlarge.h"
 #include "ark_song.h"
 #include "ark_talk.h"
+#include "ark_words.h"
 #include "play_tools.h"
 #include "sound_queue.h"
 #include "target-libretro/libretro.h"
@@ -148,6 +149,7 @@ void recordHistory() {
 ark::Balance g_balance;  // emulation thread only
 ark::Talk g_talk;        // too
 
+void settleWords();
 // Shows one earlier frame. At the oldest state the picture stays there.
 void rewindFrame() {
   if (g_historyWait > 0) {
@@ -157,6 +159,7 @@ void rewindFrame() {
   g_historyWait = kRewindShow - 1;
   const std::vector<uint8_t>* state = g_history.current();
   if (!state || !retro_unserialize(state->data(), state->size())) return;
+  settleWords();
   g_balance.forget();
   g_talk.forget();
   trophies::jump();
@@ -167,6 +170,7 @@ void rewindFrame() {
   g_mute = false;
   // retro_run moved one frame on: leave the console exactly at the state.
   retro_unserialize(state->data(), state->size());
+  settleWords();
   ark_wide_again();
   g_cut = true;
   g_history.back();
@@ -268,8 +272,22 @@ bool g_stateOk = false;
 std::mutex g_saidMutex;
 std::string g_said;  // for who asks
 ark::Hands g_hands;  // emulation thread only
+ark::Words g_words;  // the Spanish translation, mended
+std::atomic<bool> g_wordsAsked{true};
+bool g_wordsNow = false;  // emulation thread only
 std::atomic<int> g_climb{0};
 std::atomic<int> g_ease{0};  // bits of ark::Ease
+void settleWords() { g_words.settle(dsnes_rom_mut(), dsnes_wram_mut()); }
+// Emulation thread only. The game and the copy that the panel reads say the same.
+void changeWords() {
+  if (g_wordsNow == g_wordsAsked) return;
+  g_wordsNow = !g_wordsNow;
+  if (!g_words.put(dsnes_rom_mut(), dsnes_rom_size(), g_wordsNow)) return;
+  settleWords();
+  g_talk.forget();
+  std::lock_guard<std::mutex> lock(g_shotMutex);
+  g_words.put(g_romCopy.data(), g_romCopy.size(), g_wordsNow);
+}
 void forgetGame() {
   g_hands.forget();
   g_balance.forget();
@@ -359,6 +377,7 @@ bool loadState(const std::string& path) {
   while ((n = std::fread(chunk, 1, sizeof chunk, f)) > 0) buf.insert(buf.end(), chunk, chunk + n);
   std::fclose(f);
   if (buf.empty() || !retro_unserialize(buf.data(), buf.size())) return false;
+  settleWords();
   ark_wide_again();
   g_cut = true;
   return true;
@@ -1121,6 +1140,8 @@ void emuThread(std::string romPath) {
   g_newVariables = false;
   g_signs = 0;
   g_romPatches.forget();
+  g_wordsNow = g_wordsAsked;
+  if (g_wordsNow) g_words.put(dsnes_rom_mut(), dsnes_rom_size(), true);
   g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
   g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
   g_lastPicture.clear();
@@ -1154,6 +1175,7 @@ void emuThread(std::string romPath) {
       openAudio();
     }
     auto t0 = clock::now();
+    changeWords();
     const bool rewinding = g_rewind;
     if (rewinding != wasRewinding) {
       wasRewinding = rewinding;
@@ -1434,6 +1456,17 @@ Java_com_lacajadeark_Core_setClimb(JNIEnv*, jclass, jint how) { g_climb = std::c
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setEase(JNIEnv*, jclass, jint which) { g_ease = (int)which; }
 
+// The list of what is mended, see ark_words.h: before the first look().
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_mend(JNIEnv* env, jclass, jbyteArray list) {
+  std::vector<uint8_t> all((size_t)env->GetArrayLength(list));
+  env->GetByteArrayRegion(list, 0, (jsize)all.size(), reinterpret_cast<jbyte*>(all.data()));
+  g_words.read(all.data(), all.size());
+}
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setMended(JNIEnv*, jclass, jboolean on) { g_wordsAsked = on; }
+
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {
   g_fine = std::clamp((int)times, 1, 4);
@@ -1518,6 +1551,7 @@ Java_com_lacajadeark_Core_look(JNIEnv* env, jclass, jstring path) {
   if (f) {
     art->data.resize(0x400000);
     const size_t n = std::fread(art->data.data(), 1, art->data.size(), f);
+    if (g_wordsAsked) g_words.put(art->data.data(), n, true);
     if (n == art->data.size()) art->rom = ark::Rom(art->data.data(), n);
     std::fclose(f);
   }

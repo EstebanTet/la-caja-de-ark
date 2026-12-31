@@ -58,6 +58,8 @@ CORE(jint, act)(JNIEnv*, jclass, jint what, jint thing) { note("act " + std::to_
 CORE(void, setEase)(JNIEnv*, jclass, jint which) { note("ease " + std::to_string(which)); }
 CORE(void, setClimb)(JNIEnv*, jclass, jint how) { note("climb " + std::to_string(how)); }
 CORE(void, setLetters)(JNIEnv*, jclass, jint size) { note("letters " + std::to_string(size)); }
+CORE(void, mend)(JNIEnv* e, jclass, jbyteArray list) { note("mend " + std::to_string(e->GetArrayLength(list) > 1000)); }
+CORE(void, setMended)(JNIEnv*, jclass, jboolean on) { note(on ? "mended" : "not mended"); }
 CORE(jint, signs)(JNIEnv*, jclass) { return g_state ? std::atoi(std::getenv("ARK_FAKE_SIGNS") ? std::getenv("ARK_FAKE_SIGNS") : "3") : 0; }
 CORE(void, setWide)(JNIEnv*, jclass, jboolean on) { note(on ? "wide" : "narrow"); }
 CORE(jboolean, wide)(JNIEnv*, jclass) { return JNI_FALSE; }

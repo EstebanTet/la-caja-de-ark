@@ -464,7 +464,7 @@ class ScreensTest {
             shoot(menu, 1920, 1080, "menu-trucos-$language")
             val trophies = Trophies.read("1\t5\tCurious Boy\tOpen the blue door in the Elder's house\n0\t10\tWithout a scratch\tBeat a boss without being hit & with the “first” spear; it's not easy at all, and this goes on for a while so that it takes three lines\n0\t25\tThe End\tFinish the game")
             menu.only(MenuView.Page("${Texts(Say.TROPHIES)} 1/3", tell = { "${menu.art?.plain(trophies[it].what)} (${trophies[it].points} ${Texts(Say.TROPHY_POINTS)})" }) {
-                trophies.map { MenuView.Row(menu.art!!.plain(it.title), if (it.won) Texts(Say.TROPHY_DONE) else null) }
+                trophies.map { MenuView.Row(menu.art!!.plain(it.title), done = it.won) }
             })
             menu.move(1)
             shoot(menu, 1920, 1080, "menu-logros-$language")
@@ -475,7 +475,7 @@ class ScreensTest {
             val last = Recap("Loira", 18, Guide.steps[40].hint, 0).text(listOf(Sayings.Line("", "Rey", "Quien devuelva la voz a mi hija tendrá lo que me pida, aunque sea la mitad de este reino y las llaves del castillo.")))
             menu.only(MenuView.Page(Texts(Say.RECAP_TITLE), last) { listOf(MenuView.Row(Texts(Say.GO_ON))) })
             shoot(menu, 1920, 1080, "menu-recordar-$language")
-            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.14.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
+            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.15.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
             shoot(menu, 1920, 1080, "menu-novedades-$language")
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }

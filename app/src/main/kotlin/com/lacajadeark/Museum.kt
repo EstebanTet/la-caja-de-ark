@@ -93,13 +93,13 @@ private const val LAB = "600:0:0:32:27"
 private const val LAKE = "588:0:0:16:13"
 
 private val PEOPLE_PIECES = listOf(
-    Piece("Ark", "Ark", "El más travieso de Krista. Abrió la puerta azul que nadie debía abrir, y con ella empezó todo.",
+    Piece("Ark", "Ark", "El más travieso de Krysta. Abrió la puerta azul que nadie debía abrir, y con ella empezó todo.",
         "The rascal of Crysta. He opened the blue door that nobody should open, and so it all began.", maps(), VILLAGE, sets(-1, -2, -5)),
     Piece("Yomi", "Yomi", "Criatura que sale de la caja de Ark. Es su guía y le guarda objetos, armas y magias.",
         "A creature that comes out of Ark's box. It guides him and keeps his things, weapons and spells.", maps(0x21, 0x41, 0x42), "65:0:0:16:13", sets(508)),
-    Piece("Naomi", "Elle", "Teje en el telar de Krista. Ark y ella se quieren, aunque a los dos les cuesta decirlo.",
+    Piece("Naomi", "Elle", "Teje en el telar de Krysta. Ark y ella se quieren, aunque a los dos les cuesta decirlo.",
         "She weaves in Crysta. She and Ark love each other, though neither finds it easy to say.", maps(0x0F, 0x13, 0x14), VILLAGE, sets(503)),
-    Piece("El Sabio", "The Elder", "El anciano de Krista. Guarda la puerta azul y sabe del mundo más de lo que cuenta.",
+    Piece("El Sabio", "The Elder", "El anciano de Krysta. Guarda la puerta azul y sabe del mundo más de lo que cuenta.",
         "The old man of Crysta. He guards the blue door and knows more of the world than he tells.", maps(0x0B), VILLAGE, sets(277)),
     Piece("Lord Kumari", "Kumari", "El dios vivo de Lhasa. Sabe de Berruga y de las estrellas, y guía a Ark cuando duda.",
         "The living god of Lhasa. He knows of Beruga and of the stars, and guides Ark when in doubt.", maps(0x84), "121:4:16:24:20", sets(480)),
@@ -109,7 +109,7 @@ private val PEOPLE_PIECES = listOf(
         "Meihou's granddaughter. She makes mirages, and once brought a whole town to life with them.", maps(0x6D, 0x19B, 0x1D0), "97:4:22:24:20", sets(223)),
     Piece("Turbo", "Turbo", "El perro de Mei-Lin. No se separa de ella, ni siquiera cuando los demás la dejan sola.",
         "Meilin's dog. It stays by her side, even when all the others leave her alone.", maps(0x6D, 0x7D, 0x1A8), "97:4:22:24:20", sets(384)),
-    Piece("La Princesa", "The Princess", "Tiene la cara de la Naomi de Krista. No habla desde que perdió su hogar en Storkolm.",
+    Piece("La Princesa", "The Princess", "Tiene la cara de la Naomi de Krysta. No habla desde que perdió su hogar en Storkolm.",
         "She has the face of the Elle of Crysta. She has not spoken since she lost her home in Storkolm.", maps(0xA8, 0xB1, 0x3A9), "190:16:4:24:20", sets(510)),
     Piece("Rey Henry", "King Henry", "Señor de Loira. Quiere devolverle la voz a la Princesa, y ofrece por ello una recompensa.",
         "Lord of Loire. He wants the Princess to speak again, and offers a reward for it.", maps(0xA8), "156:18:0:24:20", sets(448)),
@@ -265,9 +265,9 @@ private val MONSTER_PIECES = listOf(
 )
 
 private val PLACE_PIECES = listOf(
-    Piece("Krista", "Crysta", "El pueblo de Ark, en el interior de la Tierra. Nadie sabe que hay algo más fuera.",
+    Piece("Krysta", "Crysta", "El pueblo de Ark, en el interior de la Tierra. Nadie sabe que hay algo más fuera.",
         "Ark's village, inside the Earth. Nobody there knows that there is anything outside.", maps(0x0A), "10:4:0:48:40"),
-    Piece("El inframundo", "The underworld", "Cristal y lava alrededor de Krista, y cinco torres que guardan los continentes.",
+    Piece("El inframundo", "The underworld", "Cristal y lava alrededor de Krysta, y cinco torres que guardan los continentes.",
         "Crystal and lava around Crysta, and five towers that keep the continents.", maps(0x100, 0x101), "70:0:0:32:27"),
     Piece("Las torres", "The towers", "En cada una hay una prueba. Al superarla, un continente vuelve a la superficie.",
         "There is a trial in each. Pass it and a continent returns to the surface.", maps(0x101), "257:0:0:16:13"),

@@ -213,7 +213,7 @@ class GameActivityTest {
         withGame()
         down(2)
         key(a)
-        down(13)
+        down(14)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -328,8 +328,8 @@ class GameActivityTest {
 
     @Test
     fun howHardAndHowBigTheLetters() {
-        assertTrue(said().containsAll(listOf("letters 74", "climb 1")))
-        withGame()
+        assertTrue(said().containsAll(listOf("letters 74", "climb 1", "mend 1", "mended")))
+        withGame("es")
         begin()
         panelReads()
         key(l2)
@@ -352,6 +352,9 @@ class GameActivityTest {
         down(5)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("letters 60"), said())
+        down(1)  // the translation: mended unless somebody wants it as it was
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("not mended"), said().filter { it.endsWith("mended") })
     }
 
     @Test
@@ -396,7 +399,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(10)
+        down(11)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -456,7 +459,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(9)
+        down(10)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -538,7 +541,7 @@ class GameActivityTest {
         }
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(11) { pull(h * .1f) }
+        repeat(12) { pull(h * .1f) }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.

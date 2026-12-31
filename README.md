@@ -24,7 +24,7 @@ A la izquierda, como era. A la derecha, como se ve aquí.
 
 ## La Caja, en la otra pantalla
 
-<p align="center"><img src="docs/capturas/dos-pantallas.webp" alt="El juego arriba y el mapa de Krista abajo" width="560"></p>
+<p align="center"><img src="docs/capturas/dos-pantallas.webp" alt="El juego arriba y el mapa de Krysta abajo" width="560"></p>
 
 En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y en el móvil, se abre sobre el juego.
 
@@ -63,6 +63,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 - **Renovado u original.** Al empezar eliges: con dificultad equilibrada, magia más fuerte y Ark corriendo solo, o como en 1996.
 - **Trucos y comodidades:** vida siempre llena, golpes más fuertes, más experiencia o más gemas. Se ponen y se quitan cuando quieras.
 - **Logros de [RetroAchievements](https://retroachievements.org/game/242)** con tu cuenta, en modo casual.
+- **La traducción, corregida.** Casi cuatrocientas frases con erratas o sin sentido, arregladas al vuelo en la versión española. Tu copia no cambia, y se puede quitar.
 - **¿Por dónde iba?** Si vuelves después de unos días, te lo recuerda.
 - **Tu partida en la nube,** en la carpeta que elijas, para seguir en otra consola.
 - **Dibujos nuevos o los del juego:** lo decides en «Imagen».
@@ -87,6 +88,7 @@ such as the AYN Thor, and just as playable on single-screen ones and phones.
 - Save anywhere, rewind, fast forward, button remapping, and original or renewed play: a balanced climb, stronger magic and always running.
 - RetroAchievements (casual mode), tricks and comforts, and your game in the cloud.
 - New drawings of the characters, monsters and items, or those of the game.
+- The slips of the Spanish translation, mended on the fly.
 - The enemy in front of you, with its level and life; the last two hundred lines of dialogue; and Ark's own sheet.
 - A museum that fills up as you play, and a music player with the whole soundtrack.
 
