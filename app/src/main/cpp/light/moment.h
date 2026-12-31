@@ -53,11 +53,12 @@ struct Over {
   std::shared_ptr<const void> from;  // kept with it, whoever made them
 };
 
-/// The numbers of the blows: ten in a row in [ten], 16 points each, with 4 empty round them.
+/// The numbers of the blows, ten in a row in [ten], 16 points each, with 4 empty round them; or the letters of a name, [many] of them.
 struct Hit {
   std::shared_ptr<const Over> ten;
   int what = 0;
   float x = 0, y = 0, vx = 0, vy = 0, wx = 0, wy = 0;  // in points of the picture, how far it has gone since the one before, and how far then
+  int many = 10, left = 4, top = 4;  // how many there are in the row, and how much is empty there before each one
 };
 
 /// Where the shadow of who is in the air falls: its middle and half of its width, in points of the picture, and how far it has gone.

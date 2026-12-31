@@ -356,6 +356,16 @@ void dressing(const char* path) {
     for (int y = 0; y < 16; ++y) for (int x = 0; x < 14; ++x) if (font.rgba[(size_t)(c / 16 * 16 + y) * 256 + c % 16 * 16 + x] == white) rows[y] |= (uint16_t)(1 << (x + 1));
     assert(type.code(rows) == c);
   }
+  {  // the letters of the name of a place: each one in its own box, with nothing cut at its edges
+    const auto apart = Type::apart(Type::spell("Mg"), 0xF8F8F8, *face);
+    const int across = 2 * Type::kApartW * 4, down = Type::kApartH * 4;
+    assert((int)apart->size() == across * down);
+    for (int n = 0; n < 2; ++n) {
+      int some = 0;
+      for (int y = 0; y < down; ++y) for (int x = 0; x < across / 2; ++x) some += (*apart)[(size_t)y * across + n * across / 2 + x] != 0;
+      assert(some > 100);
+    }
+  }
   const auto title = Type::title(Type::spell("Records"), 0xD0B870, *face, true);
   int left = 1024, right = 0;
   for (size_t i = 0; i < title->size(); ++i) if ((*title)[i] >> 24) left = std::min(left, (int)(i % 1024)), right = std::max(right, (int)(i % 1024));

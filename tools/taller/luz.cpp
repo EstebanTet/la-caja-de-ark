@@ -129,6 +129,21 @@ int main(int n, char** v) {
       }
       blows.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
     }
+    if (std::ifstream name(std::string(v[i]) + ".rotulo", std::ios::binary); name) {  // cuántas letras, de cada una x, y, y sus dibujos en fila (ark_caption.h)
+      int many = 0;
+      name.read(reinterpret_cast<char*>(&many), 4);
+      std::vector<float> at((size_t)many * 2);
+      name.read(reinterpret_cast<char*>(at.data()), many * 8);
+      auto o = std::make_shared<Over>();
+      o->w = many * 24, o->h = 28;
+      o->points.resize((size_t)o->w * o->h * 16);
+      name.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
+      for (int k = 0; k < many; ++k) {
+        Hit one;
+        one.ten = o, one.what = k, one.many = many, one.left = 4, one.top = 6, one.x = at[2 * k], one.y = at[2 * k + 1];
+        m.hits.push_back(one);
+      }
+    }
     if (std::ifstream falls(std::string(v[i]) + ".caidas"); falls) {  // x, y y medio ancho de cada sombra de quien está en el aire
       for (Fall f; falls >> f.x >> f.y >> f.wide;) m.falls.push_back(f);
     }

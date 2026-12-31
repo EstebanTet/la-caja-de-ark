@@ -218,6 +218,17 @@ namespace {
 Heading::Reads reads = nullptr;
 bool quills = false;
 
+/// The colour of a point of a sprite, 0-15.
+template <typename Object>
+int pixel(const Object& o, int x, int y) {
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io.obj;
+  const int tile = o.character + x / 8 + y / 8 * 16;
+  const unsigned at = io.tiledataAddress + (o.nameselect ? (1 + io.nameselect) << 12 : 0) + (tile & 255) * 16 + (y & 7);
+  const int a = p.vram[at & 0x7FFF], b = p.vram[(at + 8) & 0x7FFF], n = 7 - (x & 7);
+  return (a >> n & 1) | (a >> (n + 8) & 1) << 1 | (b >> n & 1) << 2 | (b >> (n + 8) & 1) << 3;
+}
+
 /// The screen where a game is begun, saved, copied or erased is known by its rolls of parchment.
 bool saving() {
   Heading& h = heading;
@@ -234,12 +245,6 @@ bool saving() {
   if (!above || !below) return false;
   h.any = true;
   h.bright = io.displayBrightness / 15.f;
-  const auto pixel = [&](const auto& o, int x, int y) {
-    const int tile = o.character + x / 8 + y / 8 * 16;
-    const unsigned at = io.obj.tiledataAddress + (o.nameselect ? (1 + io.obj.nameselect) << 12 : 0) + (tile & 255) * 16 + (y & 7);
-    const int a = p.vram[at & 0x7FFF], b = p.vram[(at + 8) & 0x7FFF], n = 7 - (x & 7);
-    return (a >> n & 1) | (a >> (n + 8) & 1) << 1 | (b >> n & 1) << 2 | (b >> (n + 8) & 1) << 3;
-  };
   int first = -1, n = 0;
   for (int i = 0; i < 128 && reads && n < Heading::kMost; ++i) {
     const auto& o = p.objects[i];
@@ -317,6 +322,7 @@ void window() {
 Marks marks;
 Hits hits;
 Falls falls;
+Caption caption;
 
 namespace {
 
@@ -394,6 +400,43 @@ void alone() {
 }
 
 bool shaded = false;
+
+// They are the first sprites, one after another, and they come down from the right until each one is in its place.
+void name() {
+  static struct { int seen, x, y, vx, vy; } last[Caption::kMost];
+  static int now_ = 0;
+  Caption& t = caption;
+  if (t.count) memset(t.sprite, 0, sizeof t.sprite);
+  t.count = 0;
+  ++now_;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (!reads || heading.any || io.bgMode != 1 || io.obj.baseSize || !io.obj.aboveEnable || io.displayDisable) return;
+  for (int i = 0; i < std::min(now.overlay, 128); ++i) {
+    const auto& o = p.objects[i];
+    if (!o.size || o.nameselect || o.palette != 2 || o.priority != 3 || o.hflip || o.vflip || o.character < 0xB0 || o.character & 0x11 ^ 0x10) continue;
+    if (t.count == Caption::kMost) break;
+    auto& l = t.all[t.count];
+    l.which = (o.character - 0xB0 >> 5) * 8 + (o.character >> 1 & 7);
+    if (l.which >= Caption::kMost) continue;
+    for (int y = 0; y < 16; ++y) {
+      l.is[y] = 0;
+      for (int x = 0; x < 16; ++x) l.is[y] |= (uint16_t)((pixel(o, x, y) == 1) << x);
+    }
+    if (!reads(&l.is, 1)) continue;
+    l.x = o.x >= 352 ? o.x - 512 : (int)o.x, l.y = (o.y >= 224 ? o.y - 256 : (int)o.y) - 1;
+    const uint32_t v = p.lightTable[io.displayBrightness][p.cgram[128 + o.palette * 16 + 1]];
+    l.color = (v & 0xff00) | (v & 0xff) << 16 | (v >> 16 & 0xff);
+    auto& was = last[l.which];
+    const bool there = was.seen == now_ - 1;
+    l.wx = there ? was.vx : 0, l.wy = there ? was.vy : 0;
+    l.vx = there ? l.x - was.x : 0, l.vy = there ? l.y - was.y : 0;
+    if (std::abs(l.vx) > 24 || std::abs(l.vy) > 24) l.vx = l.vy = l.wx = l.wy = 0;
+    was = {now_, l.x, l.y, l.vx, l.vy};
+    t.sprite[i] = true;
+    ++t.count;
+  }
+}
 
 void hit(bool big) {
   Hits& h = hits;
@@ -511,6 +554,7 @@ void begin(bool big) {
   mark();
   alone();
   hit(big);
+  name();
   look(big);
 }
 

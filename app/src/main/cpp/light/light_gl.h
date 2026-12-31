@@ -375,11 +375,12 @@ class Light {
         hitsAre_[n] = h.ten;
       }
       glBindFramebuffer(GL_FRAMEBUFFER, target);
-      glViewport((GLint)std::lround((h.x - 4 - back(h.vx, h.wx)) * kx), (GLint)std::lround((h.y - 4 - back(h.vy, h.wy)) * ky), (GLsizei)std::lround(16 * kx), (GLsizei)std::lround(16 * ky));
+      const float across = (float)h.ten->w / h.many, down = (float)h.ten->h;
+      glViewport((GLint)std::lround((h.x - h.left - back(h.vx, h.wx)) * kx), (GLint)std::lround((h.y - h.top - back(h.vy, h.wy)) * ky), (GLsizei)std::lround(across * kx), (GLsizei)std::lround(down * ky));
       glUseProgram(p);
       bind(0, hits_[n].tex[0], p, "drawn");
-      glUniform2f(where(p, "area"), 16 * kx, 16 * ky);
-      glUniform4f(where(p, "part"), h.what / 10.f, 0, .1f, 1);
+      glUniform2f(where(p, "area"), across * kx, down * ky);
+      glUniform4f(where(p, "part"), (float)h.what / h.many, 0, 1.f / h.many, 1);
       triangle();
     }
     glDisable(GL_BLEND);

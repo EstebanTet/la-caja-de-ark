@@ -50,6 +50,7 @@
 #include "ark_words.h"
 #include "ark_tell.h"
 #include "ark_type.h"
+#include "ark_caption.h"
 #include "ark_count.h"
 #include "ark_quill.h"
 #include "play_tools.h"
@@ -1133,6 +1134,10 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
           one.vx = (float)h.vx, one.vy = (float)h.vy, one.wx = (float)h.wx, one.wy = (float)h.wy;
           m.hits.push_back(one);
         }
+      }
+      if (ark_wide::caption.count && tags && g_face) {
+        static ark::Caption caption;
+        caption.draw(m.hits, ark_wide::caption, ark::Game(g_rom, dsnes_wram()).place(), (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
       }
       if (ark_wide::marks.on && tags) {
         static ark::Count count;

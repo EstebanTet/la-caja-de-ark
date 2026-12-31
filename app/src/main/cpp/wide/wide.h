@@ -92,6 +92,19 @@ struct Hits {
   bool sprite[128] = {};  // those that are not drawn
 };
 extern Hits hits;
+/// The name of a place, that comes down letter by letter when one gets there: sprites as well.
+struct Caption {
+  static constexpr int kMost = 24;
+  int count = 0;
+  struct Letter {
+    uint16_t is[16];              // what is written of it, the first point in the lowest bit
+    int which = 0, x = 0, y = 0;  // which of the name, and its corner, in points of the console
+    int vx = 0, vy = 0, wx = 0, wy = 0;
+    uint32_t color = 0;
+  } all[kMost];
+  bool sprite[128] = {};  // those that are not drawn
+};
+extern Caption caption;
 /// The black ovals below who is in the air, that are sprites too: with a soft shadow instead they are not drawn.
 struct Falls {
   static constexpr int kMost = 8;

@@ -55,6 +55,8 @@ que dar la imagen de la consola, punto por punto.
 
 Los números y rótulos de encima de la escena (vida, nivel) se quitan igual y los escribe `ark_count.h` con la letra elegida. También los de los golpes, que son sprites (casillas 0x40-0x49): su color es el 14 de su paleta.
 
+El nombre del sitio al llegar son también sprites, uno por letra (casillas 0xB0-0xBE, paleta 2, prioridad 3; el juego no pasa de ocho letras). `ark_caption.h` los dibuja por el mismo camino que los golpes: cada letra cae como en el juego, pero acaba donde la pide su palabra, y para eso mira el nombre entero en $10806.
+
 ### Los demás
 
 `assets/gente/` lleva a la gente y los animales: 1304 dibujos en láminas de 2048 y `gente.bin`, que dice a qué paso de qué actor

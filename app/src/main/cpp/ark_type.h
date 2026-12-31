@@ -184,6 +184,14 @@ class Type {
     return write(said, face, 256, 24, false);
   }
 
+  /// Those letters apart, dark all round them, one in each 24 x 28 points: the first line of the game is at the 6, and the pen at the 4.
+  static constexpr int kApartW = Face::kW / 4, kApartH = Face::kH / 4;
+  static std::shared_ptr<const Points> apart(const std::vector<int>& codes, uint32_t color, const Face& face) {
+    std::vector<One> said;
+    for (size_t i = 0; i < codes.size(); ++i) said.push_back({codes[i], (int)i * kApartW, Face::kTop / 4, color, ((int)i * kApartW + Face::kLeft / 4) * 64});
+    return write(said, face, (int)codes.size() * kApartW, kApartH, false, false, true);
+  }
+
   /// With the codes of the game.
   static std::vector<int> spell(const char* text) {
     std::vector<int> out;
@@ -360,7 +368,7 @@ class Type {
     return i > 1 && shapes_[said[i - 1].code].cuts && said[i - 1].cell - said[i - 2].cell < kCell + 4 && said[i - 2].y == said[i - 1].y && shapes_[said[i].code].small;
   }
 
-  static std::shared_ptr<const Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper, bool menu = false) {
+  static std::shared_ptr<const Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper, bool menu = false, bool round = false) {
     const int across = w * 4, down = h * 4;
     auto out = std::make_shared<Points>((size_t)across * down, 0);
     std::vector<std::pair<int, int>> pens;
@@ -394,7 +402,11 @@ class Type {
         }
       }
     };
-    if (!paper) for (int d = 1; d <= 3; ++d) put(d, d, true);
+    if (round) {
+      for (int dy = -3; dy <= 3; ++dy) for (int dx = -3; dx <= 3; ++dx) if (dx * dx + dy * dy <= 10) put(dx, dy, true);
+    } else if (!paper) {
+      for (int d = 1; d <= 3; ++d) put(d, d, true);
+    }
     put(0, 0, false);
     return out;
   }
