@@ -1,6 +1,7 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
 #include "../light/pace.h"
+#include "../light/crowd.h"
 #include "../light/figures.h"
 #include "../light/redrawn.h"
 #include "../ark_balance.h"
@@ -477,6 +478,66 @@ static void finding(const char* file) {
   if (found * 100 < steps * 97 || right * 100 < steps * 90) std::printf("finding: %d and %d right of %d\n", found, right, steps), std::exit(1);
 }
 
+// The others: each drawing as the game would put it, both ways, whole and with a part out of the picture, behind somebody else.
+static void crowding(const char* file) {
+  std::ifstream f(file, std::ios::binary), l("../../assets/gente/gente.bin", std::ios::binary), m("app/src/main/assets/gente/gente.bin", std::ios::binary), n("../assets/gente/gente.bin", std::ios::binary);
+  const ark::Bytes data((std::istreambuf_iterator<char>(f)), {});
+  std::istream& from = l ? (std::istream&)l : m ? (std::istream&)m : (std::istream&)n;
+  const std::vector<uint8_t> list((std::istreambuf_iterator<char>(from)), {});
+  const ark::Rom rom(data.data(), data.size());
+  if (!rom.ok()) return;
+  const ark::Actors actors(rom);
+  ark_light::Crowd all;
+  all.read(std::vector<uint8_t>(list.begin(), list.begin() + list.size() / 2));  // cut short: nothing
+  if (all.learn(actors, 9) || all.ready()) std::puts("crowding: half a list"), std::exit(1);
+  all.read(list);
+  while (all.learn(actors, 50)) {}
+  if (!all.ready()) std::puts("crowding: nothing is ready"), std::exit(1);
+  std::vector<uint16_t> video(0x8000);
+  const int many = list[4] | list[5] << 8, steps = list[6] | list[7] << 8;
+  int right = 0, cut = 0, tried = 0, parted = 0;
+  for (int i = 0; i < steps; i += 3) {
+    const uint8_t* s = &list[8 + many * 18 + i * 14];
+    const int at = s[2] | s[3] << 8, figure = s[4] | s[5] << 8, flip = i & 1;
+    ark::Bytes tiles;
+    const ark::Bytes p = actors.pieces(s[0] | s[1] << 8, &tiles);
+    const int count = p[at + 16];
+    if (count > 60) continue;
+    uint16_t colors[256] = {};
+    uint32_t his[16];
+    actors.colors(s[0] | s[1] << 8, his);
+    for (int c = 0; c < 16; ++c) colors[128 + c] = (uint16_t)((his[c] & 255) >> 4 | (his[c] >> 8 & 255) >> 4 << 5 | (his[c] >> 16 & 255) >> 4 << 10);  // at night
+    for (int out = 0; out < 2; ++out) {
+      ark_wide::Sprite who[128];
+      for (auto& w : who) w.y = 240;
+      who[0].y = 50, who[0].look = 0x1FF;
+      int k = 0;
+      for (int q = 0; q < count; ++q) {
+        const uint8_t* e = &p[at + 17 + 7 * q];
+        const int look = e[5] | e[6] << 8, x = (out ? -43 : 100) + e[1 + flip] - p[at + flip];
+        if (x + (e[0] ? 16 : 8) <= -43) continue;  // the game leaves it out
+        auto& w = who[3 + k];
+        w.x = (uint16_t)(x & 511), w.y = (uint16_t)((100 + e[3] - p[at + 2]) & 255);
+        w.big = e[0] != 0, w.hflip = (look >> 14 & 1) ^ flip, w.vflip = look >> 15 & 1;
+        w.look = (uint16_t)((k & 7) * 2 | (k >> 3) * 32);
+        for (int t = 0; t < (w.big ? 4 : 1); ++t) {
+          for (int b = 0; b < 16; ++b) {
+            const size_t o = ((look & 0x1FF) + (t & 1) + (t >> 1) * 16) * 32 + 2 * b;
+            video[((w.look + (t & 1) + (t >> 1) * 16) * 16 + b) & 0x7FFF] = o + 1 < tiles.size() ? tiles[o] | tiles[o + 1] << 8 : 0;
+          }
+        }
+        ++k;
+      }
+      if (!k || (out && k == count)) continue;
+      ark_wide::Found is[4];
+      const int found = all.find(who, video.data(), colors, 0, 0x1000, 0, 128, 128, 342, is, 4);
+      ++(out ? parted : tried);
+      if (found == 1 && is[0].from == 3 && is[0].to == 3 + k && (out || is[0].figure == figure)) ++(out ? cut : right);
+    }
+  }
+  if (right * 100 < tried * 97 || cut * 100 < parted * 95) std::printf("crowding: %d right of %d, and %d of %d in part\n", right, tried, cut, parted), std::exit(1);
+}
+
 int main(int n, char** a) {
   pace();
   climbing();
@@ -484,6 +545,6 @@ int main(int n, char** a) {
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), finding(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), finding(a[i]), crowding(a[i]);
   std::puts("ok");
 }

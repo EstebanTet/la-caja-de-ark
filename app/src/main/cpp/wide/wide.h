@@ -130,7 +130,7 @@ struct Sprite {
 /// Ark among them, and the drawing that goes in his place (light/figures.h).
 struct Found {
   int from = 0, to = 0;  // his sprites
-  int figure = 0;
+  int figure = 0, step = 0;
   bool mirrored = false;
   bool stays = false;  // nobody draws him: he stays in the picture
   int standsX = 0, standsY = 0;    // the point of him that all his drawings share, in points of the console: where he is, also in the air
@@ -153,9 +153,18 @@ struct Hero {
   uint8_t how[224][kView];  // and how much there is of him: 128, all
   uint32_t was[224][kView];  // what the console would have drawn of him, with a 5 in the top byte; 0, nothing
 };
-extern Hero hero;
+/// Ark is the first one, although he may not be on; then, the others, as they are in the list of sprites.
+constexpr int kHeroes = 24;
+extern Hero heroes[kHeroes];
+extern Hero& hero;
+extern int crowd;            // how many of [heroes] there are, 1 at least
+extern bool played;          // some of them is on
+extern uint8_t owner[128];   // of each sprite, 1 + which of them, if it is not in the picture
 /// Who finds him; none: he stays in the picture. Emulation thread.
 void draws(Hero::Find find);
+/// And the others: up to [most] from the sprite [first] on, without those of Ark, [from] to [to]. The picture has [columns].
+using Others = int (*)(const Sprite* sprites, const uint16_t* video, const uint16_t* cgram, unsigned base, unsigned base2, int first, int from, int to, int columns, Found* out, int most);
+void drawsOthers(Others find);
 
 }  // namespace ark_wide
 

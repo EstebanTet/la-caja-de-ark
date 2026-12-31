@@ -135,6 +135,15 @@ class Actors {
            std::to_string(rom_.bcd(a + 13, 2) % 1000);
   }
 
+  /// What an actor is made of: where its pieces go, and in [tiles], what they are.
+  Bytes pieces(int set, Bytes* tiles) const { return load(set, tiles); }
+  /// Its sixteen colours, R in the low byte.
+  bool colors(int set, uint32_t* out) const {
+    if (set < 0 || set >= (int)sets_.size() || !sets_[set].colors) return false;
+    for (int i = 0; i < 16; ++i) out[i] = Rom::rgb(rom_.word(sets_[set].colors + 2 * i));
+    return true;
+  }
+
  private:
   struct Set {
     uint32_t frames = 0, colors = 0, tiles = 0;

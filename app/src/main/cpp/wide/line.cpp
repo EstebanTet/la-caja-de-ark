@@ -347,8 +347,9 @@ auto PPU::Line::render(bool fieldID) -> void {
                 (256 + 2 * ppu.widescreen())*scale*offset, ppu.widescreen());
   }
 
-  if(int row = int(this->y) - 1; ark_wide::hero.on && row >= ark_wide::hero.top && row < ark_wide::hero.bottom && scale == 1) {  //ark_wide
-    auto& h = ark_wide::hero;
+  for(int row = int(this->y) - 1, i = 0; ark_wide::played && scale == 1 && i < ark_wide::crowd; i++) {  //ark_wide
+    auto& h = ark_wide::heroes[i];
+    if(!h.on || row < h.top || row >= h.bottom) continue;
     const auto& his = ppufast.objects[h.found.from];
     const uint8 source = his.palette < 4 ? Source::OBJ1 : Source::OBJ2, priority = io.obj.priority[his.priority & 3];
     const int margin = ppufast.widescreen(), first = margin ? margin - ark_wide::now.crop : 0;

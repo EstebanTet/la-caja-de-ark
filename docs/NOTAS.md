@@ -52,6 +52,14 @@ que dar la imagen de la consola, punto por punto.
 
 Los números y rótulos de encima de la escena (vida, nivel) se quitan igual y los escribe `ark_count.h` con la letra elegida. También los de los golpes, que son sprites (casillas 0x40-0x49): su color es el 14 de su paleta.
 
+### Los demás
+
+`assets/gente/` lleva a la gente y los animales: 1304 dibujos en láminas de 2048 y `gente.bin`, que dice a qué paso de qué actor
+corresponde cada uno. Del cartucho no hay nada: piezas, dibujos y colores se leen de él al abrirlo (`light/crowd.h`, 8 actores por cuadro).
+Reconoce a cada uno por el dibujo de sus sprites, aunque una parte quede fuera de la imagen. Si dos solo se distinguen por la ropa
+(55 parejas de actores), decide por los colores que hay puestos; si el dibujo se pintó con otros, `kGuise` lo cambia de color.
+`ark_wide::heroes[0]` es Ark y el resto van detrás en `heroes[1..]`. `crowding()` en `ark_test.cpp` prueba los pasos en los dos idiomas.
+
 ## Escenarios redibujados
 
 `light/redrawn.h` cambia el fondo del juego por láminas pintadas (`assets/mundo/NN.webp`, 2048x2048: 32x32 bloques, cuatro

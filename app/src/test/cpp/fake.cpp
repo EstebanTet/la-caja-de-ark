@@ -60,6 +60,7 @@ CORE(void, setClimb)(JNIEnv*, jclass, jint how) { note("climb " + std::to_string
 CORE(void, setTelling)(JNIEnv*, jclass, jint speed, jboolean mute) { note("telling " + std::to_string(speed) + (mute ? " mute" : "")); }
 CORE(void, setPainted)(JNIEnv*, jclass, jboolean on) { note(on ? "painted" : "not painted"); }
 CORE(void, setSheets)(JNIEnv*, jclass, jbyteArray, jobjectArray) {}
+CORE(void, setCrowd)(JNIEnv* e, jclass, jbyteArray list, jobjectArray files) { note("crowd " + std::to_string(e->GetArrayLength(files))); }
 CORE(void, setHero)(JNIEnv* e, jclass, jbyteArray list, jobjectArray files) { note("hero " + std::to_string(e->GetArrayLength(files))); }
 CORE(void, setDressed)(JNIEnv*, jclass, jboolean on) { note(on ? "dressed" : "undressed"); }
 CORE(jint, lostPictures)(JNIEnv*, jclass) { return 0; }

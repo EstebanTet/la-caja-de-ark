@@ -60,6 +60,7 @@
 #ifdef DSNES_SHADERS
 #include <android/bitmap.h>
 #include <android/imagedecoder.h>
+#include "light/crowd.h"
 #include "light/guise.h"
 #include "light/painter.h"
 #endif
@@ -359,6 +360,8 @@ void savePicture(const std::string& statePath) {
   std::fclose(f);
 }
 
+uint32_t hiddenAt(int x, int y);
+
 void keepPicture(const uint8_t* data, unsigned width, unsigned height, size_t pitch) {
   static int wait = 0;
   if (--wait > 0 || width < 256 || height < 224 || g_pixelFormat != RETRO_PIXEL_FORMAT_XRGB8888) return;
@@ -368,7 +371,7 @@ void keepPicture(const uint8_t* data, unsigned width, unsigned height, size_t pi
   for (unsigned y = 0; y < 224; ++y) {
     const auto* row = reinterpret_cast<const uint32_t*>(data + y * times * pitch);
     for (unsigned x = 0; x < columns; ++x) {
-      const uint32_t own = times == 1 && ark_wide::hero.on && columns <= ark_wide::kView ? ark_wide::hero.was[y][x] : 0;
+      const uint32_t own = times == 1 && ark_wide::played && columns <= ark_wide::kView ? hiddenAt((int)x, (int)y) : 0;
       const uint32_t p = own ? own : row[x * times];
       g_lastPicture[y * columns + x] = (uint16_t)((p >> 8 & 0xf800) | (p >> 5 & 0x7e0) | (p >> 3 & 0x1f));
     }
@@ -834,12 +837,67 @@ struct Dresser {
   }
 };
 Dresser g_dresser;
+
+// And everybody else. Their sheets go after those of Ark.
+struct Village {
+  static constexpr int kBefore = 4;
+  std::mutex mutex;
+  std::vector<uint8_t> list;  // from here to [now], once
+  std::vector<std::shared_ptr<const std::vector<uint32_t>>> sheets;
+  ark_light::Crowd now;
+  std::unique_ptr<ark::Actors> actors;           // while there is something to learn
+  bool there = false;
+
+  void cartridge(const ark::Rom& rom) {
+    now.forget();
+    if (!there || !rom.ok()) return;
+    actors = std::make_unique<ark::Actors>(rom);
+  }
+  void service(const ark::Rom& rom) {
+    if (actors && !now.learn(*actors, 8)) actors = nullptr;
+    std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+    if (!lock || list.empty()) return;
+    now.read(list);
+    list.clear();
+    there = true;
+    cartridge(rom);
+  }
+  std::shared_ptr<const std::vector<uint32_t>> sheet(int n) {
+    std::lock_guard<std::mutex> lock(mutex);
+    return n >= 0 && n < (int)sheets.size() ? sheets[n] : nullptr;
+  }
+};
+Village g_village;
 std::atomic<bool> g_dressed{true};
 
 bool findArk(const ark_wide::Sprite* sprites, const uint16_t* video, unsigned base, unsigned base2, ark_wide::Found& out) {
   if (!g_dresser.ready || !dsnes_shader::ownsWindow()) return false;
   out.stays = !g_dressed || g_theme || !dsnes_shader::wantsTags();  // and even so where he is makes the motion smooth
   return g_dresser.now.find(sprites, video, base, base2, out);
+}
+
+int findOthers(const ark_wide::Sprite* sprites, const uint16_t* video, const uint16_t* cgram, unsigned base, unsigned base2, int first, int from, int to, int columns, ark_wide::Found* out, int most) {
+  if (!g_village.now.ready() || !g_dressed || g_theme || !dsnes_shader::ownsWindow() || !dsnes_shader::wantsTags()) return 0;
+  return g_village.now.find(sprites, video, cgram, base, base2, first, from, to, columns, out, most);
+}
+
+/// Those who are not in the picture, the ones behind first.
+std::vector<int> apart() {
+  std::vector<int> all;
+  for (int i = 0; i < ark_wide::crowd; ++i) if (ark_wide::heroes[i].on) all.push_back(i);
+  std::sort(all.begin(), all.end(), [](int a, int b) { return ark_wide::heroes[a].found.from > ark_wide::heroes[b].found.from; });
+  return all;
+}
+
+/// What the console would have there of one of them, 0 if nothing.
+uint32_t hiddenAt(int x, int y) {
+  uint32_t p = 0;
+  int first = 128;
+  for (int i = 0; i < ark_wide::crowd; ++i) {
+    const auto& h = ark_wide::heroes[i];
+    if (h.on && h.found.from < first && x >= h.left && x < h.right && y >= h.top && y < h.bottom && h.was[y][x]) p = h.was[y][x], first = h.found.from;
+  }
+  return p;
 }
 
 // What the light has to know of the picture that has just been made: [columns] wide, with [side] of them empty at each side.
@@ -924,9 +982,8 @@ void heading(ark_light::Moment& m, const ark_wide::Heading& h, int side) {
 }
 #endif
 
-/// Who draws the picture will not draw Ark: he goes where the console had him.
-void putArkBack(uint32_t* picture, unsigned line, unsigned side) {
-  const ark_wide::Hero& h = ark_wide::hero;
+/// Who draws the picture will not draw him: he goes where the console had him.
+void putArkBack(const ark_wide::Hero& h, uint32_t* picture, unsigned line, unsigned side) {
   for (int y = h.top; y < h.bottom; ++y) {
     for (int x = h.left; x < h.right; ++x) {
       const uint32_t p = h.was[y][x];
@@ -1016,7 +1073,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
 #endif
   }
 #ifdef DSNES_SHADERS
-  const bool hidden = ark_wide::hero.on && times == 1;
+  const bool hidden = ark_wide::played && times == 1;
   {
     std::lock_guard<std::mutex> lock(g_windowMutex);
     if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
@@ -1024,13 +1081,23 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
       else if (said.on) putBack(picture.data(), line, side, times);
       if (hidden) {
-        if (tags) {
-          std::lock_guard<std::mutex> hold(g_dresser.mutex);
-          m.guise = ark_light::guise(ark_wide::hero, g_dresser.now, g_dresser.his, g_dresser.sheets, ark_wide::now.margin - ark_wide::now.crop, (int)side, (int)line, m);
-        }
-        if (!m.guise) {
-          putArkBack(picture.data(), line, side);
-          const auto& h = ark_wide::hero;
+        for (const int i : apart()) {
+          const auto& h = ark_wide::heroes[i];
+          std::shared_ptr<const ark_light::Guise> g;
+          const int first = ark_wide::now.margin - ark_wide::now.crop;
+          if (tags && !i) {
+            std::lock_guard<std::mutex> hold(g_dresser.mutex);
+            g = ark_light::guise(h, g_dresser.now.figure(h.found.figure), nullptr, g_dresser.his, g_dresser.sheets, 0, first, (int)side, (int)line, m);
+          } else if (tags) {
+            const auto& v = g_village;
+            std::lock_guard<std::mutex> hold(g_village.mutex);
+            g = ark_light::guise(h, v.now.figure(h.found.figure), v.now.painted(h.found.figure), v.now.worn(h.found.step), v.sheets, Village::kBefore, first, (int)side, (int)line, m);
+          }
+          if (g) {
+            m.guises.push_back(g);
+            continue;
+          }
+          putArkBack(h, picture.data(), line, side);
           for (int y = h.top; h.moves && !m.actors.empty() && y < h.bottom; ++y) {
             for (int x = h.left; x < h.right; ++x) if (h.was[y][x]) m.actors[((size_t)y * line + side + x) * 2] = h.vx, m.actors[((size_t)y * line + side + x) * 2 + 1] = h.vy;
           }
@@ -1093,7 +1160,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       return;
     }
   }
-  if (hidden) putArkBack(picture.data(), line, side);
+  if (hidden) for (const int i : apart()) putArkBack(ark_wide::heroes[i], picture.data(), line, side);
 #endif
   if (said.on) putBack(picture.data(), line, side, times);
   g_presenter.submit(line, height);
@@ -1369,6 +1436,7 @@ void emuThread(std::string romPath) {
 #ifdef DSNES_SHADERS
   g_dresser.cartridge(g_rom);
   ark_wide::draws(findArk);
+  ark_wide::drawsOthers(findOthers);
   ark_wide::headings([](const uint16_t rows[][16], int count) { return g_face && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() && readsTitle(rows, count); });
 #endif
   bool wasPaused = false;
@@ -1389,6 +1457,7 @@ void emuThread(std::string romPath) {
   g_type.learn(g_rom);
 #ifdef DSNES_SHADERS
   g_painter.cartridge(g_romCopy.data(), g_romCopy.size());
+  g_village.cartridge(g_rom);
 #endif
   g_lookNow = -1;
   changeLook();
@@ -1406,6 +1475,7 @@ void emuThread(std::string romPath) {
   while (g_running) {
 #ifdef DSNES_SHADERS
     g_dresser.service(g_rom);
+    g_village.service(g_rom);
     ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
 #endif
@@ -1788,13 +1858,11 @@ Java_com_lacajadeark_Core_setSheets(JNIEnv* env, jclass, jbyteArray keys, jobjec
 #endif
 }
 
-/// Ark painted again, see light/figures.h: the list, and the pictures of its sheets.
-JNIEXPORT void JNICALL
-Java_com_lacajadeark_Core_setHero(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
 #ifdef DSNES_SHADERS
-  if (g_dresser.sheet(0)) return;  // they are always the same
-  std::vector<uint8_t> l((size_t)env->GetArrayLength(list));
-  env->GetByteArrayRegion(list, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
+}  // extern "C"
+namespace {
+/// The pictures of some sheets, none if one of them cannot be read.
+std::vector<std::shared_ptr<const std::vector<uint32_t>>> openSheets(JNIEnv* env, jobjectArray files) {
   std::vector<std::shared_ptr<const std::vector<uint32_t>>> all;
   for (jsize i = 0; i < env->GetArrayLength(files); ++i) {
     const auto one = (jbyteArray)env->GetObjectArrayElement(files, i);
@@ -1802,15 +1870,50 @@ Java_com_lacajadeark_Core_setHero(JNIEnv* env, jclass, jbyteArray list, jobjectA
     env->GetByteArrayRegion(one, 0, (jsize)file.size(), reinterpret_cast<jbyte*>(file.data()));
     env->DeleteLocalRef(one);
     auto points = openPicture(file);
-    if (points.empty()) return;
+    if (points.empty()) return {};
     all.push_back(std::make_shared<const std::vector<uint32_t>>(std::move(points)));
   }
+  return all;
+}
+
+std::shared_ptr<const std::vector<uint32_t>> sheetOf(int n) { return n < Village::kBefore ? g_dresser.sheet(n) : g_village.sheet(n - Village::kBefore); }
+}  // namespace
+extern "C" {
+#endif
+
+/// Ark painted again, see light/figures.h: the list, and the pictures of its sheets.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setHero(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
+#ifdef DSNES_SHADERS
+  if (g_dresser.sheet(0)) return;  // they are always the same
+  std::vector<uint8_t> l((size_t)env->GetArrayLength(list));
+  env->GetByteArrayRegion(list, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
+  auto all = openSheets(env, files);
+  if (all.empty()) return;
   {
     std::lock_guard<std::mutex> lock(g_dresser.mutex);
     g_dresser.sheets = std::move(all);
     g_dresser.list = std::move(l);
   }
-  dsnes_shader::setGuises([](int n) { return g_dresser.sheet(n); });
+  dsnes_shader::setGuises(sheetOf);
+#endif
+}
+
+/// The same, with everybody else (light/crowd.h).
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setCrowd(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
+#ifdef DSNES_SHADERS
+  if (g_village.sheet(0)) return;  // they are always the same
+  auto all = openSheets(env, files);
+  if (all.empty()) return;
+  std::vector<uint8_t> l((size_t)env->GetArrayLength(list));
+  env->GetByteArrayRegion(list, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
+  {
+    std::lock_guard<std::mutex> lock(g_village.mutex);
+    g_village.sheets = std::move(all);
+    g_village.list = std::move(l);
+  }
+  dsnes_shader::setGuises(sheetOf);
 #endif
 }
 

@@ -70,7 +70,8 @@ int main(int n, char** v) {
     std::vector<std::string> names;
     std::stringstream all(a);
     for (std::string s; std::getline(all, s, ',');) names.push_back(s);
-    light.guises([names, file](int i) {
+    light.guises([names, file](int i) -> std::shared_ptr<const std::vector<uint32_t>> {
+      if (i >= (int)names.size() || names[i].empty()) return nullptr;
       const std::string b = file(names[i]);
       return std::make_shared<const std::vector<uint32_t>>((const uint32_t*)b.data(), (const uint32_t*)b.data() + b.size() / 4);
     });
@@ -97,12 +98,13 @@ int main(int n, char** v) {
     }
     std::ifstream glows(std::string(v[i]) + ".luces");  // x, y y clase de cada bloque que da luz
     for (int x, y, what; glows >> x >> y >> what;) m.glows.push_back({(int16_t)x, (int16_t)y, (uint8_t)what});
-    if (std::ifstream his(std::string(v[i]) + ".ark", std::ios::binary); his) {  // Ark vuelto a dibujar: lo que hay en Guise, y ARK_HEROE=<lámina 0 en RGBA>,<lámina 1>
+    if (std::ifstream his(std::string(v[i]) + ".ark", std::ios::binary); his) {  // los vueltos a dibujar, los de detrás primero: lo que hay en Guise, y ARK_HEROE=<lámina 0 en RGBA>,<lámina 1>...
+      for (int is[14]; his.read(reinterpret_cast<char*>(is), sizeof is);) {
       auto g = std::make_shared<Guise>();
-      int is[14];
-      his.read(reinterpret_cast<char*>(is), sizeof is);
       his.read(reinterpret_cast<char*>(g->gain), 12);
       his.read(reinterpret_cast<char*>(g->add), 12);
+      g->other = is[9];
+      if (g->other) his.read(reinterpret_cast<char*>(g->painted), 180), his.read(reinterpret_cast<char*>(g->wears), 180);
       g->sheet = is[0], g->from[0] = is[1], g->from[1] = is[2], g->w = is[3], g->h = is[4], g->x = is[5], g->y = is[6];
       g->mirrored = is[7], g->less = is[8], g->left = is[10], g->top = is[11], g->columns = is[12], g->rows = is[13];
       g->seen.resize((size_t)g->columns * g->rows);
@@ -111,7 +113,8 @@ int main(int n, char** v) {
       g->how.resize(g->seen.size());
       his.read(reinterpret_cast<char*>(g->how.data()), g->how.size() * 4);
       his.read(reinterpret_cast<char*>(g->covers.data()), g->covers.size());
-      m.guise = g;
+      m.guises.push_back(g);
+      }
     }
     if (std::ifstream blows(std::string(v[i]) + ".golpes", std::ios::binary); blows) {  // cuántos, y de cada uno cifra, x, y; y las diez cifras
       auto o = std::make_shared<Over>();

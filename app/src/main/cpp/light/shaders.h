@@ -93,6 +93,8 @@ uniform vec4 box;     // the points round it
 uniform int mirrored;
 uniform vec3 gain, add;
 uniform float sign;
+uniform int other;
+uniform vec3 painted[15], wears[15];
 out vec4 to;
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy), p = q - place.xy;
@@ -101,7 +103,19 @@ void main() {
   if (mirrored == 1) p.x = place.z - 1 - p.x;
   vec4 c = texelFetch(sheet, from + p, 0);
   if (c.a == 0.) return;
-  vec2 at = ((vec2(q) + .5) * .25 - box.xy) / box.zw;
+  if (other == 1) {
+    vec3 more = vec3(0.);
+    float all = 0.;
+    for (int i = 0; i < 15; ++i) {
+      vec3 e = c.rgb - painted[i];
+      float w = 1. / (dot(e, e) + .0015);
+      w *= w * w;
+      more += (wears[i] - painted[i]) * w;
+      all += w;
+    }
+    c.rgb = clamp(c.rgb + more / all, 0., 1.);
+  }
+  vec2 at = clamp((vec2(q) + .5) * .25 - box.xy, vec2(.5), box.zw - .5) / vec2(textureSize(seen, 0));
   vec4 s = texture(seen, at);
   float much = c.a * smoothstep(.3, .7, s.a);
   vec3 d = clamp(c.rgb * gain + add, 0., 1.) * (texture(how, at).r * 255. / 128.) + sign * s.rgb;

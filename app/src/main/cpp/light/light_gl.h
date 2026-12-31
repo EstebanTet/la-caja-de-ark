@@ -43,18 +43,20 @@ class Light {
     if (t == 1) {
       enlarge(source_, twice_, layer_, drawn_);
       if (m.dress) dress(*m.dress);
-      if (m.guise) guise(*m.guise);
+      guises(m.guises);
     } else {
       pass(drawn_, kAsItIsAt, {&source_});
     }
     take(m.words);
-    if (m.guise && t == 1) {  // he is there, although not in the picture
-      const Guise& g = *m.guise;
+    if (!m.guises.empty() && t == 1) {  // they are there, although not in the picture
       withHim_.assign(picture, picture + (size_t)w * h);
-      for (int y = 0; y < g.rows; ++y) {
-        for (int x = 0; x < g.columns; ++x) {
-          uint32_t& p = withHim_[(size_t)(g.top + y) * w + g.left + x];
-          if (g.covers[(size_t)y * g.columns + x]) p = (p & 0xffffff) | 5u << 24;
+      for (const auto& one : m.guises) {
+        const Guise& g = *one;
+        for (int y = 0; y < g.rows; ++y) {
+          for (int x = 0; x < g.columns; ++x) {
+            uint32_t& p = withHim_[(size_t)(g.top + y) * w + g.left + x];
+            if (g.covers[(size_t)y * g.columns + x]) p = (p & 0xffffff) | 5u << 24;
+          }
         }
       }
       picture = withHim_.data();
@@ -80,7 +82,7 @@ class Light {
   /// Whoever has the sheets: the points of one, 2048 x 2048, or nothing if it is not there yet.
   using Sheets = std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>;
   void sheets(Sheets from) { sheetsFrom_ = std::move(from); }
-  /// The same, with those of Ark.
+  /// The same, with those of Ark and of the others.
   void guises(Sheets from) { guisesFrom_ = std::move(from); }
 
   /// Whether there is anything to see between the picture before and the last one.
@@ -110,7 +112,7 @@ class Light {
     said_ = Words();
     marksAre_[0] = marksAre_[1] = marksAre_[2] = marksAre_[3] = hitsAre_[0] = hitsAre_[1] = nullptr;
     std::fill(sheetIs_, sheetIs_ + 4, -1);
-    guiseIs_[0] = guiseIs_[1] = guiseIs_[2] = guiseIs_[3] = false;
+    std::fill(guiseIs_, guiseIs_ + kGuises, false);
     state_ = 0;
   }
 
@@ -266,11 +268,15 @@ class Light {
   };
 
   std::vector<Target*> all() {
-    return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
+    std::vector<Target*> most = {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
             &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
-            &seen_, &how_, &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1], &guise_[0], &guise_[1], &guise_[2], &guise_[3]};
+            &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1]};
+    for (Target& t : guise_) most.push_back(&t);
+    for (Target& t : seen_) most.push_back(&t);
+    for (Target& t : how_) most.push_back(&t);
+    return most;
   }
 
   /// Four times as big: twice by its neighbours, and the network over that.
@@ -368,8 +374,16 @@ class Light {
     glDisable(GL_BLEND);
   }
 
-  void guise(const Guise& g) {
-    if (g.sheet < 0 || g.sheet > 3 || g.columns < 1 || g.rows < 1) return;
+  // Each one is drawn apart, and only the piece where he is goes back to the picture: there may be a whole village.
+  void guises(const std::vector<std::shared_ptr<const Guise>>& all) {
+    glEnable(GL_SCISSOR_TEST);
+    int n = 0;
+    for (const auto& g : all) if (g && n < kDressers) guise(*g, n++);
+    glDisable(GL_SCISSOR_TEST);
+  }
+
+  void guise(const Guise& g, int n) {
+    if (g.sheet < 0 || g.sheet >= kGuises || g.columns < 1 || g.rows < 1) return;
     Target& t = guise_[g.sheet];
     if (!guiseIs_[g.sheet]) {
       const auto points = guisesFrom_ ? guisesFrom_(g.sheet) : nullptr;
@@ -378,15 +392,22 @@ class Light {
       load(t, 2048, 2048, points->data());
       guiseIs_[g.sheet] = true;
     }
-    if (seen_.w != (unsigned)g.columns || seen_.h != (unsigned)g.rows) make(seen_, g.columns, g.rows, false, true), make(how_, g.columns, g.rows, false, true);
-    load(seen_, g.columns, g.rows, g.seen.data());
-    load(how_, g.columns, g.rows, g.how.data());
+    const int left = std::max(g.x, 0), top = std::max(g.y, 0), right = std::min(g.x + g.w, (int)drawn_.w), bottom = std::min(g.y + g.h, (int)drawn_.h);
+    if (left >= right || top >= bottom) return;
+    Target &seen = seen_[n], &how = how_[n];
+    if (seen.w < (unsigned)g.columns || seen.h < (unsigned)g.rows) {
+      const unsigned w = std::max(seen.w, (g.columns + 31u) & ~31u), h = std::max(seen.h, (g.rows + 31u) & ~31u);
+      make(seen, w, h, false, true), make(how, w, h, false, true);
+    }
+    load(seen, g.columns, g.rows, g.seen.data());
+    load(how, g.columns, g.rows, g.how.data());
     const GLuint p = program_[kGuiseAt];
     use(p, dressed_);
+    glScissor(left, top, right - left, bottom - top);
     bind(0, drawn_.tex[0], p, "drawn");
     bind(1, t.tex[0], p, "sheet");
-    bind(2, seen_.tex[0], p, "seen");
-    bind(3, how_.tex[0], p, "how");
+    bind(2, seen.tex[0], p, "seen");
+    bind(3, how.tex[0], p, "how");
     glUniform4i(where(p, "place"), g.x, g.y, g.w, g.h);
     glUniform2i(where(p, "from"), g.from[0], g.from[1]);
     glUniform4f(where(p, "box"), g.left, g.top, g.columns, g.rows);
@@ -394,8 +415,12 @@ class Light {
     glUniform3f(where(p, "gain"), g.gain[0], g.gain[1], g.gain[2]);
     glUniform3f(where(p, "add"), g.add[0], g.add[1], g.add[2]);
     glUniform1f(where(p, "sign"), g.less ? -1.f : 1.f);
+    glUniform1i(where(p, "other"), g.other);
+    if (g.other) glUniform3fv(where(p, "painted"), 15, g.painted), glUniform3fv(where(p, "wears"), 15, g.wears);
     triangle();
-    std::swap(drawn_, dressed_);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, dressed_.fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawn_.fbo);
+    glBlitFramebuffer(left, top, right, bottom, left, top, right, bottom, GL_COLOR_BUFFER_BIT, GL_NEAREST);
   }
 
   // The words change only now and then: a letter more, another page.
@@ -694,12 +719,14 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target dressed_, cells_, more_, sheet_[4], seen_, how_, marks_[4], hits_[2], guise_[4];
+  Target dressed_, cells_, more_, sheet_[4], marks_[4], hits_[2];
+  static constexpr int kGuises = 12, kDressers = 24;  // sheets, and who can be seen at once
+  Target guise_[kGuises], seen_[kDressers], how_[kDressers];
   std::shared_ptr<const Over> hitsAre_[2];
   int hitsNext_ = 0;
   std::shared_ptr<const Over> marksAre_[4];
   int sheetIs_[4] = {-1, -1, -1, -1};
-  bool guiseIs_[4] = {};
+  bool guiseIs_[kGuises] = {};
   std::vector<uint32_t> withHim_;
   Sheets sheetsFrom_, guisesFrom_;
   Target lit_, less_[2], softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;

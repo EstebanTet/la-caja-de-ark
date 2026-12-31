@@ -87,6 +87,7 @@ object Core : Game, Sound {
     @JvmStatic external fun setPainted(on: Boolean)
     /** Ark painted again: which of his drawings is each one, and their sheets. */
     @JvmStatic external fun setHero(list: ByteArray, files: Array<ByteArray>)
+    @JvmStatic external fun setCrowd(list: ByteArray, files: Array<ByteArray>)
     @JvmStatic external fun setDressed(on: Boolean)
     /** The colours of the windows and of what is said, see [WindowColor] and [Writing]. */
     @JvmStatic external fun setWindows(kind: Int, from: Int, to: Int, menuFrom: Int, menuTo: Int, ink: Int)

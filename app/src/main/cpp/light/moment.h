@@ -32,12 +32,14 @@ struct Dress {
   std::vector<uint32_t> more;      // what the console adds to it, 128 being nothing
 };
 
-/// Another drawing of Ark, that goes over a picture where he is not (guise.h). It is in quarters of a point.
+/// Another drawing of Ark, or of somebody else, that goes over a picture where he is not (guise.h). It is in quarters of a point.
 struct Guise {
   int sheet = 0, from[2] = {}, w = 0, h = 0;  // where it is in its sheet
   int x = 0, y = 0;                           // where it goes in the picture
   bool mirrored = false, less = false;
   float gain[3] = {1, 1, 1}, add[3] = {};     // how the game shows its colours now
+  bool other = false;                         // before that, those of [painted] become those of [wears]
+  float painted[45] = {}, wears[45] = {};
   int left = 0, top = 0, columns = 0, rows = 0;  // the points of the picture round it
   std::vector<uint32_t> seen;                 // for each: what the console adds to him, and 255, or 0 where something is in front
   std::vector<uint32_t> how;                  // and how much there is of him, 128 being all
@@ -75,7 +77,7 @@ struct Moment {
   std::vector<Glow> glows;
   Words words;
   std::shared_ptr<const Dress> dress;
-  std::shared_ptr<const Guise> guise;
+  std::vector<std::shared_ptr<const Guise>> guises;  // the last ones, over the others
   std::shared_ptr<const Over> marks;
   std::shared_ptr<const Over> board, title, quill;  // of the screen of what is saved
   std::vector<Hit> hits;

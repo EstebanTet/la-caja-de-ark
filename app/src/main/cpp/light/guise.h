@@ -1,4 +1,4 @@
-// Ark as somebody has painted him again, over a picture where the console has not drawn him (wide/wide.h, Hero).
+// Ark, or somebody else, as he has been painted again, over a picture where the console has not drawn him (wide/wide.h, Hero).
 #pragma once
 
 #include <algorithm>
@@ -14,7 +14,7 @@ namespace ark_light {
 
 /// The colours of Ark now, as those of the cartridge by [gain] and with [add] more (0-1): a night, a blow, a flash. False
 /// if it is not that: they are others.
-inline bool tint(const uint32_t* his, const uint32_t* now, float* gain, float* add) {
+inline bool tint(const uint32_t* his, const uint32_t* now, float* gain, float* add, float most = .07f) {
   float off = 0;
   for (int c = 0; c < 3; ++c) {
     const int from = 16 - 8 * c;  // the picture of the console begins with the blue
@@ -31,19 +31,35 @@ inline bool tint(const uint32_t* his, const uint32_t* now, float* gain, float* a
       off += e * e;
     }
   }
-  return off / 45 < .07f * .07f;
+  return off / 45 < most * most;
 }
 
+/// Whose colours a drawing was painted with is not always who wears it: the same person with other clothes.
+/// [as]: those it was painted with, [his]: those he has in the cartridge, R in the low byte, and [now], as the console has them.
+inline bool wears(const uint32_t* as, const uint32_t* his, const uint32_t* now, Guise& g) {
+  if (std::equal(as + 1, as + 16, his + 1) && tint(his, now, g.gain, g.add)) return true;
+  const bool known = tint(his, now, g.gain, g.add, .04f);
+  if (!known) std::fill(g.gain, g.gain + 3, 1.f), std::fill(g.add, g.add + 3, 0.f);
+  g.other = true;
+  for (int i = 1; i < 16; ++i) {
+    for (int c = 0; c < 3; ++c) {
+      g.painted[(i - 1) * 3 + c] = (as[i] >> 8 * c & 255) / 255.f;
+      g.wears[(i - 1) * 3 + c] = (known ? his[i] >> 8 * c & 255 : now[i] >> (16 - 8 * c) & 255) / 255.f;
+    }
+  }
+  return true;
+}
+
+/// [f]: his drawing. [painted]: null if they are [his]. [before]: how many sheets there are before those of [sheets].
 /// [side]: columns of the picture before the first one of the console's. [sheets]: the points of each one, 2048 x 2048.
 /// The points of [m.actors] that the new drawing covers go where he goes.
-inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures& all, const uint32_t* his, const std::vector<std::shared_ptr<const std::vector<uint32_t>>>& sheets,
-                                          int first, int side, int columns, Moment& m) {
+inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures::Figure& f, const uint32_t* painted, const uint32_t* his, const std::vector<std::shared_ptr<const std::vector<uint32_t>>>& sheets,
+                                          int before, int first, int side, int columns, Moment& m) {
   if (!h.on) return nullptr;
-  const Figures::Figure& f = all.figure(h.found.figure);
   if (f.sheet >= sheets.size() || !sheets[f.sheet] || f.x + f.w > 2048 || f.y + f.h > 2048) return nullptr;
   auto g = std::make_shared<Guise>();
-  if (!tint(his, h.colors, g->gain, g->add)) return nullptr;
-  g->sheet = f.sheet;
+  if (painted ? !wears(painted, his, h.colors, *g) : !tint(his, h.colors, g->gain, g->add)) return nullptr;
+  g->sheet = before + f.sheet;
   g->from[0] = f.x, g->from[1] = f.y;
   g->w = f.w, g->h = f.h;
   g->x = h.found.x + (first + side) * Figures::kTimes;

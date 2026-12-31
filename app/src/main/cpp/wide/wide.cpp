@@ -437,28 +437,24 @@ bool letter(unsigned tile) {
   return (tile >= 0x60 && tile <= 0x1C7) || tile == 0x2B || tile == 0x2C || tile == 0x3B || tile == 0x3C;
 }
 
-Hero hero;
+Hero heroes[kHeroes];
+Hero& hero = heroes[0];
+int crowd = 1;
+bool played = false;
+uint8_t owner[128] = {};
 
 namespace {
 
 Hero::Find finds = nullptr;
+Others findsOthers = nullptr;
 
-void look(bool big) {
-  Hero& h = hero;
+void rub(Hero& h) {
   if (h.on) for (int y = h.top; y < h.bottom; ++y) for (int x = h.left; x < h.right; ++x) h.seen[y][x] = h.was[y][x] = h.how[y][x] = 0;
-  h.on = h.less = h.known = false;
-  const auto& p = SuperFamicom::ppufast;
-  if (!finds || p.io.bgMode == 7 || big) return;
-  Sprite all[128];
-  for (int i = 0; i < 128; ++i) {
-    const auto& o = p.objects[i];
-    all[i] = {(uint16_t)o.x, (uint16_t)o.y, (uint16_t)(o.character | o.nameselect << 8), (uint8_t)o.size, (uint8_t)o.hflip, (uint8_t)o.vflip, (uint8_t)o.palette, (uint8_t)o.priority};
-  }
-  const auto& io = p.io.obj;
-  if (io.first || io.baseSize) return;  // the sizes of the game: 8 and 16
-  if (!finds(all, p.vram, io.tiledataAddress, io.tiledataAddress + ((1 + io.nameselect) << 12), h.found) || h.found.from < now.overlay) return;
-  h.known = true;
-  if (h.found.stays) return;
+  h.on = h.less = h.known = h.moves = false;
+}
+
+/// The points round him, in the picture.
+void round(Hero& h) {
   const int first = now.margin ? now.margin - now.crop : 0, wide = now.margin ? kView : 256;
   const auto down = [](int v) { return v >= 0 ? v / 4 : -((3 - v) / 4); };
   h.left = std::max(0, down(h.found.x) + first - 2);
@@ -468,9 +464,45 @@ void look(bool big) {
   h.on = h.left < h.right && h.top < h.bottom;
 }
 
+void look(bool big) {
+  Hero& h = hero;
+  for (int i = 0; i < crowd; ++i) rub(heroes[i]);
+  crowd = 1;
+  played = false;
+  std::fill(owner, owner + 128, 0);
+  const auto& p = SuperFamicom::ppufast;
+  if (!finds || p.io.bgMode == 7 || big) return;
+  Sprite all[128];
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    all[i] = {(uint16_t)o.x, (uint16_t)o.y, (uint16_t)(o.character | o.nameselect << 8), (uint8_t)o.size, (uint8_t)o.hflip, (uint8_t)o.vflip, (uint8_t)o.palette, (uint8_t)o.priority};
+  }
+  const auto& io = p.io.obj;
+  if (io.first || io.baseSize) return;  // the sizes of the game: 8 and 16
+  const unsigned base = io.tiledataAddress, base2 = base + ((1 + io.nameselect) << 12);
+  h.known = finds(all, p.vram, base, base2, h.found) && h.found.from >= now.overlay;
+  if (h.known && !h.found.stays) round(h);
+  if (findsOthers) {
+    Found who[kHeroes - 1];
+    const int many = findsOthers(all, p.vram, p.cgram, base, base2, now.overlay, h.known ? h.found.from : 128, h.known ? h.found.to : 128, now.margin ? kView : 256, who, kHeroes - 1);
+    for (int i = 0; i < many; ++i) {
+      Hero& o = heroes[crowd];
+      o.found = who[i];
+      round(o);
+      if (o.on) o.known = true, ++crowd;
+    }
+  }
+  for (int i = 0; i < crowd; ++i) {
+    if (!heroes[i].on) continue;
+    played = true;
+    for (int n = heroes[i].found.from; n < heroes[i].found.to; ++n) owner[n] = i + 1;
+  }
+}
+
 }  // namespace
 
 void draws(Hero::Find find) { finds = find; }
+void drawsOthers(Others find) { findsOthers = find; }
 
 void begin(bool big) {
   now = next;
@@ -562,8 +594,8 @@ void follow() {
     // The game writes the pieces of each actor one after the other.
     const Piece* l = count ? &pieces[count - 1] : nullptr;
     const bool ark = h.known && n >= h.found.from && n < h.found.to;
-    const bool still = his >= 0 && his == group;  // the one before is Ark's
-    if (ark != still || (!ark && (!l || l->colour != q.colour || q.x > l->x + l->w + 8 || l->x > q.x + q.w + 8 || q.y > l->y + l->h + 8 || l->y > q.y + q.h + 8))) ++group;
+    const int one = ark ? 1 : owner[n], last = l ? (his >= 0 && his == group ? 1 : owner[l->number]) : 0;  // of whom it is, and the one before
+    if (one != last || (!one && (!l || l->colour != q.colour || q.x > l->x + l->w + 8 || l->x > q.x + q.w + 8 || q.y > l->y + l->h + 8 || l->y > q.y + q.h + 8))) ++group;
     q.group = group;
     q.number = n;
     if (ark) his = group;
@@ -639,12 +671,15 @@ void follow() {
     }
     for (int i = g.from; i < g.to; ++i) moved[i][0] = vx, moved[i][1] = vy;
   }
+  for (int i = 0; i < count; ++i) {
+    if (const int one = owner[pieces[i].number]; one > 1) heroes[one - 1].moves = true, heroes[one - 1].vx = moved[i][0], heroes[one - 1].vy = moved[i][1];
+  }
   for (int i = 0; i < count && falls.count; ++i) for (int k = 0; k < falls.count; ++k) if (falls.all[k].sprite == pieces[i].number) falls.all[k].vx = moved[i][0], falls.all[k].vy = moved[i][1];
   for (int i = 0; i < count && hits.count; ++i) for (int k = 0; k < hits.count; ++k) if (hits.all[k].sprite == pieces[i].number) hits.all[k].vx = moved[i][0], hits.all[k].vy = moved[i][1];
   const int first = now.margin ? now.margin - now.crop : 0;
   for (int i = count - 1; i >= 0; --i) {
     const Piece& q = pieces[i];
-    if (h.on && q.group == his) continue;  // who draws him says where
+    if (owner[q.number]) continue;  // who draws him says where
     for (int y = std::max(q.y, 0); y < std::min(q.y + q.h, 224); ++y) {
       for (int x = std::max(q.x + first, 0); x < std::min(q.x + first + q.w, m.width); ++x) {
         if (!solid(q, x - first - q.x, y - q.y)) continue;

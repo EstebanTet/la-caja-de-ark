@@ -14,6 +14,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
 
   uint itemCount = 0;
   uint tileCount = 0;
+  uint8_t from[128];  //ark_wide: the sprite of each tile
   for(uint n : range(ppu.ItemLimit)) items[n].valid = false;
   for(uint n : range(ppu.TileLimit)) tiles[n].valid = false;
 
@@ -84,9 +85,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
       ObjectTile tile{true};
       tile.x = objectX;
       tile.y = y;
-      tile.priority = object.priority | (item.index < ark_wide::now.overlay) << 2  //ark_wide
-        | (ark_wide::hero.on && item.index >= ark_wide::hero.found.from && item.index < ark_wide::hero.found.to) << 3
-        | (ark_wide::hero.on && item.index < ark_wide::hero.found.from) << 4;
+      tile.priority = object.priority | (item.index < ark_wide::now.overlay) << 2;  //ark_wide
       tile.palette = 128 + (object.palette << 4);
       tile.hflip = object.hflip;
 
@@ -98,6 +97,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
 
       if(tileCount++ >= ppu.TileLimit) break;
       tiles[tileCount - 1] = tile;
+      from[tileCount - 1] = item.index;  //ark_wide
     }
   }
 
@@ -107,12 +107,18 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   uint8_t palette[512] = {};//
   uint8_t priority[512] = {};//
   bool over[512] = {};  //ark_wide
-  bool before[512] = {};
-  uint8_t hero[512] = {};
+  uint8_t before[512] = {};
+  const int row = int(this->y) - 1;
+  uint8_t heroes[ark_wide::kHeroes][512];  //only of those who are in this line
+  for(int i : range(ark_wide::crowd)) {
+    if(const auto& h = ark_wide::heroes[i]; h.on && row >= h.top && row < h.bottom) memset(heroes[i], 0, 512);
+  }
 
   for(uint n : range(ppu.TileLimit)) {
     auto& tile = tiles[n];
     if(!tile.valid) continue;
+    const uint one = ark_wide::owner[from[n]];  //ark_wide
+    if(one && !(row >= ark_wide::heroes[one - 1].top && row < ark_wide::heroes[one - 1].bottom)) continue;
 
     uint tileX = tile.x;
     for(uint x : range(8)) {
@@ -123,10 +129,10 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
         color += tile.data >> shift +  7 & 2;
         color += tile.data >> shift + 14 & 4;
         color += tile.data >> shift + 21 & 8;
-        if(color && tile.priority >> 3 & 1) {  //ark_wide: somebody else draws him
-          hero[tileX] = tile.palette + color;
+        if(color && one) {  //ark_wide: somebody else draws him
+          heroes[one - 1][tileX] = tile.palette + color;
         } else if(color) {
-          before[tileX] = tile.priority >> 4;
+          before[tileX] = from[n];
           palette[tileX] = tile.palette + color;
           priority[tileX] = self.priority[tile.priority & 3];
           over[tileX] = tile.priority >> 2 & 1;  //ark_wide
@@ -137,8 +143,9 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   }
 
   auto luma = ppu.lightTable[io.displayBrightness];
-  if(int row = int(this->y) - 1; ark_wide::hero.on && row >= ark_wide::hero.top && row < ark_wide::hero.bottom) {  //ark_wide
-    auto& h = ark_wide::hero;
+  for(int i = 0; ark_wide::played && i < ark_wide::crowd; i++) {  //ark_wide
+    auto& h = ark_wide::heroes[i];
+    if(!h.on || row < h.top || row >= h.bottom) continue;
     const auto& his = ppu.objects[h.found.from];
     const uint own = self.priority[his.priority & 3], base = 128 + (his.palette << 4);
     const int margin = ppufast.widescreen(), first = margin ? margin - ark_wide::now.crop : 0;
@@ -148,11 +155,11 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
       const uint mine = priority[column & 511];
       const auto seen = [&](bool enable, const bool* window, Pixel* ground, bool where) {
         const uint most = ground[column + margin].priority;
-        return enable && !window[ppufast.winXad(column, where)] && own > most && !(before[column & 511] && mine > most);
+        return enable && !window[ppufast.winXad(column, where)] && own > most && !(before[column & 511] < h.found.from && mine > most);
       };
       //1: he is what is seen there; 2: he is under it, and it may let see through. The end of render() goes on with it
       h.seen[row][at] = seen(self.aboveEnable, windowAbove, above, false) | seen(self.belowEnable, windowBelow, below, true) << 1;
-      h.was[row][at] = hero[column & 511];
+      h.was[row][at] = heroes[i][column & 511];
     }
   }
   int wsl = -((int)ppufast.widescreen());
