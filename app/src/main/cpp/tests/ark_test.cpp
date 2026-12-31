@@ -196,11 +196,14 @@ void easing() {
     put(0x65D, 0);  // who falls, falls
     b.after(r, ram.data(), Climb::kAsMade, ease);
     assert(g.life() == 0);
-    // Running: the other way round while the button is held, and never with somebody in front.
+    // Running: the other way round while the button is held, and not with somebody in front.
     const uint32_t left = 1 << 6, y = 1 << 1;
     put(0xC24, 0);
     put(0x65D, 9);
     assert(run(r, ram.data(), left) == (left | y) && run(r, ram.data(), left | y) == left && run(r, ram.data(), y) == y);
+    put(0x634 + 2 * 3, 0x20), put(0x634 + 2 * 4, 0x4000);  // the button changed in the game
+    assert(run(r, ram.data(), left) == (left | 1 << 10));
+    put(0x634 + 2 * 3, 0x4000), put(0x634 + 2 * 4, 0x20);
   }
 }
 

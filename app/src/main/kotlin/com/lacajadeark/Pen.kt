@@ -20,6 +20,18 @@ object Pen {
         return path
     }
 
+    /** The same without any drawing: the points themselves. */
+    fun points(on: (Int, Int) -> Boolean) = Path().apply {
+        for (y in 0 until SIDE) {
+            var x = 0
+            while (x < SIDE) {
+                val from = x
+                while (x < SIDE && on(x, y)) ++x
+                if (x > from) addRect(from.toFloat(), y.toFloat(), x.toFloat(), y + 1f, Path.Direction.CW) else ++x
+            }
+        }
+    }
+
     /** Around each part, with what is drawn always at the same hand; each step is one point long. */
     private fun outlines(on: (Int, Int) -> Boolean): List<List<Pair<Int, Int>>> {
         val next = LinkedHashMap<Pair<Int, Int>, MutableList<Pair<Int, Int>>>()

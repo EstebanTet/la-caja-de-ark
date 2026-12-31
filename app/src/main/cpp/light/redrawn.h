@@ -128,7 +128,6 @@ class Redrawn {
       }
     }
     const int wide = p.w * 16, high = p.h * 16;
-    const auto ground = [](uint32_t c) { const int t = c >> 24 & 15; return t == 1 || t == 2; };  // 7, nothing at all, has a colour that says nothing
     // How bright the game shows the place now, each colour, and with which of its looks.
     float gain[2][3];
     float right[2] = {};
@@ -207,10 +206,55 @@ class Redrawn {
         }
       }
     }
+    if (some) soften(*d, picture, w, h);
     return some ? d : nullptr;
   }
 
  private:
+  static bool ground(uint32_t c) { const int t = c >> 24 & 15; return t == 1 || t == 2; }  // 7, nothing at all, has a colour that says nothing
+
+  // What shines over a place, as the light that comes in by a window: the console draws it with steps, and light has none.
+  static void soften(Dress& d, const uint32_t* picture, int w, int h) {
+    constexpr int kFar = 5;
+    float near[kFar + 1];
+    for (int i = 0; i <= kFar; ++i) near[i] = std::exp(-i * i / 7.f);
+    const size_t all = (size_t)w * h;
+    std::vector<float> light(all * 4, 0), across(all * 4, 0);
+    bool any = false;
+    for (size_t i = 0; i < all; ++i) {
+      if (!d.cells[i] || !ground(picture[i])) continue;  // who stands before it does not say
+      const uint32_t m = d.more[i];
+      light[i * 4 + 3] = 1;
+      if ((m & 255) < 126 || (m >> 8 & 255) < 126 || (m >> 16 & 255) < 126 || m == 0x808080) continue;  // a shadow stays as it is
+      for (int k = 0; k < 3; ++k) light[i * 4 + k] = (float)((m >> 8 * k & 255) - 128.);
+      any = true;
+    }
+    if (!any) return;
+    const auto pass = [&](const std::vector<float>& from, std::vector<float>& to, bool down) {
+      for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+          float sum[4] = {};
+          const int at = down ? y : x, end = down ? h : w;
+          for (int n = std::max(-kFar, -at); n <= std::min(kFar, end - 1 - at); ++n) {
+            const float* p = &from[((size_t)(down ? y + n : y) * w + (down ? x : x + n)) * 4];
+            for (int k = 0; k < 4; ++k) sum[k] += p[k] * near[n < 0 ? -n : n];
+          }
+          std::copy(sum, sum + 4, &to[((size_t)y * w + x) * 4]);
+        }
+      }
+    };
+    pass(light, across, false);
+    pass(across, light, true);
+    for (size_t i = 0; i < all; ++i) {
+      const uint32_t m = d.more[i];
+      const float* p = &light[i * 4];
+      if (!d.cells[i] || p[3] < .01f || (m != 0x808080 && ((m & 255) < 126 || (m >> 8 & 255) < 126 || (m >> 16 & 255) < 126))) continue;
+      uint32_t more = 0;
+      for (int k = 0; k < 3; ++k) more |= (uint32_t)std::clamp((int)std::lround(p[k] / p[3]) + 128, 0, 255) << 8 * k;
+      d.more[i] = more;
+    }
+  }
+
   // How many neighbours differ in the picture as they do in the place, however bright it is shown.
   static int fits(const Place& p, const uint32_t* picture, int w, int h, int left, int top) {
     const int wide = p.w * 16, high = p.h * 16;

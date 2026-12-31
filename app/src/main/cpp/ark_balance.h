@@ -141,12 +141,19 @@ class Balance {
   std::map<int, std::pair<int, int>> lives_;  // what each one is, and its life
 };
 
-/// Running without holding the button, where there is nobody to fight; holding it, one walks. [buttons]: those of libretro.
+/// Running without holding the button; holding it, one walks. With a foe at arm's length it is the other way round: who runs
+/// has only one blow. [buttons]: those of libretro.
 inline uint32_t run(const Rom& rom, const uint8_t* w, uint32_t buttons) {
-  constexpr uint32_t kY = 1 << 1, kWays = 0xF0;
+  constexpr uint32_t kWays = 0xF0;
+  constexpr int kClose = 40;
   const Game g(rom, w);
-  if (!(buttons & kWays) || !g.playing() || !g.free() || g.world() || !g.foes().empty()) return buttons;
-  return buttons ^ kY;
+  if (!(buttons & kWays) || !g.playing() || !g.free() || g.world()) return buttons;
+  for (const Game::Foe& f : g.foes()) if (std::abs(f.x) <= kClose && std::abs(f.y) <= kClose) return buttons;
+  // The player may have changed the buttons in the game: the one that does what Y does.
+  static const int kPad[] = {8, 0, 9, 1, 10, 11};
+  int key = 1;
+  for (int i = 0; i < 6; ++i) if (g.word(0x634 + 2 * i) == 0x4000) key = kPad[i];
+  return buttons ^ 1u << key;
 }
 
 }  // namespace ark

@@ -80,29 +80,32 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     @Volatile var cover: Cover? = null
         private set
 
+    /** The letters of the game drawn by [pen], which gets what points each one has. */
+    private fun penned(pen: ((Int, Int) -> Boolean) -> android.graphics.Path): Penned? {
+        val dots = IntArray(256 * 128).also { (font ?: return null).getPixels(it, 0, 256, 0, 0, 256, 128) }
+        fun drawn(kind: Bitmap.Config, paint: Paint, on: (Int) -> Boolean) = Bitmap.createBitmap(256 * PEN, 128 * PEN, kind).also { to ->
+            val canvas = Canvas(to)
+            canvas.scale(PEN.toFloat(), PEN.toFloat())
+            for (n in 0 until 128) {
+                canvas.save()
+                canvas.translate(n % 16 * 16f, n / 16 * 16f)
+                canvas.drawPath(pen { x, y -> on(dots[(n / 16 * 16 + y) * 256 + n % 16 * 16 + x]) }, paint)
+                canvas.restore()
+            }
+            to.setHasMipMap(true)
+        }
+        // The shadow goes under the letter too, so that nothing shows between them.
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val shade = drawn(Bitmap.Config.ALPHA_8, paint) { it != 0 }
+        val ink = drawn(Bitmap.Config.ALPHA_8, paint) { it == Color.WHITE }
+        paint.shader = LinearGradient(0f, 4.5f, 0f, 13.5f, GOLDS, null, Shader.TileMode.CLAMP)
+        return Penned(shade, ink, drawn(Bitmap.Config.ARGB_8888, paint) { it == Color.WHITE })
+    }
+
     /** Draws everything again finer, which takes a second or so: not from the main thread. */
     fun refine() {
         val from = game ?: return
-        if (font != null) {
-            val dots = IntArray(256 * 128).also { font.getPixels(it, 0, 256, 0, 0, 256, 128) }
-            // The shadow goes under the letter too, so that nothing shows between them.
-            fun drawn(kind: Bitmap.Config, paint: Paint, on: (Int) -> Boolean) = Bitmap.createBitmap(256 * PEN, 128 * PEN, kind).also { to ->
-                val canvas = Canvas(to)
-                canvas.scale(PEN.toFloat(), PEN.toFloat())
-                for (n in 0 until 128) {
-                    canvas.save()
-                    canvas.translate(n % 16 * 16f, n / 16 * 16f)
-                    canvas.drawPath(Pen.draw { x, y -> on(dots[(n / 16 * 16 + y) * 256 + n % 16 * 16 + x]) }, paint)
-                    canvas.restore()
-                }
-                to.setHasMipMap(true)
-            }
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val shade = drawn(Bitmap.Config.ALPHA_8, paint) { it != 0 }
-            val ink = drawn(Bitmap.Config.ALPHA_8, paint) { it == Color.WHITE }
-            paint.shader = LinearGradient(0f, 4.5f, 0f, 13.5f, GOLDS, null, Shader.TileMode.CLAMP)
-            penned = Penned(shade, ink, drawn(Bitmap.Config.ARGB_8888, paint) { it == Color.WHITE })
-        }
+        penned = penned(Pen::draw)
         for ((name, sheet) in listOf("box" to box, "spells" to spells, "roll" to roll, "parchment" to parchment)) {
             if (sheet != null) from.large(name)?.let { replace(sheet, it) }
         }
@@ -120,6 +123,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private class Penned(val shade: Bitmap, val ink: Bitmap, val gold: Bitmap)
 
     @Volatile private var penned: Penned? = null
+    private var bare: Penned? = null  // point by point, as the console has them
     private val dye = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private val sharp = Paint().apply { isFilterBitmap = false }
@@ -178,6 +182,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
 
     /** [type] for all that is written here. What it takes is measured against the letters of the game, for which every place is made. */
     fun dress(type: Lettering, assets: android.content.res.AssetManager) {
+        bare = if (type == Lettering.AS_MADE) bare ?: penned(Pen::points) else null
         other = if (type == Lettering.AS_MADE || font == null) null else type.paint(assets, 1f).apply {
             isSubpixelText = true
             isLinearText = true
@@ -220,7 +225,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             val sx = n % 16 * 16 + left[n]
             from.set(sx, n / 16 * 16, sx + wide[n], n / 16 * 16 + 16)
             to.set(at, y, at + wide[n], y + 16)
-            penned?.let { letter(on, it, ink) } ?: draw(on, sheet)
+            (bare ?: penned)?.let { letter(on, it, ink) } ?: draw(on, sheet)
             at += wide[n] + 1
         }
         return at
@@ -253,7 +258,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             on.scale(4 * .8f, 4f)
             for ((color, all) in listOf(shade to true, ink to false)) {
                 paint.color = color
-                on.drawPath(Pen.draw { dx, dy -> f.getPixel(n % 16 * 16 + dx, n / 16 * 16 + dy).let { if (all) it != 0 else it == Color.WHITE } }, paint)
+                on.drawPath(Pen.points { dx, dy -> f.getPixel(n % 16 * 16 + dx, n / 16 * 16 + dy).let { if (all) it != 0 else it == Color.WHITE } }, paint)
             }
             on.restore()
         }

@@ -50,6 +50,35 @@ class Talk {
     }
   }
 
+  /// What is to come of the word that is being written, with the codes of the game and [kNext] where its line ends: to know
+  /// whether it will fit. After [after].
+  static constexpr int kNext = -1;
+  static std::vector<int> coming(const Rom& rom, const uint8_t* w) {
+    std::vector<int> out;
+    if (!rom.ok()) return out;
+    const Game g(rom, w);
+    Spot p = spot(g);
+    if (p.bank < 0x80 || p.bank == 0xFF || !g.playing()) return out;
+    std::string more;
+    for (int steps = 0, lines = 0; steps < 80 && out.size() < 40; ++steps) {
+      const int c = p.at < 0x2000 ? g.byte(p.at) : (int)rom.at((uint32_t)(p.bank << 16 | p.at));
+      if (c == 0x20) break;
+      more.clear();
+      if (!step(rom, g, p, more)) break;
+      if (c < 0x80) {
+        out.push_back(c);
+        continue;
+      }
+      for (const char m : more) {
+        if (m == ' ') return out;
+        if (m == kLine && ++lines > 1) return out;
+        if (m == kLine) out.push_back(kNext);
+        else if (m >= '0' && m <= '9') out.push_back(m - '0' + 0x63);
+      }
+    }
+    return out;
+  }
+
   /// Another moment of the game has come: what was half said is not said.
   void forget() {
     open_ = false;

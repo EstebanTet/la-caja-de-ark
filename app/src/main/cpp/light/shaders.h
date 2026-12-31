@@ -393,8 +393,17 @@ void main() {
 inline const char* const kSaid = R"(
 uniform sampler2D drawn;
 uniform vec2 area;
+uniform float bare;  // the points of the console as they are, even in size
 out vec4 to;
 void main() {
+  if (bare > 0.) {
+    to = vec4(0.);
+    for (int i = 0; i < 16; ++i) {
+      vec4 e = texture(drawn, at + (vec2(i & 3, i >> 2) * .25 - .375) / area);
+      to += e.a * 255. > 2. ? vec4(e.rgb, 1.) * .0625 : vec4(0.);
+    }
+    return;
+  }
   vec2 d = vec2(textureSize(drawn, 0)) / area * .25 / vec2(textureSize(drawn, 0));
   // Nothing (black, and said to be ground) lets the picture through; the edge of a letter, half.
   to = vec4(0.);

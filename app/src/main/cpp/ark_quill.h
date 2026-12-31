@@ -8,9 +8,8 @@
 
 namespace ark {
 
-/// 64 x 64, from below at the left to above at the right; 0xAABBGGRR, the colour already as much as its alpha, and [much]
-/// of it, 0-1, as bright as the picture is.
-inline std::vector<uint32_t> quill(float much = 1) {
+/// Takes several frames: see [quill].
+inline std::vector<uint32_t> drawQuill() {
   constexpr int kSide = 64, kFine = 4;
   struct C { float r, g, b; };
   const auto mix = [](C a, C b, float t) { t = std::clamp(t, 0.f, 1.f); return C{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; };
@@ -56,8 +55,18 @@ inline std::vector<uint32_t> quill(float much = 1) {
   }
   std::vector<uint32_t> out((size_t)kSide * kSide);
   for (size_t i = 0; i < out.size(); ++i) {
-    for (int k = 0; k < 4; ++k) out[i] |= (uint32_t)std::lround(all[i * 4 + k] / (kFine * kFine) * (k < 3 ? much : 1)) << 8 * k;
+    for (int k = 0; k < 4; ++k) out[i] |= (uint32_t)std::lround(all[i * 4 + k] / (kFine * kFine)) << 8 * k;
   }
+  return out;
+}
+
+/// 64 x 64, from below at the left to above at the right; 0xAABBGGRR, the colour already as much as its alpha, and [much]
+/// of it, 0-1, as bright as the picture is. It is drawn the first time only: before the game, so that its music does not stop.
+inline std::vector<uint32_t> quill(float much = 1) {
+  static const std::vector<uint32_t> all = drawQuill();
+  std::vector<uint32_t> out = all;
+  const uint32_t part = (uint32_t)std::lround(std::clamp(much, 0.f, 1.f) * 256);
+  if (part < 256) for (uint32_t& c : out) c = (c & 0xFF000000) | ((c & 0xFF00FF) * part >> 8 & 0xFF00FF) | ((c & 0xFF00) * part >> 8 & 0xFF00);
   return out;
 }
 

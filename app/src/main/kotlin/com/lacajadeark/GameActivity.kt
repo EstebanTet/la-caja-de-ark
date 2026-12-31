@@ -127,7 +127,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.mend(assets.open("ark/texto-es.bin").use { it.readBytes() })
         Core.setMended(mended)
         Prizes.read(assets.open("ark/logros-es.txt").use { it.readBytes() }.decodeToString())
-        Drawn.on = prefs.getBoolean("remastered", true)
+        Drawn.on = prefs.getBoolean("remastered", true) && !untouched
         Trophies.onChange = { menu.update() }
         Trophies.onWon = { one -> menu.say(if (one == null) Texts(Say.TROPHY_ALL) else "${Texts(Say.TROPHY_WON)}: ${art?.plain(one.title) ?: one.title}") }
         Core.setClimb(climb.ordinal)
@@ -741,31 +741,59 @@ class GameActivity : Activity(), PanelView.Actions {
 
     // ---- options ----
 
+    /** Everything as the console showed it, in 4:3 and with no border. What had been chosen is kept for when one comes back. */
+    private var untouched: Boolean
+        get() = prefs.getBoolean("untouched", false)
+        set(value) = prefs.edit().putBoolean("untouched", value).apply()
+    override val asMade get() = untouched
+
+    /** From one to the other at once, also in the middle of the game. */
+    override fun swapVersion() {
+        untouched = !untouched
+        applyFilter(filter)
+        Core.setSmooth(smooth)
+        Core.setPainted(painted)
+        Core.setDressed(peopleNew)
+        Core.setLetters(letters.size)
+        Core.setFine(fine)
+        Core.setMended(mended)
+        if (language == "es") Core.look(files.rom("es").path)
+        tell()
+        dress()
+        Drawn.on = prefs.getBoolean("remastered", true) && !untouched
+        art?.restyle()
+        writeAs()
+        border.border = side
+        applyWide()
+        menu.update()
+        menu.say(Texts(if (untouched) Say.VERSION_OLD else Say.VERSION_NEW))
+    }
+
     private var filter: Filter
-        get() = Filter.entries.firstOrNull { it.name == prefs.getString("filter", null) } ?: Filter.LIGHT
+        get() = if (untouched) (if (Core.shadersAvailable()) Filter.PIXEL else Filter.PLAIN) else Filter.entries.firstOrNull { it.name == prefs.getString("filter", null) } ?: Filter.LIGHT
         set(value) = prefs.edit().putString("filter", value.name).apply()
     /** The ones of RetroArch need their library. */
     private val filters get() = Filter.entries.filter { Core.shadersAvailable() || it.preset == null || it.own }
     private var side: Border
-        get() = Border.entries.firstOrNull { it.name == prefs.getString("border", null) } ?: Border.CHEST
+        get() = if (untouched) Border.BLACK else Border.entries.firstOrNull { it.name == prefs.getString("border", null) } ?: Border.CHEST
         set(value) = prefs.edit().putString("border", value.name).apply()
     private var wide: Boolean
-        get() = prefs.getBoolean("wide", true)
+        get() = if (untouched) false else prefs.getBoolean("wide", true)
         set(value) = prefs.edit().putBoolean("wide", value).apply()
     private var autosave: Boolean
         get() = prefs.getBoolean("autosave", true)
         set(value) = prefs.edit().putBoolean("autosave", value).apply()
     private var painted: Boolean
-        get() = prefs.getBoolean("painted", true)
+        get() = if (untouched) false else prefs.getBoolean("painted", true)
         set(value) = prefs.edit().putBoolean("painted", value).apply()
     private var peopleNew: Boolean
-        get() = prefs.getBoolean("dressed", true)
+        get() = if (untouched) false else prefs.getBoolean("dressed", true)
         set(value) = prefs.edit().putBoolean("dressed", value).apply()
     private var smooth: Boolean
-        get() = prefs.getBoolean("smooth", true)
+        get() = if (untouched) false else prefs.getBoolean("smooth", true)
         set(value) = prefs.edit().putBoolean("smooth", value).apply()
     private var letters: Letters
-        get() = Letters.entries.firstOrNull { it.name == prefs.getString("letters", null) } ?: Letters.SMALL
+        get() = if (untouched) Letters.AS_MADE else Letters.entries.firstOrNull { it.name == prefs.getString("letters", null) } ?: Letters.SMALL
         set(value) = prefs.edit().putString("letters", value.name).apply()
     private var climb: Climb
         get() = Climb.entries.firstOrNull { it.name == prefs.getString("climb", null) } ?: Climb.EVEN
@@ -778,23 +806,23 @@ class GameActivity : Activity(), PanelView.Actions {
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
 
     private var lettering: Lettering
-        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.KRISTA
+        get() = if (untouched) Lettering.AS_MADE else Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.KRISTA
         set(value) = prefs.edit().putString("lettering", value.name).apply()
     private var ownLettering: Lettering
-        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("ownLettering", null) } ?: Lettering.KRISTA
+        get() = if (untouched) Lettering.AS_MADE else Lettering.entries.firstOrNull { it.name == prefs.getString("ownLettering", null) } ?: Lettering.KRISTA
         set(value) = prefs.edit().putString("ownLettering", value.name).apply()
     private var windowColor: WindowColor
-        get() = WindowColor.entries.firstOrNull { it.name == prefs.getString("window", null) } ?: WindowColor.AS_MADE
+        get() = if (untouched) WindowColor.AS_MADE else WindowColor.entries.firstOrNull { it.name == prefs.getString("window", null) } ?: WindowColor.AS_MADE
         set(value) = prefs.edit().putString("window", value.name).apply()
     private var writing: Writing
-        get() = Writing.entries.firstOrNull { it.name == prefs.getString("writing", null) } ?: Writing.AS_MADE
+        get() = if (untouched) Writing.AS_MADE else Writing.entries.firstOrNull { it.name == prefs.getString("writing", null) } ?: Writing.AS_MADE
         set(value) = prefs.edit().putString("writing", value.name).apply()
     private var mended: Boolean
-        get() = prefs.getBoolean("mended", true)
+        get() = if (untouched) false else prefs.getBoolean("mended", true)
         set(v) = prefs.edit().putBoolean("mended", v).apply()
 
     private var fine: Int
-        get() = prefs.getInt("fine", 2)
+        get() = if (untouched) 1 else prefs.getInt("fine", 2)
         set(value) = prefs.edit().putInt("fine", value).apply()
     private var padWhen: PadWhen
         get() = PadWhen.entries.firstOrNull { it.name == prefs.getString("pad", null) } ?: PadWhen.AUTOMATIC
@@ -840,12 +868,13 @@ class GameActivity : Activity(), PanelView.Actions {
                 music = !music
                 hum()
             }))
-            add(MenuView.Row(Texts(Say.FILTER), when {
+            add(MenuView.Row(Texts(Say.VERSION), Texts(if (untouched) Say.VERSION_OLD else Say.VERSION_NEW), change = { swapVersion() }))
+            if (!untouched) add(MenuView.Row(Texts(Say.FILTER), when {
                 !Core.shaderTooMuch() -> Texts(filter.title)
                 filter == Filter.LIGHT -> Texts(Say.PIC_DARK)
                 else -> "${Texts(filter.title)} (${Texts(Say.SIMPLER)})"
             }, change = { applyFilter(next(filters, filter, it)) }))
-            add(MenuView.Row(Texts(Say.STYLE), Texts(if (Drawn.on) Say.STYLE_NEW else Say.STYLE_OLD), change = {
+            if (!untouched) add(MenuView.Row(Texts(Say.STYLE), Texts(if (Drawn.on) Say.STYLE_NEW else Say.STYLE_OLD), change = {
                 Drawn.on = !Drawn.on
                 prefs.edit().putBoolean("remastered", Drawn.on).apply()
                 art?.restyle()
@@ -864,16 +893,16 @@ class GameActivity : Activity(), PanelView.Actions {
                 Core.setSmooth(smooth)
                 surface.holder.surface?.takeIf { s -> s.isValid }?.let(::paceScreen)
             }))
-            add(MenuView.Row(Texts(Say.TALKS)) { openTalks() })
-            add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
+            if (!untouched) add(MenuView.Row(Texts(Say.TALKS)) { openTalks() })
+            if (!untouched) add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
                 Core.setFine(fine)
             }))
-            add(MenuView.Row(Texts(Say.SHAPE), Texts(if (wide) Say.WIDE else Say.NARROW), change = {
+            if (!untouched) add(MenuView.Row(Texts(Say.SHAPE), Texts(if (wide) Say.WIDE else Say.NARROW), change = {
                 wide = !wide
                 applyWide()
             }))
-            add(MenuView.Row(Texts(Say.BORDER), Texts(side.title)) { openBorders() })
+            if (!untouched) add(MenuView.Row(Texts(Say.BORDER), Texts(side.title)) { openBorders() })
             add(MenuView.Row(Texts(Say.BUTTONS)) { openButtons() })
             if (!playing && otherScreen() != null) add(MenuView.Row(Texts(Say.PANEL_AT), Texts(if (alwaysOver) Say.ABOVE else Say.BELOW), change = {
                 alwaysOver = !alwaysOver
@@ -967,11 +996,11 @@ class GameActivity : Activity(), PanelView.Actions {
         fun row(title: Say, value: String, change: (Int) -> Unit) = MenuView.Row(Texts(title), value, picture = ::sample, change = change)
         menu.open(MenuView.Page(Texts(Say.TALKS)) {
             listOfNotNull(
-                if (filter.own) row(Say.TYPE, lettering.title ?: Texts(Say.TYPE_AS_MADE)) {
+                if (filter.own) row(Say.TYPE, lettering.title) {
                     lettering = next(Lettering.entries, lettering, it)
                     dress()
                 } else null,
-                MenuView.Row(Texts(Say.TYPE_HERE), ownLettering.title ?: Texts(Say.TYPE_AS_MADE), picture = ::sample, change = {
+                MenuView.Row(Texts(Say.TYPE_HERE), ownLettering.title, picture = ::sample, change = {
                     ownLettering = next(Lettering.entries, ownLettering, it)
                     writeAs()
                 }),
@@ -1012,10 +1041,10 @@ class GameActivity : Activity(), PanelView.Actions {
 
     /** The windows and the letters of what is said, as they have been chosen. */
     private var telling: Telling
-        get() = Telling.entries.find { it.name == prefs.getString("telling", null) } ?: Telling.AS_MADE
+        get() = if (untouched) Telling.AS_MADE else Telling.entries.find { it.name == prefs.getString("telling", null) } ?: Telling.AS_MADE
         set(value) = prefs.edit().putString("telling", value.name).apply()
     private var mute: Boolean
-        get() = prefs.getBoolean("mute_text", false)
+        get() = if (untouched) false else prefs.getBoolean("mute_text", false)
         set(value) = prefs.edit().putBoolean("mute_text", value).apply()
     private fun tell() = Core.setTelling(telling.ordinal, mute)
 
@@ -1086,7 +1115,7 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun applyFilter(new: Filter) {
-        filter = new
+        if (!untouched) filter = new
         Core.setShader(new.path(this))
         // Another one draws the window: it needs a new surface.
         surface.visibility = View.GONE
@@ -1566,6 +1595,7 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.ITEM_2 -> take(1)
             Button.QUICK_SAVE -> quickSave()
             Button.QUICK_LOAD -> quickLoad()
+            Button.VERSION -> swapVersion()
             else -> push()
         }
     }

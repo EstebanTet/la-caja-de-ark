@@ -125,7 +125,9 @@ class Light {
     const float wide = s.wide * outW, high = s.high * outH;
     glViewport((GLint)(s.x * outW + .5f), (GLint)(s.y * outH + .5f), (GLsizei)(wide + .5f), (GLsizei)(high + .5f));
     glUseProgram(p);
-    bind(0, saidDrawn_.tex[0], p, "drawn");
+    // With the letters of the game, as the game has them; with others, the window is drawn as fine as they are.
+    bind(0, s.over ? saidDrawn_.tex[0] : saidSource_.tex[0], p, "drawn");
+    glUniform1f(where(p, "bare"), s.over ? 0 : 1);
     glUniform2f(where(p, "area"), wide, high);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

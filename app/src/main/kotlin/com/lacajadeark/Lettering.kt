@@ -41,15 +41,17 @@ enum class Writing(val title: Say, val color: Int, val onLight: Int) {
 enum class Telling(val title: Say) { AS_MADE(Say.TELL_AS_MADE), SLOW(Say.TELL_SLOW), FAST(Say.TELL_FAST), AT_ONCE(Say.TELL_AT_ONCE) }
 
 /** The letters of what is said. [tall]: how much an x is, in points of the console. */
-enum class Lettering(val title: String?, private val file: String, private val tall: Float, val tight: Float = 0f) {
+enum class Lettering(private val called: String?, private val file: String, private val tall: Float, val tight: Float = 0f) {
     AS_MADE(null, "", 0f),
-    KRISTA("Krista", "krista", 7.6f),  // those of the game, drawn again
+    KRISTA(null, "krista", 7.6f),  // those of the game, drawn again
     GRENZE("Grenze", "grenze", 7.4f),
     ARIMO("Arimo", "arimo", 7f),
     OPEN_SANS("Open Sans", "open-sans", 7f),
     BARLOW("Barlow", "barlow", 7.4f),
     LEXEND("Lexend", "lexend", 7f),
     DYSLEXIC("OpenDyslexic", "opendyslexic", 6.2f, -.1f);
+
+    val title get() = called ?: Texts(if (this == AS_MADE) Say.TYPE_AS_MADE else Say.TYPE_AGAIN)
 
     fun paint(assets: AssetManager, times: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.createFromAsset(assets, "letras/$file.ttf")

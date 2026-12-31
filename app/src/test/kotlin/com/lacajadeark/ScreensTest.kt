@@ -62,6 +62,10 @@ class ScreensTest {
         override fun restart() = Unit
         override fun exit(save: Boolean) = Unit
         override fun closeMenu() = Unit
+        override var asMade = false
+        override fun swapVersion() {
+            asMade = !asMade
+        }
     }
 
     private val ours = HashMap<String, Bitmap?>()
@@ -216,6 +220,12 @@ class ScreensTest {
         touch(view, 250f, 141f)
         assertEquals(17, Quiet.kept(1))
         shoot(view, 1240, 1080, "x")
+        // The ball at the right corner: the game as it was, and back.
+        touch(view, view.width / 4f - 10, 10f)
+        assertTrue(Quiet.asMade)
+        shoot(view, 1240, 1080, "versiones")
+        touch(view, view.width / 4f - 10, 10f)
+        assertFalse(Quiet.asMade)
         touch(view, w0(view), 10f)
         shoot(view, 1240, 1080, "hueco-rocas")
         Quiet.keep(1, 0)
@@ -294,7 +304,7 @@ class ScreensTest {
     }
 
     /** Where the magic rocks are told, at the left of the gems. */
-    private fun w0(view: View) = view.width / 4f - 62
+    private fun w0(view: View) = view.width / 4f - 88
 
     /** With the pad: up to the leaves, to the first of them, and along. */
     private fun PanelView.leaf(which: Say) {
@@ -503,7 +513,7 @@ class ScreensTest {
                 val sample = Lettering.sample(activity.assets, look.first, look.second, look.third, art::sample)
                 menu.only(MenuView.Page(Texts(Say.TALKS)) {
                     listOf(
-                        MenuView.Row(Texts(Say.TYPE), look.third.title ?: Texts(Say.TYPE_AS_MADE), picture = { sample }), MenuView.Row(Texts(Say.LETTERS), Texts(Say.LETTERS_SMALL), picture = { sample }),
+                        MenuView.Row(Texts(Say.TYPE), look.third.title, picture = { sample }), MenuView.Row(Texts(Say.LETTERS), Texts(Say.LETTERS_SMALL), picture = { sample }),
                         MenuView.Row(Texts(Say.INK), Texts(look.second.title), picture = { sample }), MenuView.Row(Texts(Say.WINDOW), Texts(look.first.title), picture = { sample }),
                     )
                 })

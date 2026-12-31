@@ -213,7 +213,7 @@ class GameActivityTest {
         withGame()
         down(2)
         key(a)
-        down(15)
+        down(16)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -349,7 +349,7 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("ease 64"), said())
         key(b)
-        down(7)
+        down(8)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf<String>(), said())
         key(a)  // what is said: the letters, how big, their colour, that of the window and the translation
@@ -419,7 +419,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(12)
+        down(13)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -449,7 +449,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(4)
+        down(5)
         said()
         // The app's own drawing, with light and without; the moments in between only with it.
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -489,7 +489,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(11)
+        down(12)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -500,6 +500,32 @@ class GameActivityTest {
         assertEquals(1440 to 1080, surface.width to surface.height)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("wide"), said())
+    }
+
+    /** All as the console showed it, and back to what had been chosen. */
+    @Test
+    fun theTwoVersions() {
+        withGame("es")
+        begin()
+        panelReads()
+        said()
+        val border = views().filterIsInstance<BorderView>().single()
+        val chosen = border.border
+        key(l2)
+        down(5)
+        key(a)
+        assertTrue(game.asMade)
+        val old = said()
+        assertTrue(old.toString(), old.containsAll(listOf("not smooth", "not painted", "undressed", "letters 100", "not mended", "face 0", "narrow")))
+        assertTrue(old.any { it.startsWith("shader ") && "@" !in it } || "shader" in old.map { it.trim() })
+        assertEquals(Border.BLACK, border.border)
+        assertFalse(Drawn.on)
+        key(a)
+        assertFalse(game.asMade)
+        val new = said()
+        assertTrue(new.toString(), new.containsAll(listOf("shader @light", "smooth", "painted", "dressed", "letters 74", "mended", "face 1", "wide")))
+        assertEquals(chosen, border.border)
+        assertTrue(Drawn.on)
     }
 
     // ---- with only one screen ----
@@ -571,7 +597,7 @@ class GameActivityTest {
         }
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(13) { pull(h * .1f) }
+        repeat(14) { pull(h * .1f) }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.

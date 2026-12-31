@@ -159,6 +159,7 @@ void recordHistory() {
 
 ark::Balance g_balance;  // emulation thread only
 ark::Talk g_talk;        // too
+std::vector<int> g_coming;  // of the word that is being written
 
 void settleWords();
 // Shows one earlier frame. At the oldest state the picture stays there.
@@ -335,6 +336,7 @@ void balance() {
   trophies::frame(dsnes_wram(), dsnes_wram_size());  // before anything here touches it
   g_balance.after(g_rom, dsnes_wram_mut(), (ark::Climb)g_climb.load(), g_ease.load());
   g_talk.after(g_rom, dsnes_wram_mut());
+  g_coming = ark::Talk::coming(g_rom, dsnes_wram_mut());
   const auto said = g_talk.take();
   if (said.empty()) return;
   std::lock_guard<std::mutex> lock(g_saidMutex);
@@ -1067,7 +1069,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       dye.paper = tags && g_face && g_board && ark_wide::heading.alone;
       dye.ink = dye.paper ? ark::look::mix(0, 0x3A2412, ark_wide::heading.bright) : 0xFFFFFF;
     }
-    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, dye, tags ? g_face : nullptr, said.menu);
+    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, dye, tags ? g_face : nullptr, said.menu, &g_coming);
 #ifdef DSNES_SHADERS
     g_over = over;
 #endif
@@ -1805,12 +1807,13 @@ Java_com_lacajadeark_Core_setWide(JNIEnv*, jclass, jboolean on) {
 
 static void apartNow() {
   std::lock_guard<std::mutex> lock(g_lookMutex);
-  ark_wide_letters(g_letters < 1 || g_dyeAsked.paper || g_dyeAsked.ink != 0xFFFFFF || g_faceAsked);
+  ark_wide_letters(true);
 }
 
 /// What is behind the list of what is saved, 1024 x 896 as a Bitmap gives it; another size, that of the game.
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setBoard(JNIEnv* env, jclass, jintArray points) {
+  ark::quill();  // its first time takes several frames
   std::shared_ptr<Board> board;
   if (env->GetArrayLength(points) == 1024 * 896) {
     board = std::make_shared<Board>(1024 * 896);

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
@@ -28,6 +29,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     interface Actions {
         fun quickSave()
         fun quickLoad()
+        /** Everything is as the console showed it; [swapVersion] goes from one to the other. */
+        val asMade: Boolean get() = false
+        fun swapVersion() = Unit
         fun nextSpeed()
         fun rewind(on: Boolean)
         val speed: Int
@@ -370,12 +374,13 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         x = art.text(c, "${s.level}", x + 2, 3f, Art.Ink.GOLD)
         x = art.text(c, Texts(Say.LIFE), x + 10, 3f)
         x = art.text(c, "${s.life}/${s.maxLife}", x + 3, 3f, Art.Ink.GOLD)
-        if (s.toNext > 0) {
+        val gems = "${s.gems}"
+        val at = w - 32 - art.width(gems)
+        if (s.toNext > 0 && x + 13 + art.width(Texts(Say.NEXT)) + art.width("${s.toNext}") < at - 14) {
             x = art.text(c, Texts(Say.NEXT), x + 10, 3f)
             x = art.text(c, "${s.toNext}", x + 3, 3f, Art.Ink.GOLD)
         }
-        val gems = "${s.gems}"
-        val at = w - 6 - art.width(gems)
+        swap(c, art, w - 14, 10f)
         art.text(c, gems, at, 3f, Art.Ink.GOLD)
         art.gem(c, at - 12, 6f)
         if (s.rocks == 0 && s.rocksFound == 0) return
@@ -387,6 +392,29 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             say("${Texts(Say.ROCKS)}: ${s.rocks}. ${Texts(Say.FOUND)}: ${s.rocksFound} ${Texts(Say.OF)} ${State.ROCKS}")
         }
     }
+
+    /** From the game as it was to the one painted again: a ball, half of each. The half that is on shines. */
+    private fun swap(c: Canvas, art: Art, x: Float, y: Float) {
+        val old = actions.asMade
+        art.fill(c, Art.GOLDS[2], x - 12, y - 9, x + 12, y + 9)
+        art.fill(c, Art.rgb(44, 26, 18), x - 11, y - 8, x + 11, y + 8)
+        fun colour(on: Boolean, light: Boolean) = if (on) (if (light) Art.rgb(255, 226, 140) else Art.rgb(232, 140, 40)) else if (light) Art.rgb(150, 122, 84) else Art.rgb(112, 76, 44)
+        // The half of the console, with steps.
+        listOf(2f, 4f, 6f, 6f, 4f, 2f).forEachIndexed { i, long -> art.fill(c, colour(old, i < 3), x - 1 - long, y - 6 + 2 * i, x - 1, y - 4 + 2 * i) }
+        c.save()
+        c.clipRect(x + 1, y - 8, x + 9, y + 8)
+        ball.color = colour(!old, false)
+        c.drawCircle(x + 1, y, 6.5f, ball)
+        ball.color = colour(!old, true)
+        c.drawCircle(x + 2.5f, y - 2.5f, 2.4f, ball)
+        c.restore()
+        spot(x - 16, 0f, w + side, 25f) {
+            actions.swapVersion()
+            say(Texts(if (actions.asMade) Say.VERSION_OLD else Say.VERSION_NEW))
+        }
+    }
+
+    private val ball = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun tabs(c: Canvas, art: Art) {
         art.fill(c, Art.rgb(16, 16, 22), -side, base + 1, w + side, h)
@@ -1252,17 +1280,22 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             Doing(Texts(Say.OLD_BOX)) { if (s.box) actions.openOldBox() else say(Texts(Say.NO_BOX)) },
             Doing(Texts(Say.SAVE_EXIT)) { actions.exit(save = true) },
             Doing(Texts(Say.EXIT_ONLY)) { actions.exit(save = false) },
+            Doing(Texts(if (actions.asMade) Say.VERSION_SEE_NEW else Say.VERSION_SEE_OLD)) {
+                actions.swapVersion()
+                invalidate()
+            },
         )
         doings = all
         val sel = chosen[Page.MORE] ?: 0
         val each = minOf(180f, (w - 66) / 2)
         val from = w / 2 - each - 1
-        val tall = (((if (over) base - 24 else base - 52) - 49) / 5).coerceAtMost(34f)
+        val tall = (((if (over) base - 24 else base - 52) - 49) / 6).coerceAtMost(34f)
         all.forEachIndexed { i, d ->
             val x = from + i % 2 * (each + 2)
             val y = 49f + i / 2 * tall
-            stop(i, x + each / 2, y + 10)
-            button(c, art, d.label, x, y, x + each, y + tall - 3, open && i == sel) {
+            val end = if (i % 2 == 0 && i == all.lastIndex) w - from else x + each  // the last one, of both columns
+            stop(i, (x + end) / 2, y + 10)
+            button(c, art, d.label, x, y, end, y + tall - 3, open && i == sel) {
                 chosen[Page.MORE] = i
                 d.act()
             }

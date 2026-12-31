@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include "ark_rom.h"
@@ -82,6 +83,11 @@ class Type {
     for (int c = 0; c < 128; ++c) {
       Shape& s = shapes_[c];
       s = Shape();
+      const std::string is = rom.letter((uint8_t)c);
+      s.small = (is.size() == 1 && is[0] >= 'a' && is[0] <= 'z') || (is.size() == 2 && is[0] == '\xC3' && (uint8_t)is[1] >= 0xA0);
+      s.ends = is == "." || is == "!" || is == "?" || is == "\"" || is == ")" || is == "\xE2\x80\xA6";
+      s.cuts = is == "-";
+      s.names = is == ":";
       uint32_t all = 0;
       for (int y = 0; y < 16; ++y) {
         for (int x = 0; x < 16; ++x) if (font.rgba[(size_t)(c / 16 * 16 + y) * 256 + c % 16 * 16 + x] == 0xFFFFFFFF) s.row[y] |= 1u << x, ++s.dots;
@@ -99,8 +105,9 @@ class Type {
 
   /// [p]: the window as the game draws it, 0xFFRRGGBB and 0 where there is nothing, [w] x [h] and [line] from row to row.
   /// Puts its colours, and with a [face] takes the letters from it: they are given apart, four points for each one,
-  /// 0xAABBGGRR with the colour already as much as its alpha.
-  std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face, bool menu = false) {
+  /// 0xAABBGGRR with the colour already as much as its alpha. [coming]: somebody is speaking, and this is left of the word
+  /// that is being written (Talk::coming): the lines go one after another, without the ends that the game gives them.
+  std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face, bool menu = false, const std::vector<int>* coming = nullptr) {
     const bool paper = how.paper && (!plain || menu);
     const uint32_t ink = how.paper && !paper ? 0xFFFFFF : how.ink;  // over the scene there is no paper
     std::vector<One> said;
@@ -144,6 +151,9 @@ class Type {
     if (!face) return nullptr;
     if (drawn_ && said == last_ && face == face_ && paper == paper_ && menu == menu_ && w == w_ && h == h_) return drawn_;
     last_ = said, face_ = face, paper_ = paper, menu_ = menu, w_ = w, h_ = h;
+    if (coming && !plain && !menu) flow(said, *face, w, *coming);
+    else began_.clear();
+    placed_ = said;
     return drawn_ = write(said, *face, w, h, paper, menu);
   }
 
@@ -188,15 +198,25 @@ class Type {
     return out;
   }
 
+  /// And where each one went: code, sixteenths across, or -1 as the game had it, and points down.
+  std::vector<std::array<int, 3>> places() const {
+    std::vector<std::array<int, 3>> out;
+    for (const One& o : placed_) out.push_back({o.code, o.pen, o.y});
+    return out;
+  }
+
  private:
-  static constexpr int kEdge = 8, kCell = 12;
+  static constexpr int kEdge = 8, kCell = 12, kLine = 16;
+  static constexpr int kText = 8;  // where the lines begin
   struct Shape {
     std::array<uint32_t, 16> row{};
     int left = 0, wide = 0, dots = 0;
+    bool small = false, ends = false, cuts = false, names = false;  // a small letter; the end of a sentence; a word cut in two; who speaks
   };
   struct One {
     int code, cell, y;  // of the game: where its cell begins and the top of its line
     uint32_t color;
+    int pen = -1;       // where it goes, in sixteenths, if it is not where the game had it
     bool operator==(const One& o) const { return code == o.code && cell == o.cell && y == o.y && color == o.color; }
   };
 
@@ -260,6 +280,86 @@ class Type {
     }
   }
 
+  /// The lines of a window one after another. A name stays alone in its own, what can be chosen stays where the hand points at
+  /// it, and a new paragraph begins where the game went down without need after a sentence, unless it leaves a line half empty.
+  void flow(std::vector<One>& said, const Face& face, int w, const std::vector<int>& coming) {
+    struct Word { size_t from, to; int cell, y; };
+    std::vector<Word> words;
+    for (size_t i = 0; i < said.size(); ++i) {
+      const int gap = i && said[i].y == said[i - 1].y ? (said[i].cell - said[i - 1].cell + 2) / kCell - 1 : 99;
+      if (gap > 2 && gap < 99) return;  // columns
+      if (gap >= 1) words.push_back({i, i, said[i].cell, said[i].y});
+      words.back().to = i + 1;
+    }
+    size_t many = 0;  // before what can be chosen
+    while (many < words.size() && (words[many].cell < kText + kCell / 2 || (many && words[many].y == words[many - 1].y))) ++many;
+    // What has been decided for a word stays, or it would jump while it is written.
+    if (said.size() < before_ || words.empty() || said[0].code != code_) began_.clear();
+    before_ = said.size();
+    code_ = said.empty() ? -1 : said[0].code;
+    const int right = (w - kText) * 64, space = face.wide[0x20];
+    std::vector<One> out;
+    int pen = 0, y = 0, end = 0;
+    for (size_t n = 0; n < many; ++n) {
+      const Word& k = words[n];
+      const bool first = !n || k.y != words[n - 1].y;  // of its line
+      std::vector<int> all;
+      for (size_t i = k.from; i < k.to; ++i) all.push_back(said[i].code);
+      if (n + 1 == words.size()) {
+        const std::vector<int>& left = coming.size() > late_.size() ? coming : late_;
+        for (size_t i = 0; i < left.size(); ++i) {
+          if (left[i] >= 0) all.push_back(left[i] & 127);
+          else if (i + 1 < left.size() && left[i + 1] >= 0 && shapes_[all.back()].cuts && shapes_[left[i + 1] & 127].small) all.pop_back();
+          else break;
+        }
+      } else if (n + 1 < many && words[n + 1].y != k.y && joined(said, words[n + 1].from)) {
+        all.pop_back();
+        for (size_t i = words[n + 1].from; i < words[n + 1].to; ++i) all.push_back(said[i].code);
+      }
+      int wide = 0;
+      for (const int c : all) wide += face.wide[c];
+      int how = 0;  // 0: after the one before; 1: in another line; 2: the rest of the one before
+      if (!n) {
+        how = 1;
+      } else if (first && joined(said, k.from)) {
+        how = 2;
+      } else if (n < began_.size()) {
+        how = began_[n];
+      } else {
+        const One& last = said[k.from - 1];
+        const bool full = pen + space + wide > right, name = first && shapes_[last.code].names && last.color != said[k.from].color;
+        const bool free = first && last.cell + kCell * (2 + (int)all.size()) <= w - kText;  // the game had room for it
+        const bool gone = first && k.y - words[n - 1].y > kLine;
+        how = full || name || gone || (free && shapes_[last.code].ends && pen > right * .6f);
+      }
+      if (began_.size() <= n) began_.push_back((uint8_t)how);
+      if (how == 1) {
+        y = n ? std::max(y + kLine, first && k.y - words[n - 1].y > kLine ? k.y - words[n - 1].y - kLine + y + kLine : 0) : k.y;
+        pen = kText * 64;
+      } else if (how == 2) {
+        out.pop_back();
+        pen = end;
+      } else {
+        pen += space;
+      }
+      for (size_t i = k.from; i < k.to; ++i) {
+        One o = said[i];
+        o.y = y, o.pen = pen;
+        end = pen;
+        pen += face.wide[o.code];
+        out.push_back(o);
+      }
+    }
+    late_ = coming;
+    if (many && y > words[many - 1].y) return;  // never more lines than there were
+    if (many < words.size()) out.insert(out.end(), said.begin() + (std::ptrdiff_t)words[many].from, said.end());
+    said = std::move(out);
+  }
+  /// Whether the word that begins at [i], in a new line, is the rest of the one before.
+  bool joined(const std::vector<One>& said, size_t i) const {
+    return i > 1 && shapes_[said[i - 1].code].cuts && said[i - 1].cell - said[i - 2].cell < kCell + 4 && said[i - 2].y == said[i - 1].y && shapes_[said[i].code].small;
+  }
+
   static std::shared_ptr<const Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper, bool menu = false) {
     const int across = w * 4, down = h * 4;
     auto out = std::make_shared<Points>((size_t)across * down, 0);
@@ -272,6 +372,7 @@ class Type {
       if (menu && last && gap < 1 && last->code >= 0x63 && last->code < 0x6D && o.code < 0x5B) gap = 1;  // the number of each one stands a little apart
       if (gap <= 2) pen += face.wide[last->code] + std::max(gap, 0) * face.wide[0x20];
       else pen = std::max(o.cell, 0) * 64;  // the first, and what stands in a column of its own
+      if (o.pen >= 0) pen = o.pen;
       pens.emplace_back(pen / 16, o.y * 4 - Face::kTop);
     }
     const auto put = [&](int dx, int dy, bool shade) {
@@ -299,11 +400,15 @@ class Type {
   }
 
   std::array<Shape, 128> shapes_{};
-  std::vector<One> last_;
+  std::vector<One> last_, placed_;
   std::shared_ptr<const Face> face_;
   std::shared_ptr<const Points> drawn_;
   bool paper_ = false, menu_ = false;
   int w_ = 0, h_ = 0;
+  std::vector<uint8_t> began_;  // for each word, whether it begins a line
+  std::vector<int> late_;       // what was to come a picture before: what is seen may be that
+  size_t before_ = 0;
+  int code_ = -1;
 };
 
 }  // namespace ark

@@ -25,7 +25,8 @@ enum class Button(val bit: Int, val label: Say?, val key: Int) {
     ITEM_1(-1, Say.ITEM_1, 0),
     ITEM_2(-1, Say.ITEM_2, 0),
     QUICK_SAVE(-1, Say.QUICK_SAVE, 0),
-    QUICK_LOAD(-1, Say.QUICK_LOAD, 0);
+    QUICK_LOAD(-1, Say.QUICK_LOAD, 0),
+    VERSION(-1, Say.VERSION_SWAP, 0);
 
     val title get() = label?.let { Texts(it) } ?: name.lowercase().replaceFirstChar(Char::uppercase)
 }
