@@ -78,6 +78,7 @@ class ScreensTest {
         backdrop = drawing("fondo.webp")
         vellum = drawing("pergamino.webp")
         casket = drawing("magia.webp")
+        fittings = { drawing("caja/$it.webp") }
         timber = drawing("madera.webp")
         dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: "KRISTA") }, org.robolectric.RuntimeEnvironment.getApplication().assets)
         things = { id -> Drawn.thing(org.robolectric.RuntimeEnvironment.getApplication().assets, id) }
@@ -206,18 +207,19 @@ class ScreensTest {
         view.start()
         Thread.sleep(700)
         shadowOf(Looper.getMainLooper()).idle()
+        view.show(PanelView.Page.ITEMS)
         shoot(view, 1240, 1080, "x")
-        touch(view, 196f, 152f)
-        touch(view, 260f, 152f)
+        touch(view, 94f, 48f)
+        touch(view, 168f, 48f)
         assertEquals(listOf(0, 1), Quiet.taken)
-        view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 260f * 4, 152f * 4, 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 168f * 4, 48f * 4, 0))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
-        view.dispatchTouchEvent(MotionEvent.obtain(0, 600, MotionEvent.ACTION_UP, 260f * 4, 152f * 4, 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(0, 600, MotionEvent.ACTION_UP, 168f * 4, 48f * 4, 0))
         assertEquals(2, Quiet.taken.size)
         shoot(view, 1240, 1080, "hueco-elegir")
-        touch(view, 50f, 42f)  // the second of the bag
+        touch(view, 56f, 97f)  // the second of the bag
         shoot(view, 1240, 1080, "x")
-        touch(view, 250f, 141f)
+        touch(view, 250f, 171f)
         assertEquals(17, Quiet.kept(1))
         shoot(view, 1240, 1080, "x")
         // The ball at the right corner: the game as it was, and back.

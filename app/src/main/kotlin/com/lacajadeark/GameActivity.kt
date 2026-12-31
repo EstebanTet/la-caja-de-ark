@@ -215,6 +215,7 @@ class GameActivity : Activity(), PanelView.Actions {
             it.vellum = drawing("pergamino.webp")
             it.board()?.let(Core::setBoard)
             it.casket = drawing("magia.webp")
+            it.fittings = { name -> drawing("caja/$name.webp") }
             it.things = { id -> Drawn.thing(assets, id) }
             it.runner = drawing("anda.webp")
             it.looks = Look.entries.map { look -> drawing(look.file) }
@@ -1071,8 +1072,14 @@ class GameActivity : Activity(), PanelView.Actions {
             }),
             row(Ease.RUN),
             MenuView.Row(Texts(Say.RECAP), onOff(recalls), change = { recalls = !recalls }),
+            MenuView.Row(Texts(Say.HINTS), onOff(hints), change = { hints = !hints }),
         ) + Ease.TRICKS.map(::row)
     })
+
+    /** Where the story goes on, beside the map. */
+    override var hints: Boolean
+        get() = prefs.getBoolean("hints", true)
+        private set(value) = prefs.edit().putBoolean("hints", value).apply()
 
     private var recalls: Boolean
         get() = prefs.getBoolean("recap", true)

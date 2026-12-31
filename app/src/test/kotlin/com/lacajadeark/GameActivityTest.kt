@@ -343,7 +343,7 @@ class GameActivityTest {
         assertEquals(listOf("climb 2"), said())
         down(1)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)  // running
-        down(2)
+        down(3)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)  // full life
         assertEquals(listOf("ease 64", "ease 65"), said())
         key(KeyEvent.KEYCODE_DPAD_RIGHT)

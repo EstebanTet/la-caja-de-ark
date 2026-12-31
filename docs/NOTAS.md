@@ -13,6 +13,9 @@ Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor c
 
 ## El menú
 
+Es la Caja por dentro: `Art.lining` (terciopelo), `cell` (huecos), `plate` (latón), `corner`, `compass` y `fitting`, con las piezas de `assets/ark/caja`. El arte de los iconos de las pestañas sale de los objetos redibujados; el mapa y el cofre son propios, con la misma técnica.
+Al lado del mapa solo va lo que es del mapa: brújula, Zona y Mundo, cofres y el siguiente paso (se apaga en Trucos: «Pistas en el mapa»). En una pantalla alta todo eso, y el pergamino de cada objeto, va debajo.
+La brújula señala el sitio del paso de la Guía desde Ark, o desde la entrada del lugar donde está; si es ahí mismo, o no hay pistas, el norte.
 Es uno solo: Select no llega al juego si ya se tiene la caja. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
 Rocas Mágicas: las que quedan, en `$07ED` (BCD, hasta 999). Las 73 que hay por los mapas son del guion `$84DD63` (`$84DD38` en inglés), y cada una enciende su bandera desde la `$900`.
 Cómo se mezclan las capas de cada mapa: el segundo byte de la lista de quién hay (6 bits) lleva a `$99:C2D4` (`$99:C2AE`), con los registros `$212C`, `$212D`, `$2130` y `$2131`. En vivo, en `$0468`.

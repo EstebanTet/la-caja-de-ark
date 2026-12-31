@@ -60,6 +60,8 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private var lying: Bitmap? = null
     /** A board of wood, larger than any screen. */
     @Volatile var timber: Bitmap? = null
+    /** What the lower screen is made of, by its name in assets/ark/caja: velvet, brass and the signs of its pages. */
+    var fittings: ((String) -> Bitmap?)? = null
     /** The six steps of Ark running, one beside another, [Cover.FINER] times as large as the game's; null: those of the game. */
     @Volatile var runner: Bitmap? = null
     /** Ark in each [Look]. */
@@ -361,6 +363,143 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             edge(on, GOLDS[1], x0, y0, x1, y1)
             edge(on, GOLDS[3], x0 + 1, y0 + 1, x1 - 1, y1 - 1)
         }
+    }
+
+    // ---- the box of the lower screen ----
+
+    private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val quilted by lazy {
+        fittings?.invoke("terciopelo")?.let {
+            BitmapShader(it, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(150f / it.width, 150f / it.height) }) }
+        }
+    }
+    // Of one point: each use of them stretches the canvas.
+    private val dusk = RadialGradient(.5f, .4f, .75f, intArrayOf(0x10000000, 0x30100004, 0xB00D0003.toInt()), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+    private val hollow = RadialGradient(.5f, .1f, 1f, rgb(109, 17, 25), rgb(33, 3, 6), Shader.TileMode.CLAMP)
+    private val lit = RadialGradient(.5f, .45f, .72f, intArrayOf(rgb(255, 207, 106), rgb(194, 84, 28), rgb(125, 24, 26)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+    private val brass = LinearGradient(0f, 0f, 0f, 1f, intArrayOf(rgb(255, 233, 160), rgb(217, 162, 58), rgb(150, 98, 28)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+    private val dull = LinearGradient(0f, 0f, 0f, 1f, intArrayOf(rgb(196, 172, 112), rgb(158, 122, 58), rgb(112, 78, 34)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+    private val halo = RadialGradient(.5f, .5f, .5f, 0xC0FFD08A.toInt(), 0x00FFD08A, Shader.TileMode.CLAMP)
+
+    private fun shaded(on: Canvas, by: Shader, x0: Float, y0: Float, x1: Float, y1: Float, round: Float) {
+        // The shape is drawn in its own size and only the shader is stretched.
+        by.setLocalMatrix(Matrix().apply { setScale(x1 - x0, y1 - y0); postTranslate(x0, y0) })
+        brush.shader = by
+        on.drawRoundRect(x0, y0, x1, y1, round, round, brush)
+        brush.shader = null
+    }
+
+    private fun round(on: Canvas, color: Int, x0: Float, y0: Float, x1: Float, y1: Float, round: Float) {
+        brush.color = color
+        on.drawRoundRect(x0, y0, x1, y1, round, round, brush)
+        brush.color = -1
+    }
+
+    /** The quilted velvet that lines the box. */
+    fun lining(on: Canvas, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val q = quilted
+        if (q == null) fill(on, rgb(110, 16, 24), x0, y0, x1, y1) else {
+            brush.shader = q
+            on.drawRect(x0, y0, x1, y1, brush)
+        }
+        shaded(on, dusk, x0, y0, x1, y1, 0f)
+    }
+
+    /** A light on the velvet, behind somebody. */
+    fun halo(on: Canvas, x: Float, y: Float, wide: Float, tall: Float) = shaded(on, halo, x - wide / 2, y - tall / 2, x + wide / 2, y + tall / 2, 0f)
+
+    /** A hollow with its brim of brass; [on]: with light inside. */
+    fun cell(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, on: Boolean = false) {
+        val r = minOf(4f, (x1 - x0) / 6)
+        round(c, rgb(36, 14, 6), x0 - 1.75f, y0 - 1.75f, x1 + 1.75f, y1 + 1.75f, r + 1.75f)
+        round(c, if (on) rgb(255, 216, 115) else rgb(176, 122, 50), x0 - 1.1f, y0 - 1.1f, x1 + 1.1f, y1 + 1.1f, r + 1.1f)
+        shaded(c, if (on) lit else hollow, x0, y0, x1, y1, r)
+        if (!on) {
+            c.save()
+            c.clipRect(x0, y0, x1, y0 + 3)
+            for (i in 1..3) round(c, 0x40000000, x0, y0, x1, y1 - i, r).also { c.clipRect(x0, y0, x1, y0 + 3f - i) }
+            c.restore()
+        }
+    }
+
+    /** A plate of brass for a name or a button; without [on], with less light. */
+    fun plate(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, on: Boolean = true, chosen: Boolean = false) {
+        round(c, 0x60000000, x0 - .5f, y0 + .5f, x1 + .5f, y1 + 1.4f, 2.4f)
+        round(c, if (chosen) rgb(255, 240, 190) else rgb(66, 34, 8), x0 - (if (chosen) 1.2f else .5f), y0 - (if (chosen) 1.2f else .5f), x1 + (if (chosen) 1.2f else .5f), y1 + (if (chosen) 1.2f else .5f), 2.6f)
+        if (chosen) round(c, rgb(66, 34, 8), x0 - .4f, y0 - .4f, x1 + .4f, y1 + .4f, 2.2f)
+        round(c, if (on) rgb(255, 244, 192) else rgb(206, 184, 130), x0, y0, x1, y1, 2f)
+        shaded(c, if (on) brass else dull, x0 + .5f, y0 + .5f, x1 - .5f, y1 - .5f, 1.6f)
+    }
+
+    /** The brass at a corner of the box; [right] and [down]: at which one. */
+    fun corner(on: Canvas, x: Float, y: Float, size: Float, right: Boolean, down: Boolean) {
+        val p = fittings?.invoke("esquina") ?: return
+        on.save()
+        on.translate(x, y)
+        on.scale(if (right) -1f else 1f, if (down) -1f else 1f)
+        whole(on, p, 0f, 0f, size, size * p.height / p.width)
+        on.restore()
+    }
+
+    /** One of the fittings, [size] across, with its middle there; false if there is none. */
+    fun fitting(on: Canvas, name: String, x: Float, y: Float, size: Float): Boolean {
+        val p = fittings?.invoke(name) ?: return false
+        whole(on, p, x - size / 2, y - size / 2, x + size / 2, y + size / 2)
+        return true
+    }
+
+    /** Red enamel with a letter on it, or a stud of brass. */
+    fun disc(on: Canvas, x: Float, y: Float, r: Float, gold: Boolean = false) {
+        brush.color = if (gold) rgb(66, 34, 8) else rgb(255, 233, 160)
+        on.drawCircle(x, y, r, brush)
+        brush.color = if (gold) rgb(240, 184, 74) else rgb(163, 39, 31)
+        on.drawCircle(x, y, r - .8f, brush)
+        if (gold) {
+            brush.color = rgb(255, 240, 190)
+            on.drawCircle(x - r * .25f, y - r * .25f, r * .28f, brush)
+        }
+        brush.color = -1
+    }
+
+    private val needle = android.graphics.Path()
+
+    /** [toward]: degrees from the north, with the clock. [r]: of its case. */
+    fun compass(on: Canvas, x: Float, y: Float, r: Float, toward: Float) {
+        val p = fittings?.invoke("brujula") ?: return
+        val k = r / 200  // its case is 200 of its pixels, with its middle at 220, 290
+        whole(on, p, x - 220 * k, y - 290 * k, x + (p.width - 220) * k, y + (p.height - 290) * k)
+        val names = if (Texts.language == "es") "NESO" else "NESW"
+        for ((i, at) in listOf(0f to -.66f, .69f to 0f, 0f to .7f, -.69f to 0f).withIndex()) {
+            fitted(on, names.substring(i, i + 1), x + at.first * r, y + at.second * r - 8, r * .3f, if (i == 0) Ink.RED else Ink.BROWN, r * .025f)
+        }
+        on.save()
+        on.translate(x, y)
+        on.rotate(toward)
+        for ((end, light, dark) in listOf(Triple(-r * .52f, rgb(210, 54, 31), rgb(143, 27, 18)), Triple(r * .48f, rgb(233, 226, 208), rgb(167, 156, 134)))) for (half in listOf(1, -1)) {
+            needle.rewind()
+            needle.moveTo(0f, end)
+            needle.lineTo(half * r * .09f, 0f)
+            needle.lineTo(0f, 0f)
+            needle.close()
+            brush.color = if (half > 0) light else dark
+            on.drawPath(needle, brush)
+        }
+        brush.color = rgb(58, 32, 6)
+        on.drawCircle(0f, 0f, r * .1f, brush)
+        brush.color = rgb(226, 174, 69)
+        on.drawCircle(0f, 0f, r * .075f, brush)
+        brush.color = -1
+        on.restore()
+    }
+
+    /** As [centred], [size] times as large and never wider than [most]. */
+    fun fitted(on: Canvas, text: String, middle: Float, y: Float, most: Float, ink: Ink = Ink.CREAM, size: Float = 1f) {
+        val k = minOf(size, most / maxOf(1f, width(text)))
+        on.save()
+        on.translate(middle, y + 8)
+        on.scale(k, k)
+        text(on, text, -width(text) / 2, -8f, ink)
+        on.restore()
     }
 
     /** Only the board, for the borders. */

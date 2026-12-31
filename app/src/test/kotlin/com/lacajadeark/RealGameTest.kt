@@ -51,6 +51,7 @@ class RealGameTest {
         studio = drawing("quintet.webp")
         vellum = drawing("pergamino.webp")
         casket = drawing("magia.webp")
+        fittings = { drawing("caja/$it.webp") }
         timber = drawing("madera.webp")
     }
 
