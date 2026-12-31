@@ -12,7 +12,7 @@
 | Dónde guarda sus datos el juego | terranigma-disasm. Se han leído sus notas; no hay código suyo | MIT |
 | rcheevos (`third_party/rcheevos`), para los logros de [RetroAchievements](https://retroachievements.org) | RetroAchievements.org | MIT |
 | Letra OpenDyslexic (`assets/letras`) | Abbie Gonzalez, 2019 | OFL 1.1 |
-| Letras Arimo, Open Sans, Barlow Semi Condensed y Lexend (`assets/letras`) | Los autores de cada proyecto, en `OFL.txt` | OFL 1.1 |
+| Letras Grenze, Arimo, Open Sans, Barlow Semi Condensed y Lexend (`assets/letras`) | Los autores de cada proyecto, en `OFL.txt` | OFL 1.1 |
 | Letra Pixelify Sans (`fonts`) | Stefie Justprince | OFL 1.1 |
 
 Se han leído, sin tomar código, las notas de Quintet-Recomp (ucraneo83) y Terranigma-Recomp (Benexdrake), PolyForm Noncommercial.

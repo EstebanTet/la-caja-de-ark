@@ -1,3 +1,6 @@
+grenze
+Copyright 2019, The Grenze Project Authors (https://github.com/Omnibus-Type/Grenze)
+
 arimo
 Copyright 2026 The Arimo Project Authors (https://github.com/googlefonts/arimo)
 "Reserved Font Name" refers to any names specified as such after the

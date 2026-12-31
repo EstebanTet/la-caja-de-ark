@@ -167,7 +167,29 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     /** [text] with only letters that the game has: what comes from outside may bring others. */
     fun plain(text: String) = text.map { c -> if (c == ' ' || has(c)) "$c" else OTHERS[c] ?: "?" }.joinToString("")
 
+    /** Other letters instead of those of the game; null, those. */
+    var other: Paint? = null
+        private set
+
+    /** [type] for all that is written here. What it takes is measured against the letters of the game, for which every place is made. */
+    fun dress(type: Lettering, assets: android.content.res.AssetManager) {
+        other = if (type == Lettering.AS_MADE || font == null) null else type.paint(assets, 1f).apply {
+            isSubpixelText = true
+            isLinearText = true
+            letterSpacing = type.tight
+            val all = "La caja guarda objetos, equipo y magia. Busca al Sabio de Krysta y sube al nivel 24 antes de entrar."
+            textSize *= minOf(1f, gameWidth(all) / measureText(all))
+        }
+    }
+    private val golden = LinearGradient(0f, 4.5f, 0f, 13.5f, GOLDS, null, Shader.TileMode.CLAMP)
+
+    /** Never more than with the letters of the game: nothing gets out of its place. */
     fun width(text: String): Float {
+        val own = gameWidth(text)
+        return other?.let { minOf(own, Math.ceil(it.measureText(text).toDouble()).toFloat()) } ?: own
+    }
+
+    private fun gameWidth(text: String): Float {
         if (font == null) return write.measureText(text)
         var x = 0
         for (c in text) x += place(c).let { if (it < 0) GAP else wide[it] + 1 }
@@ -182,6 +204,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             on.drawText(text, x, y + 13, write)
             return x + write.measureText(text)
         }
+        other?.let { return written(on, it, text, x, y, ink) }
         var at = x
         for (c in text) {
             val n = place(c)
@@ -196,6 +219,22 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             at += wide[n] + 1
         }
         return at
+    }
+
+    private fun written(on: Canvas, paint: Paint, text: String, x: Float, y: Float, ink: Ink): Float {
+        val long = paint.measureText(text)
+        val room = width(text)
+        on.save()
+        on.translate(x, y)
+        if (long > room) on.scale(room / long, 1f)
+        paint.shader = null
+        paint.color = ink.shadow
+        on.drawText(text, .6f, Lettering.BASE / 4 + .6f, paint)
+        paint.color = ink.light
+        if (ink == Ink.GOLD) paint.shader = golden
+        on.drawText(text, 0f, Lettering.BASE / 4, paint)
+        on.restore()
+        return x + room
     }
 
     /** With the letters of the game four times as large, as far one from another as there, for [Lettering.sample]. */

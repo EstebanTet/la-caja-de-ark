@@ -357,7 +357,7 @@ class GameActivityTest {
         assertEquals(listOf("windows 0 16777215", "face 1"), said())
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals(listOf("windows 0 16777215", "face 0"), said())
-        down(1)
+        down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("letters 60"), said())
         down(1)

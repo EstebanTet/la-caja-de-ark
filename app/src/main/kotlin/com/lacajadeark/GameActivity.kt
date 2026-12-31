@@ -204,6 +204,7 @@ class GameActivity : Activity(), PanelView.Actions {
             it.casket = drawing("magia.webp")
             it.things = { id -> Drawn.thing(assets, id) }
             it.looks = Look.entries.map { look -> drawing(look.file) }
+            it.dress(ownLettering, assets)
             menu.art = it
             border.art = it
             pad.art = it
@@ -759,6 +760,9 @@ class GameActivity : Activity(), PanelView.Actions {
     private var lettering: Lettering
         get() = Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.AS_MADE
         set(value) = prefs.edit().putString("lettering", value.name).apply()
+    private var ownLettering: Lettering
+        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("ownLettering", null) } ?: Lettering.GRENZE
+        set(value) = prefs.edit().putString("ownLettering", value.name).apply()
     private var windowColor: WindowColor
         get() = WindowColor.entries.firstOrNull { it.name == prefs.getString("window", null) } ?: WindowColor.AS_MADE
         set(value) = prefs.edit().putString("window", value.name).apply()
@@ -935,6 +939,10 @@ class GameActivity : Activity(), PanelView.Actions {
                     lettering = next(Lettering.entries, lettering, it)
                     dress()
                 } else null,
+                MenuView.Row(Texts(Say.TYPE_HERE), ownLettering.title ?: Texts(Say.TYPE_AS_MADE), picture = ::sample, change = {
+                    ownLettering = next(Lettering.entries, ownLettering, it)
+                    writeAs()
+                }),
                 if (filter.own) row(Say.LETTERS, Texts(letters.title)) {
                     letters = next(Letters.entries, letters, it)
                     Core.setLetters(letters.size)
@@ -954,6 +962,12 @@ class GameActivity : Activity(), PanelView.Actions {
                 } else null,
             )
         })
+    }
+
+    /** The letters of the Box and the menus, which are not those of what is said. */
+    private fun writeAs() {
+        art?.dress(ownLettering, assets)
+        for (v in listOf(menu, pad, border, over, panel?.view)) v?.invalidate()
     }
 
     /** The windows and the letters of what is said, as they have been chosen. */
@@ -1693,7 +1707,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val IN_VAIN = 8
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
-        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")
+        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Grenze, Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")
         val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER,

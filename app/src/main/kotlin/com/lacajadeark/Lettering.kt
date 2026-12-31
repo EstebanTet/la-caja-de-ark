@@ -38,16 +38,18 @@ enum class Writing(val title: Say, val color: Int, val onLight: Int) {
 }
 
 /** The letters of what is said. [tall]: how much an x is, in points of the console. */
-enum class Lettering(val title: String?, private val file: String, private val tall: Float) {
+enum class Lettering(val title: String?, private val file: String, private val tall: Float, val tight: Float = 0f) {
     AS_MADE(null, "", 0f),
+    GRENZE("Grenze", "grenze", 7.4f),
     ARIMO("Arimo", "arimo", 7f),
     OPEN_SANS("Open Sans", "open-sans", 7f),
     BARLOW("Barlow", "barlow", 7.4f),
     LEXEND("Lexend", "lexend", 7f),
-    DYSLEXIC("OpenDyslexic", "opendyslexic", 6.2f);
+    DYSLEXIC("OpenDyslexic", "opendyslexic", 6.2f, -.1f);
 
     fun paint(assets: AssetManager, times: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.createFromAsset(assets, "letras/$file.ttf")
+        fontFeatureSettings = "lnum"
         textSize = 200f
         val x = Rect().also { getTextBounds("x", 0, 1, it) }
         textSize = 200f * tall * times / x.height()

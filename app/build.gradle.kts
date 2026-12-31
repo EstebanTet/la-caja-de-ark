@@ -11,8 +11,8 @@ android {
         applicationId = "com.lacajadeark"
         minSdk = 30
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.16.0"
+        versionCode = 20
+        versionName = "0.17.0"
         ndk { abiFilters += "arm64-v8a" }  // the AYN Thor
     }
 

@@ -33,6 +33,7 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - `enlarge.h` es la misma red en el procesador, para los dibujos del menú: basta pedir `x4:<nombre>` o `x2:<nombre>`. Con `x8:` y `x16:` sigue `crisp`: cada punto toma el color en que más coinciden los de alrededor, sin mezclarlos. Es para lo que se ve muy grande: Android, al estirar, difumina.
 - `kChoice` (en `enlarge.h`, y el mismo número en `shaders.h`) dice cuánto gana el mejor de los puntos que la red propone. Con 1 los bordes salen blandos.
 - Las letras y los números del panel y los menús tampoco pasan por la red: `Pen.kt` sigue el contorno de cada uno y lo traza con rectas y curvas.
+- `Art.dress` escribe el panel y los menús con otra letra; de serie, Grenze. Se mide contra la del juego y nunca ocupa más ancho, porque cada sitio está hecho para ella.
 - El logotipo (`Rom::logo`) no pasa por la red, que ahí no distingue letras: `ark_logo.h` separa cada punto en nada, gris, azul y blanco, y redondea cada parte.
 - El globo de la portada usa los 4096×4096 puntos de cada mundo, en tiras y con 16 bits por punto (los colores del juego caben justos). El puntillado del mar abierto se alisa, porque al girar hacía aguas.
 - Qué es una luz lo dice la forma del dibujo, no el color: `ark_lamps.inc` guarda la huella de los bloques de 16×16 que son llamas, lámparas, cosas que brillan solas y ventanas. Lo hace `tools/taller/lamparas.cpp` con la lista `lamparas.txt`, y vale igual para las dos ROM. En cada imagen `Lamps::near` busca los que se ven, y solo ellos tienen halo.

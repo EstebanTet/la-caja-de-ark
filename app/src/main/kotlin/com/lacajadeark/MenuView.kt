@@ -226,7 +226,7 @@ class MenuView(context: Context) : View(context) {
         val pictured = rows.any { it.picture != null }
         val title = start && pages.size == 1
         val wide = if (pictured) 430f else 300f
-        val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(4).let { it + List(4 - it.size) { "" } } }
+        val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(5).let { it + List(5 - it.size) { "" } } }
         val note = told ?: if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
         val named = if (page.title.isEmpty()) 0f else 18f
         val head = 26f + named + note.size * 16 + if (note.isEmpty()) 0 else 4

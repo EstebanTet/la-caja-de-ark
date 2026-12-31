@@ -74,6 +74,7 @@ class ScreensTest {
         vellum = drawing("pergamino.webp")
         casket = drawing("magia.webp")
         timber = drawing("madera.webp")
+        dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: "GRENZE") }, org.robolectric.RuntimeEnvironment.getApplication().assets)
         things = { id -> Drawn.thing(org.robolectric.RuntimeEnvironment.getApplication().assets, id) }
         looks = Look.entries.map { drawing(it.file) }
     }
@@ -432,6 +433,31 @@ class ScreensTest {
         shoot(panel, 1240, 1080, "panel-sin-juego")
     }
 
+    /** Whatever the letters, nothing takes more than with those of the game, nor gets much smaller than them. */
+    @Test
+    fun everyLettering() {
+        assumeTrue(moments.isNotEmpty())
+        val art = Art(Saved(moments[0]), null, true)
+        for (language in listOf("es", "en")) {
+            Texts.language = language
+            for (type in Lettering.entries.drop(1)) for (say in Say.entries) {
+                val text = Texts(say)
+                art.dress(Lettering.AS_MADE, activity.assets)
+                val most = art.width(text)
+                art.dress(type, activity.assets)
+                assertTrue("$type $say", art.width(text) <= most)
+                assertTrue("$type $say is squeezed", art.other!!.measureText(text) <= most * 1.45f)
+            }
+        }
+        for (type in Lettering.entries.drop(1)) {
+            art.dress(type, activity.assets)
+            val x = android.graphics.Rect().also { art.other!!.getTextBounds("x", 0, 1, it) }
+            println("$type: ${art.other!!.textSize} ${x.height()}")
+            assertTrue("$type is small", art.other!!.textSize > 9)
+        }
+        Texts.language = "es"
+    }
+
     @Test
     fun menus() {
         assumeTrue(moments.isNotEmpty())
@@ -497,7 +523,7 @@ class ScreensTest {
             val last = Recap("Loira", 18, Guide.steps[40].hint, 0).text(listOf(Sayings.Line("", "Rey", "Quien devuelva la voz a mi hija tendrá lo que me pida, aunque sea la mitad de este reino y las llaves del castillo.")))
             menu.only(MenuView.Page(Texts(Say.RECAP_TITLE), last) { listOf(MenuView.Row(Texts(Say.GO_ON))) })
             shoot(menu, 1920, 1080, "menu-recordar-$language")
-            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.16.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
+            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.17.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
             shoot(menu, 1920, 1080, "menu-novedades-$language")
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }
