@@ -1,0 +1,98 @@
+Nice to Yo-Meet You!	¡Un placer, Yomi!	Abre la Caja de Pandora.
+The Doors of Fate	Las puertas del destino	Abre la Torre 1.
+Empowered by Experience	La experiencia es un grado	Sube un nivel.
+Sorcerer's Stone	La piedra mágica	Coge una Roca Mágica.
+Eurasia's Rebirth	Eurasia renace	Supera la Torre 1 y resucita Eurasia.
+South America's Rebirth	Sudamérica renace	Supera la Torre 2 y resucita Sudamérica.
+Africa's Rebirth	África renace	Supera la Torre 3 y resucita África.
+North America's Rebirth	Norteamérica renace	Supera la Torre 4 y resucita Norteamérica.
+Maiden's Mantle	El manto de la doncella	Recibe la Capa de Naomi en Krysta.
+Suiting Up	De punta en blanco	Equípate con un arma y una armadura.
+Australia's Rebirth	Australia renace	Supera la Torre 5 y resucita Australia.
+Polynesia's Rebirth	Polinesia renace	Resucita Polinesia.
+Mu's Rebirth	Mu renace	Resucita Mu.
+Jewelry Journeyman - Chapter 1	Joyero ambulante: capítulo 1	Consigue todas las Rocas Mágicas del capítulo 1.
+Journey to the Surface of the Earth	Viaje a la superficie de la Tierra	Completa el capítulo 1.
+Like a Flippant Zora	Como pez en el agua	Consigue las Hojas Gigantes en el árbol de Ra y aprende a nadar.
+The Greenest Thumb	Mano de santo para las plantas	Completa la cueva del árbol de Ra y resucita todas las plantas.
+Getting to the Point	Con uñas y dientes	Consigue los Garfios en Grecliff y aprende a trepar.
+Avian Savior	El salvador de las aves	Completa Grecliff y resucita todos los pájaros.
+No Gusts, No Glory	Quien siembra vientos...	Resucita el viento en Windvale.
+All Creatures, Great and Small	Todas las criaturas, grandes y pequeñas	Completa Zue y resucita todos los animales.
+I Just Can't Wait to Be King	Yo voy a ser el rey león	Supera la prueba de valor del cañón.
+Letting This One Land-Slide	De esta me libro	Sobrevive a la avalancha en Eklemata.
+Jewelry Journeyman - Chapter 2	Joyero ambulante: capítulo 2	Consigue todas las Rocas Mágicas del capítulo 2.
+Human Error	Error humano	Completa el capítulo 2.
+Goatal Recall	Como una cabra	Vuelve a por la cabra de Eklemata en el capítulo 3.
+A Rock for a Rock	Piedra por piedra	Gana una Roca Mágica en el juego de Safarium.
+The Minds Behind Quintet	Las mentes de Quintet	Visita a los creadores de Terranigma en Neotokio.
+A Slob's Remorse	Remordimientos de un avaro	Vence al fantasma avaro en Neotokio.
+Udon Adonis	Adonis de los tallarines	Gana el título de rey de los tallarines en Neotokio.
+Bury Me with My Money	Enterradme con mi dinero	Consigue el tesoro de Temjin en las ruinas de Luran.
+Goodbye to Grief	Adiós a las penas	Salva a Mei-Lin en las ruinas de Luran.
+Déjà Vu	Déjà vu	Encuentra una cara conocida en el castillo de Loira.
+Flowers for M'Lady	Flores para mi dama	Compra una Orquídea en Loira.
+Snooze Button	Cinco minutos más	Consigue la Campana Protectora en Loira.
+The Wolf Whisperer	El hombre que susurraba a los lobos	Consigue el Silbato y ahuyenta a los lobos en el bosque de Norfesta.
+Presque Vu	Presque vu	Visita un lugar conocido en el bosque de Norfesta.
+Find Your Voice	Encuentra tu voz	Completa el bosque de Norfesta y cura a la Princesa.
+Long Live the King	Larga vida al rey	Haz crecer la ciudad de Loira.
+Photo Finish	Foto de llegada	Ayuda a inventar la cámara en Loira.
+A Meal Fit for a King	Un banquete digno de un rey	Gana el concurso de comida del castillo de Loira.
+The Exorcist	El exorcista	Destierra a Bloody Mary en el castillo de Sylvain.
+From the New World	Desde el Nuevo Mundo	Zarpa del puerto de Litz y vuelve a Norteamérica.
+Rum Runner	El contrabandista	Ayuda a inventar el vino en Loira y llévalo a Liberita.
+Sheer Heart Attack	A la última	Lleva la moda por el mundo desde Liberita.
+Long-Distance Relationship	Relación a distancia	Anima a Bell a trabajar en su invento, en Liberita.
+Electric Boogaloo	Bailando con chispas	Ayuda a Eddy a inventar la electricidad en Liberita.
+The Land of the Free	La tierra de los libres	Haz crecer la ciudad de Liberita.
+Animal Rescue	Rescate animal	Libera al pájaro del nido del rey de sus captores en Liberita.
+Hello, Operator	¿Oiga? ¿Operadora?	Ayuda a Bell a inventar el teléfono en Liberita.
+Let There Be Light	Hágase la luz	Ayuda a Eddy a inventar la bombilla en Liberita.
+I'm Lovin' It	Me encanta	Ayuda a Mick a inventar su plato en Nirlago.
+Centennial Construction	Una obra centenaria	Construye un puente sobre el río Colorado.
+A Nutty Proposition	Una idea de ardilla	Completa el laberinto de la ardilla.
+Fiend to All Felines	El terror de los gatos	Gana el juego de los gatos en Liotto.
+Part of Your World	Parte de tu mundo	Completa la Torre de la Sirena.
+Set Sail for Discovery	Rumbo a lo desconocido	Recibe el barco y úsalo.
+The Big Payoff	El premio gordo	Consigue la Lanza de Xenon en Mu.
+Over-Cooked	Vuelta y vuelta	Pasa una noche en Polinesia.
+Gotta Go Fast	A toda velocidad	Consigue los Zapatos Turbo.
+A Brush with Greatness	Pinceladas de grandeza	Vende el Cuadro de Matis y da a conocer el arte al mundo.
+Loire-master	Señor de Loira	Haz crecer del todo la ciudad de Loira.
+No Place Like Home	Hogar, dulce hogar	Alquila un piso en Loira.
+Interior Designer	Diseño de interiores	Compra todos los muebles para tu piso de Loira.
+Crystal Clear	Más claro que el cristal	Ayuda a inventar las vidrieras en Litz.
+Canned Response	Respuesta enlatada	Ayuda a inventar las Sardinas en lata en Litz.
+Putting on the Litz	Litz, puerto de lujo	Haz crecer del todo el pueblo de Litz.
+Worldly Palate	Paladar de mundo	Dale a Stoma la Carne y las Sardinas en lata, en Liberita.
+Wish You Were Here	Ojalá estuvieras aquí	Haz fotos de las ocho grandes ciudades.
+Lost at Sea	Perdido en el mar	Recoge el Anillo Compromiso en la Torre de la Sirena y dáselo a Servas en la cueva de los Grandes Lagos.
+Instant Gills	Branquias al instante	Consigue la Hierbabuena en la cueva de los Grandes Lagos para bucear.
+What a Drogue...	Echando el ancla	Consigue el Ancla Mágica en la cueva de los Grandes Lagos para resistir las corrientes.
+Loch Gnoss Monster	El monstruo del lago	Rescata a Gnossie de Hitoderon.
+Soak Up the Sun	Tomando el sol	Haz crecer del todo la ciudad de Costasol.
+The Home of the Brave	El hogar de los valientes	Haz crecer del todo la ciudad de Liberita.
+A Family Reunion	Reunión familiar	Reúne a la niña de Lhasa con sus padres en Yamei.
+Dream Diver	Buceando en sueños	Descubre en Loira la verdad de lo que pasó en Storkolm.
+Full Metal Panic	Pánico de acero	Completa el Castillo del Dragón.
+The Power of Flight	El poder de volar	Ayuda a Willy a inventar el avión en Nirlago.
+Cryogenic Calamity	Desastre congelado	Resucita al doctor Berruga en su laboratorio.
+Jamais Vu	Jamais vu	Ve caras desconocidas y consigue una Piedra Lunar en Astárica.
+Grains & Graverobbing	Arena y tumbas	Coge la Piedra Lunar del esqueleto del Sáhara.
+Like a Penguin Cyrano de Bergerac	Un Cyrano entre pingüinos	Ayuda al amor y recibe una Piedra Lunar en Penginea.
+Powerful Perspectives	Un punto de vista poderoso	Habla con un hombre extraño en Airsrock y consigue su Piedra Lunar.
+Hakuna Matata	Hakuna matata	Encuentra a un viejo amigo en un sitio maloliente y consigue una Piedra Lunar.
+Jewelry Journeyman - Chapter 3	Joyero ambulante: capítulo 3	Consigue todas las Rocas Mágicas que hay en el capítulo 3.
+The Doctor Is In	El doctor está en la consulta	Completa el capítulo 3.
+Ultimate Warrior	El guerrero definitivo	Equípate con la Armadura Heroica y un arma.
+I Propose a Roast	Propongo un asado	Haz crecer, a su manera, el pueblo de Nirlago.
+Going Postal	El cartero siempre llama	Entrega las nueve cartas de Nirlago a los ricos del mundo.
+Fire Insurance	Seguro contra incendios	Haz crecer del todo el pueblo de Nirlago.
+Ark, M.D.	Doctor Ark	Cúrale la fiebre a un hombre en Costasol.
+Tourist Trap	Trampa para turistas	Ayuda a construir un aeropuerto en Costasol.
+Jewelry Journeyman - Chapter 4	Joyero ambulante: capítulo 4	Consigue todas las Rocas Mágicas del capítulo 4.
+But Not Unkillable	Pero no inmortal	Vence al doctor Berruga en su nave.
+World Render	El destructor de mundos	Vence a Gaia Oscura en la Piedra de Gaia.
+The Creation of Heaven & Earth	La creación del cielo y la tierra	Completa el capítulo 4 y termina el juego.
+Geology Rocks!	¡Viva la geología!	Consigue todas las Rocas Mágicas del juego.

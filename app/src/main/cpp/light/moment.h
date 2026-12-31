@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace ark_light {
@@ -10,8 +11,9 @@ struct Words {
   unsigned w = 0, h = 0;          // 0: none
   float x = 0, y = 0, wide = 0, high = 0;  // where, in parts of the picture (0-1)
   std::vector<uint32_t> points;   // R, G, B and what it is, as in the picture: 3, or 1 where one sees through
+  std::shared_ptr<const std::vector<uint32_t>> over;  // letters to put on it, or none: 4 points for each one, their colour as much as their alpha
 
-  bool operator==(const Words& o) const { return w == o.w && h == o.h && points == o.points; }
+  bool operator==(const Words& o) const { return over == o.over && w == o.w && h == o.h && points == o.points; }
 };
 
 /// A light of the place: a block of 16 points of the console.

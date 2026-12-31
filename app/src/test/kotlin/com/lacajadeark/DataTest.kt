@@ -39,6 +39,22 @@ class DataTest {
         for (town in Towns.all) for (stage in town.stages) assertTrue(stage.lost.none { it in done })
     }
 
+    /** Those of the game in Spanish; one that is not known, as it comes. */
+    @Test
+    fun prizes() {
+        Texts.language = "es"
+        val text = java.io.File("src/main/assets/ark/logros-es.txt").readText()
+        assertEquals(98, text.trim().lines().size)
+        assertTrue(text.trim().lines().all { it.split('\t').let { f -> f.size == 3 && f.all(String::isNotBlank) } })
+        Prizes.read(text)
+        val all = Trophies.read("1\t1\tFlowers for M\u2019Lady\tBuy a Pretty Flower in Loire\n0\t3\tSomething new\tDo it\n")
+        assertEquals(listOf("Flores para mi dama", "Something new"), all.map { it.title })
+        assertEquals("Compra una Orquídea en Loira.", all[0].what)
+        Texts.language = "en"
+        assertEquals("Flowers for M\u2019Lady", Prizes.of(Trophies.Trophy(true, 1, "Flowers for M\u2019Lady", "")).title)
+        Texts.language = "es"
+    }
+
     @Test
     fun trophies() {
         val all = Trophies.read("1\t10\tA title\tWhat to do\n0\tx\tOther\t\nbroken\n")

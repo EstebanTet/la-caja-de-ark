@@ -62,8 +62,9 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 - **Retroceder** cuando algo sale mal, y **acelerar** cuando hay prisa.
 - **Renovado u original.** Al empezar eliges: con dificultad equilibrada, magia más fuerte y Ark corriendo solo, o como en 1996.
 - **Trucos y comodidades:** vida siempre llena, golpes más fuertes, más experiencia o más gemas. Se ponen y se quitan cuando quieras.
-- **Logros de [RetroAchievements](https://retroachievements.org/game/242)** con tu cuenta, en modo casual.
+- **Logros de [RetroAchievements](https://retroachievements.org/game/242)** con tu cuenta, en modo casual y con sus textos en español.
 - **La traducción, corregida.** Casi cuatrocientas frases con erratas o sin sentido, arregladas al vuelo en la versión española. Tu copia no cambia, y se puede quitar.
+- **Diálogos a tu gusto:** cinco tipos de letra más, con OpenDyslexic entre ellos, y otros colores para el texto y los cuadros.
 - **¿Por dónde iba?** Si vuelves después de unos días, te lo recuerda.
 - **Tu partida en la nube,** en la carpeta que elijas, para seguir en otra consola.
 - **Dibujos nuevos o los del juego:** lo decides en «Imagen».

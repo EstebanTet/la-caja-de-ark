@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
@@ -462,6 +463,27 @@ class ScreensTest {
                     Ease.TRICKS.map { MenuView.Row(Texts(it.title), Texts(Say.OFF)) }
             })
             shoot(menu, 1920, 1080, "menu-trucos-$language")
+            for ((i, look) in listOf(Triple(WindowColor.PAPER, Writing.SKY, Lettering.LEXEND), Triple(WindowColor.WINE, Writing.AS_MADE, Lettering.AS_MADE), Triple(WindowColor.BLACK, Writing.GOLD, Lettering.DYSLEXIC)).withIndex()) {
+                val sample = Lettering.sample(activity.assets, look.first, look.second, look.third, art::sample)
+                menu.only(MenuView.Page(Texts(Say.TALKS)) {
+                    listOf(
+                        MenuView.Row(Texts(Say.TYPE), look.third.title ?: Texts(Say.TYPE_AS_MADE), picture = { sample }), MenuView.Row(Texts(Say.LETTERS), Texts(Say.LETTERS_SMALL), picture = { sample }),
+                        MenuView.Row(Texts(Say.INK), Texts(look.second.title), picture = { sample }), MenuView.Row(Texts(Say.WINDOW), Texts(look.first.title), picture = { sample }),
+                    )
+                })
+                shoot(menu, 1920, 1080, "menu-dialogos-$i-$language")
+            }
+            for (type in Lettering.entries.drop(1)) {
+                val (much, wide) = type.face(activity.assets, language == "es")
+                assertEquals(128 * Lettering.W * Lettering.H, much.size)
+                for (n in 0 until 128) {
+                    val row = { y: Int -> (0 until Lettering.W).any { much[(n * Lettering.H + y) * Lettering.W + it] != 0.toByte() } }
+                    val column = { x: Int -> (0 until Lettering.H).any { much[(n * Lettering.H + it) * Lettering.W + x] != 0.toByte() } }
+                    val letter = Art.letter(n, language == "es")
+                    assertFalse("$type $letter is cut", row(0) || row(Lettering.H - 1) || column(0) || column(Lettering.W - 1))
+                    if (letter.isNotBlank()) assertTrue("$type $letter", (0 until Lettering.H).any(row) && wide[n] > 0)
+                }
+            }
             val trophies = Trophies.read("1\t5\tCurious Boy\tOpen the blue door in the Elder's house\n0\t10\tWithout a scratch\tBeat a boss without being hit & with the “first” spear; it's not easy at all, and this goes on for a while so that it takes three lines\n0\t25\tThe End\tFinish the game")
             menu.only(MenuView.Page("${Texts(Say.TROPHIES)} 1/3", tell = { "${menu.art?.plain(trophies[it].what)} (${trophies[it].points} ${Texts(Say.TROPHY_POINTS)})" }) {
                 trophies.map { MenuView.Row(menu.art!!.plain(it.title), done = it.won) }
@@ -475,7 +497,7 @@ class ScreensTest {
             val last = Recap("Loira", 18, Guide.steps[40].hint, 0).text(listOf(Sayings.Line("", "Rey", "Quien devuelva la voz a mi hija tendrá lo que me pida, aunque sea la mitad de este reino y las llaves del castillo.")))
             menu.only(MenuView.Page(Texts(Say.RECAP_TITLE), last) { listOf(MenuView.Row(Texts(Say.GO_ON))) })
             shoot(menu, 1920, 1080, "menu-recordar-$language")
-            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.15.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
+            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.16.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
             shoot(menu, 1920, 1080, "menu-novedades-$language")
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }

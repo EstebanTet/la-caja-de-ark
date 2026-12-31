@@ -115,6 +115,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setLetters(letters.size)
         Core.mend(assets.open("ark/texto-es.bin").use { it.readBytes() })
         Core.setMended(mended)
+        Prizes.read(assets.open("ark/logros-es.txt").use { it.readBytes() }.decodeToString())
         Drawn.on = prefs.getBoolean("remastered", true)
         Trophies.onChange = { menu.update() }
         Trophies.onWon = { one -> menu.say(if (one == null) Texts(Say.TROPHY_ALL) else "${Texts(Say.TROPHY_WON)}: ${art?.plain(one.title) ?: one.title}") }
@@ -193,6 +194,7 @@ class GameActivity : Activity(), PanelView.Actions {
         val spoken = language ?: if (resources.configuration.locales[0].language == "es") "es" else "en"
         Texts.language = spoken
         language?.let { prefs.edit().putString("language", it).apply() }
+        dress()
         val letters = Typeface.createFromAsset(assets, "PixelifySans.ttf")
         art = Art(Core.takeIf { ok }, letters, spoken == "es").also {
             it.title = drawing("titulo.webp")
@@ -754,6 +756,15 @@ class GameActivity : Activity(), PanelView.Actions {
         get() = prefs.getBoolean("fast_sound", true)
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
 
+    private var lettering: Lettering
+        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.AS_MADE
+        set(value) = prefs.edit().putString("lettering", value.name).apply()
+    private var windowColor: WindowColor
+        get() = WindowColor.entries.firstOrNull { it.name == prefs.getString("window", null) } ?: WindowColor.AS_MADE
+        set(value) = prefs.edit().putString("window", value.name).apply()
+    private var writing: Writing
+        get() = Writing.entries.firstOrNull { it.name == prefs.getString("writing", null) } ?: Writing.AS_MADE
+        set(value) = prefs.edit().putString("writing", value.name).apply()
     private var mended: Boolean
         get() = prefs.getBoolean("mended", true)
         set(v) = prefs.edit().putBoolean("mended", v).apply()
@@ -817,15 +828,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 Core.setSmooth(smooth)
                 surface.holder.surface?.takeIf { s -> s.isValid }?.let(::paceScreen)
             }))
-            if (filter.own) add(MenuView.Row(Texts(Say.LETTERS), Texts(letters.title), change = {
-                letters = next(Letters.entries, letters, it)
-                Core.setLetters(letters.size)
-            }))
-            if (language == "es") add(MenuView.Row(Texts(Say.MENDED), onOff(mended), change = {
-                mended = !mended
-                Core.setMended(mended)
-                Core.look(files.rom("es").path)
-            }))
+            add(MenuView.Row(Texts(Say.TALKS)) { openTalks() })
             add(MenuView.Row(Texts(Say.FINE), if (fine > 1) "x$fine" else Texts(Say.OFF), change = {
                 fine = next(listOf(1, 2, 3, 4), fine, it)
                 Core.setFine(fine)
@@ -916,6 +919,52 @@ class GameActivity : Activity(), PanelView.Actions {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    /** How what is said looks, with a window of it at the side. */
+    private fun openTalks() {
+        var shown: Pair<Any, android.graphics.Bitmap>? = null
+        fun sample(): android.graphics.Bitmap {
+            val key = Triple(windowColor, writing, if (filter.own) lettering else Lettering.AS_MADE)
+            shown?.let { if (it.first == key) return it.second }
+            return Lettering.sample(assets, key.first, key.second, key.third) { c, text, x, y, ink, shade -> art?.sample(c, text, x, y, ink, shade) }.also { shown = key to it }
+        }
+        fun row(title: Say, value: String, change: (Int) -> Unit) = MenuView.Row(Texts(title), value, picture = ::sample, change = change)
+        menu.open(MenuView.Page(Texts(Say.TALKS)) {
+            listOfNotNull(
+                if (filter.own) row(Say.TYPE, lettering.title ?: Texts(Say.TYPE_AS_MADE)) {
+                    lettering = next(Lettering.entries, lettering, it)
+                    dress()
+                } else null,
+                if (filter.own) row(Say.LETTERS, Texts(letters.title)) {
+                    letters = next(Letters.entries, letters, it)
+                    Core.setLetters(letters.size)
+                } else null,
+                row(Say.INK, Texts(writing.title)) {
+                    writing = next(Writing.entries, writing, it)
+                    dress()
+                },
+                row(Say.WINDOW, Texts(windowColor.title)) {
+                    windowColor = next(WindowColor.entries, windowColor, it)
+                    dress()
+                },
+                if (language == "es") row(Say.MENDED, onOff(mended)) {
+                    mended = !mended
+                    Core.setMended(mended)
+                    Core.look(files.rom("es").path)
+                } else null,
+            )
+        })
+    }
+
+    /** The windows and the letters of what is said, as they have been chosen. */
+    private fun dress() {
+        Core.setWindows(windowColor.kind, windowColor.from, windowColor.to, windowColor.menuFrom, windowColor.menuTo, writing.on(windowColor))
+        val now = lettering to (language != "en")
+        if (now == dressed) return
+        dressed = now
+        now.first.face(assets, now.second).let { (much, wide) -> Core.setFace(much, wide) }
+    }
+    private var dressed: Pair<Lettering, Boolean>? = Lettering.AS_MADE to true
 
     /** The comforts first, and then what the game never meant. */
     private fun openTricks(): Unit = menu.open(MenuView.Page(Texts(Say.TRICKS), Texts(Say.TRICKS_WHAT)) {
@@ -1644,7 +1693,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val IN_VAIN = 8
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
-        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "terranigma-disasm", "GPLv3")
+        val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")
         val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER,

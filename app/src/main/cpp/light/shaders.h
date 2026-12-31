@@ -323,4 +323,15 @@ void main() {
   }
 })";
 
+/// The letters of another kind, over the window.
+inline const char* const kOverSaid = R"(
+uniform sampler2D drawn;
+uniform vec2 area;
+out vec4 to;
+void main() {
+  vec2 d = .25 / area;
+  to = vec4(0.);
+  for (int i = 0; i < 4; ++i) to += texture(drawn, at + d * vec2(i & 1, i >> 1) * 2. - d) * .25;
+})";
+
 }  // namespace ark_light

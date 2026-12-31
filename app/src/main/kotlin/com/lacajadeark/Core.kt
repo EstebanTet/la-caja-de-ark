@@ -79,6 +79,10 @@ object Core : Game, Sound {
 
     /** How big are the windows where somebody speaks, in hundredths of what they were. */
     @JvmStatic external fun setLetters(size: Int)
+    /** The colours of the windows and of what is said, see [WindowColor] and [Writing]. */
+    @JvmStatic external fun setWindows(kind: Int, from: Int, to: Int, menuFrom: Int, menuTo: Int, ink: Int)
+    /** Other letters for what is said, see [Lettering.face]; empty, those of the game. */
+    @JvmStatic external fun setFace(much: ByteArray, wide: IntArray)
     /** Points of the world, 1 to 4, for each one that the console draws. */
     @JvmStatic external fun setFine(times: Int)
 

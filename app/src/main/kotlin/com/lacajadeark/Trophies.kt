@@ -123,7 +123,7 @@ object Trophies {
 
     internal fun read(lines: String) = lines.lines().mapNotNull { line ->
         val f = line.split('\t')
-        if (f.size < 4) null else Trophy(f[0] == "1", f[1].toIntOrNull() ?: 0, f[2], f[3])
+        if (f.size < 4) null else Trophy(f[0] == "1", f[1].toIntOrNull() ?: 0, f[2], f[3]).let(Prizes::of)
     }
 
     internal fun sum(file: File): String {
@@ -179,7 +179,7 @@ object Trophies {
                 count = (f.getOrNull(1)?.toIntOrNull() ?: 0) to (f.getOrNull(2)?.toIntOrNull() ?: 0)
                 if (trouble == Say.TROPHY_NO_GAME) trouble = null
             }
-            "won" -> onWon(Trophy(true, f.getOrNull(1)?.toIntOrNull() ?: 0, f.getOrElse(2) { "" }, f.getOrElse(3) { "" }))
+            "won" -> onWon(Trophy(true, f.getOrNull(1)?.toIntOrNull() ?: 0, f.getOrElse(2) { "" }, f.getOrElse(3) { "" }).let(Prizes::of))
             "all" -> onWon(null)
         }
         onChange()

@@ -8,6 +8,7 @@ import android.graphics.ColorFilter
 import android.graphics.Matrix
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -77,25 +78,25 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     /** Draws everything again finer, which takes a second or so: not from the main thread. */
     fun refine() {
         val from = game ?: return
-        from.large("font")?.let { f ->
-            val dots = IntArray(f.width * f.height).also { f.getPixels(it, 0, f.width, 0, 0, f.width, f.height) }
-            // Nothing of a letter in the place of its neighbours.
-            val small = IntArray(256 * 128).also { font?.getPixels(it, 0, 256, 0, 0, 256, 128) }
-            for (i in dots.indices) {
-                val x = i % f.width / 4
-                val y = i / f.width / 4
-                if ((-1..1).none { dy -> (-1..1).any { dx -> (x + dx) / 16 == x / 16 && (y + dy) / 16 == y / 16 && x + dx >= 0 && y + dy >= 0 && small[(y + dy) * 256 + x + dx] != 0 } }) dots[i] = 0
-            }
-            for ((ink, sheet) in sheets) {
-                val colored = IntArray(dots.size) { i ->
-                    val c = dots[i]
-                    val light = Color.red(c)
-                    // Of white and black, so much of each.
-                    val lit = if (ink == Ink.GOLD) gold(i / f.width / 4f) else ink.light
-                    if (Color.alpha(c) == 0) 0 else mix(ink.shadow, lit, light) and 0xFFFFFF or (Color.alpha(c) shl 24)
+        if (font != null) {
+            val dots = IntArray(256 * 128).also { font.getPixels(it, 0, 256, 0, 0, 256, 128) }
+            // The shadow goes under the letter too, so that nothing shows between them.
+            fun drawn(kind: Bitmap.Config, paint: Paint, on: (Int) -> Boolean) = Bitmap.createBitmap(256 * PEN, 128 * PEN, kind).also { to ->
+                val canvas = Canvas(to)
+                canvas.scale(PEN.toFloat(), PEN.toFloat())
+                for (n in 0 until 128) {
+                    canvas.save()
+                    canvas.translate(n % 16 * 16f, n / 16 * 16f)
+                    canvas.drawPath(Pen.draw { x, y -> on(dots[(n / 16 * 16 + y) * 256 + n % 16 * 16 + x]) }, paint)
+                    canvas.restore()
                 }
-                replace(sheet, Bitmap.createBitmap(colored, f.width, f.height, Bitmap.Config.ARGB_8888))
+                to.setHasMipMap(true)
             }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val shade = drawn(Bitmap.Config.ALPHA_8, paint) { it != 0 }
+            val ink = drawn(Bitmap.Config.ALPHA_8, paint) { it == Color.WHITE }
+            paint.shader = LinearGradient(0f, 4.5f, 0f, 13.5f, GOLDS, null, Shader.TileMode.CLAMP)
+            penned = Penned(shade, ink, drawn(Bitmap.Config.ARGB_8888, paint) { it == Color.WHITE })
         }
         for ((name, sheet) in listOf("box" to box, "spells" to spells, "roll" to roll, "parchment" to parchment)) {
             if (sheet != null) from.large(name)?.let { replace(sheet, it) }
@@ -110,17 +111,11 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         sheet.picture = by
     }
 
-    /** The gold of the letters by their row: from light to dark. */
-    private fun gold(y: Float): Int {
-        val at = ((y % 16 - 4.5f) / 3).coerceIn(0f, 3f)
-        val i = at.toInt().coerceAtMost(2)
-        return mix(GOLDS[i], GOLDS[i + 1], ((at - i) * 255).toInt())
-    }
+    /** The letters by [Pen]: what they cover with their shadow and without it, to be coloured, and those of gold. */
+    private class Penned(val shade: Bitmap, val ink: Bitmap, val gold: Bitmap)
 
-    private fun mix(a: Int, b: Int, much: Int): Int {
-        fun one(shift: Int) = ((a shr shift and 255) * (255 - much) + (b shr shift and 255) * much) / 255 shl shift
-        return one(16) or one(8) or one(0) or (0xFF shl 24)
-    }
+    @Volatile private var penned: Penned? = null
+    private val dye = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private val sharp = Paint().apply { isFilterBitmap = false }
     private val smooth = Paint().apply { isFilterBitmap = true }
@@ -197,21 +192,42 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
             val sx = n % 16 * 16 + left[n]
             from.set(sx, n / 16 * 16, sx + wide[n], n / 16 * 16 + 16)
             to.set(at, y, at + wide[n], y + 16)
-            draw(on, sheet, true)
+            penned?.let { letter(on, it, ink) } ?: draw(on, sheet)
             at += wide[n] + 1
         }
         return at
     }
 
+    /** With the letters of the game four times as large, as far one from another as there, for [Lettering.sample]. */
+    fun sample(on: Canvas, text: String, x: Float, y: Float, ink: Int, shade: Int) {
+        val f = font ?: return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        text.forEachIndexed { i, c ->
+            val n = place(c).takeIf { it >= 0 } ?: return@forEachIndexed
+            on.save()
+            on.translate(x + i * 12 * 4 * .8f, y)
+            on.scale(4 * .8f, 4f)
+            for ((color, all) in listOf(shade to true, ink to false)) {
+                paint.color = color
+                on.drawPath(Pen.draw { dx, dy -> f.getPixel(n % 16 * 16 + dx, n / 16 * 16 + dy).let { if (all) it != 0 else it == Color.WHITE } }, paint)
+            }
+            on.restore()
+        }
+    }
+
+    /** The letter that is at [from] in the font, to [to]. */
+    private fun letter(on: Canvas, all: Penned, ink: Ink) {
+        from.set(from.left * PEN, from.top * PEN, from.right * PEN, from.bottom * PEN)
+        dye.color = ink.shadow
+        on.drawBitmap(all.shade, from, to, dye)
+        dye.color = ink.light
+        on.drawBitmap(if (ink == Ink.GOLD) all.gold else all.ink, from, to, dye)
+    }
+
     /** What is at [from] in the picture of the game, to [to]. */
-    private fun draw(on: Canvas, sheet: Sheet, letter: Boolean = false) = synchronized(sheet) {
+    private fun draw(on: Canvas, sheet: Sheet) = synchronized(sheet) {
         val n = sheet.times
         if (n > 1) from.set(from.left * n, from.top * n, from.right * n, from.bottom * n)
-        // Smoothing takes from what is beyond the edge: the letters above and below.
-        if (n > 1 && letter) {
-            from.inset(0, 1)
-            to.inset(0f, 1f / n)
-        }
         on.drawBitmap(sheet.picture, from, to, if (n > 1) smooth else sharp)
     }
 
@@ -524,6 +540,10 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
 
     /** A magic rock of the game; false without one. */
     fun rock(on: Canvas, x: Float, y: Float, size: Float): Boolean {
+        if (Drawn.on) {
+            facets(on, ROCK, x, y, size / 16)
+            return true
+        }
         val r = rock ?: (game?.large("rock", 8) ?: game?.picture("rock"))?.also { rock = it } ?: return false
         picture(on, r, null, x, y, x + size, y + size, soft = r.width > 16)
         return true
@@ -531,7 +551,19 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private var rock: Bitmap? = null
 
     /** A cut gem, 9 by 11. Not the game's: ours. */
-    fun gem(on: Canvas, x: Float, y: Float) = GEM.forEachIndexed { row, line ->
+    /** Drawn with lines, so that it is as sharp as the screen. */
+    private fun facets(on: Canvas, all: List<Pair<Int, FloatArray>>, x: Float, y: Float, k: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for ((color, at) in all) {
+            val path = Path()
+            for (i in at.indices step 2) if (i == 0) path.moveTo(x + at[0] * k, y + at[1] * k) else path.lineTo(x + at[i] * k, y + at[i + 1] * k)
+            path.close()
+            paint.color = color
+            on.drawPath(path, paint)
+        }
+    }
+
+    fun gem(on: Canvas, x: Float, y: Float) = if (Drawn.on) facets(on, FACETS, x, y, 1f) else GEM.forEachIndexed { row, line ->
         line.forEachIndexed { column, c ->
             val color = when (c) {
                 '#' -> rgb(60, 28, 12)
@@ -563,10 +595,22 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     companion object {
+        private const val PEN = 8  // times as big are the letters kept
         /** Of [timber] for each point. */
         private const val DOTS = 3.2f
 
         fun rgb(r: Int, g: Int, b: Int) = Color.rgb(r, g, b)
+
+        /** What the letter [n] of the game is. */
+        fun letter(n: Int, spanish: Boolean): String = when (n) {
+            in 0x21..0x3A -> "${'A' + (n - 0x21)}"
+            in 0x41..0x5A -> "${'a' + (n - 0x41)}"
+            in 0x63..0x6C -> "${'0' + (n - 0x63)}"
+            0x1E -> if (spanish) "" else "br"
+            0x1F -> if (spanish) "" else "ir"
+            0x40 -> if (spanish) "º" else "ed"
+            else -> ((if (spanish) SPANISH else ENGLISH).entries.firstOrNull { it.value == n } ?: SIGNS.entries.firstOrNull { it.value == n })?.key?.toString().orEmpty()
+        }
         val GOLDS = intArrayOf(rgb(255, 238, 120), rgb(255, 206, 60), rgb(244, 150, 36), rgb(206, 92, 24))
 
         /** The game shows the rooms of the Box from this row on. */
@@ -586,6 +630,34 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         private val ENGLISH = mapOf('ü' to 0x3B, 'ä' to 0x3C, 'ö' to 0x3E)
         private val SIGNS = mapOf('?' to 0x60, '(' to 0x61, ')' to 0x62, '!' to 0x6D, ',' to 0x6E, ':' to 0x6F, '"' to 0x74, '\'' to 0x76, '*' to 0x7A, '+' to 0x7B, '-' to 0x7C, '/' to 0x7D, '&' to 0x7E, '.' to 0x7F,
             '→' to 0x70, '←' to 0x71, '↑' to 0x72, '↓' to 0x73, '%' to 0x79)
+        private fun facet(r: Int, g: Int, b: Int, vararg at: Float) = rgb(r, g, b) to at
+
+        /** The gem of gold, in 9 x 11: its edge, and then each face with its light. */
+        private val FACETS = listOf(
+            facet(60, 28, 12, 2.1f, 0f, 6.9f, 0f, 9f, 2.7f, 4.5f, 11f, 0f, 2.7f),
+            facet(255, 246, 196, 2.5f, .7f, 4.5f, .7f, 3f, 2.8f, .9f, 2.8f),
+            facet(255, 224, 120, 4.5f, .7f, 6f, 2.8f, 3f, 2.8f),
+            facet(232, 176, 64, 4.5f, .7f, 6.5f, .7f, 8.1f, 2.8f, 6f, 2.8f),
+            facet(255, 214, 104, .8f, 3.2f, 2.9f, 3.2f, 4.3f, 10f),
+            facet(240, 186, 72, 3.1f, 3.2f, 5.9f, 3.2f, 4.5f, 10.1f),
+            facet(176, 108, 30, 6.1f, 3.2f, 8.2f, 3.2f, 4.7f, 10f),
+            facet(255, 252, 232, 1.5f, 3.6f, 2.3f, 3.6f, 3.1f, 6.6f),
+        )
+
+        /** The magic rock, in 16 x 16: three crystals of blue and a glint. */
+        private val ROCK = listOf(
+            facet(10, 18, 52, 7.9f, .2f, 11.4f, 4f, 11.5f, 5.6f, 13.4f, 5.2f, 15.6f, 8.2f, 14.2f, 13.6f, 8.2f, 15.8f, 2f, 13.8f, .4f, 8.8f, 2.4f, 6.2f, 4.4f, 6.8f, 4.5f, 4f),
+            facet(70, 132, 226, 2.5f, 7.1f, 4.6f, 9.4f, 5.2f, 14f, 2.7f, 13.2f, 1.2f, 9f),
+            facet(150, 204, 255, 2.5f, 7.1f, 4.6f, 9.4f, 3f, 10.2f, 1.2f, 9f),
+            facet(40, 82, 176, 13.2f, 6.1f, 14.8f, 8.4f, 13.5f, 13f, 10.6f, 14f, 11.2f, 8.4f),
+            facet(104, 166, 244, 13.2f, 6.1f, 12.8f, 9f, 11f, 13.8f, 11.2f, 8.4f),
+            facet(196, 232, 255, 7.8f, 1.2f, 7.6f, 5.6f, 5.2f, 4.5f),
+            facet(116, 180, 250, 7.8f, 1.2f, 10.6f, 4.4f, 7.6f, 5.6f),
+            facet(92, 156, 242, 5.2f, 4.8f, 7.5f, 5.9f, 8f, 14.9f, 5.4f, 14.1f),
+            facet(38, 78, 178, 10.7f, 4.7f, 7.8f, 5.9f, 8.3f, 14.9f, 10.8f, 14f),
+            facet(222, 244, 255, 5.7f, 5.6f, 6.5f, 6f, 6.7f, 11.4f, 6f, 10.2f),
+            facet(255, 255, 255, 12.6f, .4f, 13.1f, 2.1f, 14.8f, 2.6f, 13.1f, 3.1f, 12.6f, 4.8f, 12.1f, 3.1f, 10.4f, 2.6f, 12.1f, 2.1f),
+        )
         private val GEM = listOf(
             "..#####..",
             ".#aabbc#.",

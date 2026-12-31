@@ -32,6 +32,7 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - Si la consola tarda más de 17 ms seis veces seguidas, primero se quita la luz y luego el aumento (`tooMuch`).
 - `enlarge.h` es la misma red en el procesador, para los dibujos del menú: basta pedir `x4:<nombre>` o `x2:<nombre>`. Con `x8:` y `x16:` sigue `crisp`: cada punto toma el color en que más coinciden los de alrededor, sin mezclarlos. Es para lo que se ve muy grande: Android, al estirar, difumina.
 - `kChoice` (en `enlarge.h`, y el mismo número en `shaders.h`) dice cuánto gana el mejor de los puntos que la red propone. Con 1 los bordes salen blandos.
+- Las letras y los números del panel y los menús tampoco pasan por la red: `Pen.kt` sigue el contorno de cada uno y lo traza con rectas y curvas.
 - El logotipo (`Rom::logo`) no pasa por la red, que ahí no distingue letras: `ark_logo.h` separa cada punto en nada, gris, azul y blanco, y redondea cada parte.
 - El globo de la portada usa los 4096×4096 puntos de cada mundo, en tiras y con 16 bits por punto (los colores del juego caben justos). El puntillado del mar abierto se alisa, porque al girar hacía aguas.
 - Qué es una luz lo dice la forma del dibujo, no el color: `ark_lamps.inc` guarda la huella de los bloques de 16×16 que son llamas, lámparas, cosas que brillan solas y ventanas. Lo hace `tools/taller/lamparas.cpp` con la lista `lamparas.txt`, y vale igual para las dos ROM. En cada imagen `Lamps::near` busca los que se ven, y solo ellos tienen halo.
@@ -149,6 +150,7 @@ de esa ciudad ni se está encima, la ciudad pasa a su mapa siguiente. Quién las
 
 `trophies.h` envuelve rcheevos y no sabe de red: `next()` da lo que hay que pedir y `answer()` recibe lo que vino. `Trophies.kt` lo lleva, solo a `retroachievements.org`.
 Siempre en modo casual. Al cargar un momento o retroceder se avisa con `jump()`, para que ese salto no gane nada. De la cuenta se guarda la ficha que dan, nunca la contraseña, y queda fuera de las copias de Android.
+Los textos en español están en `assets/ark/logros-es.txt`, por el título en inglés; uno que no esté sale como lo den.
 Se prueba con un servidor inventado (`tests/trophies_test.cpp` y `RealGameTest.trophies`).
 
 ## La traducción corregida
@@ -157,6 +159,13 @@ Se prueba con un servidor inventado (`tests/trophies_test.cpp` y `RealGameTest.t
 El juego escribe una letra por byte y sus palabras frecuentes en dos: escribiendo más o menos palabras en corto, cada frase ocupa justo lo mismo que antes y nada se mueve de sitio. Diez palabras del diccionario que ningún texto usaba dejan el suyo a otras más útiles.
 `ark_words.h` lo pone en la copia que está en memoria, y lo quita. Lo pone todo o nada: si algún trozo no es el esperado, no toca el juego. Un momento guardado a media frase sigue en la letra siguiente.
 `texto.py` avisa de lo que no cabe (`LONG`, `WIDE`, `TALL`) y de las reglas que no encuentran nada (`UNUSED`).
+
+## Los diálogos a tu gusto
+
+`ark_type.h` hace las tres cosas, y el juego no se entera.
+El color de los cuadros está en seis tablas de la ROM (`$C581E4`), que valen también para tiendas y menús: `Boxes` las cambia en memoria y las devuelve. El pergamino es claro y la letra de los menús siempre blanca, así que allí queda madera y solo se pinta de claro la capa de los diálogos.
+El tipo de letra solo va con el filtro propio: `Type` reconoce en esa capa cada letra por su dibujo, la borra y da las nuevas aparte, cuatro puntos por cada uno, que `light_gl.h` pone encima. Lo que no conoce, como la mano o la marca de página, se queda como está.
+`Lettering.face` dibuja las letras, con sitio de sobra alrededor para que no se corte ninguna tilde.
 
 ## Los trucos
 

@@ -380,6 +380,13 @@ class RealGameTest {
             Core.setMended(true)
             for (l in said.lines()) println("${l.place} | ${l.who} | ${l.text}")
             assertTrue(said.lines().isNotEmpty())
+            // The windows of another colour, dark and light, and as they were.
+            for ((color, name) in listOf(WindowColor.WINE to "burdeos", WindowColor.PAPER to "pergamino", WindowColor.AS_MADE to "suyo")) {
+                Core.setWindows(color.kind, color.from, color.to, color.menuFrom, color.menuTo, Writing.AS_MADE.on(color))
+                assertTrue(Core.loadState(talk.path))
+                Thread.sleep(700)
+                System.getenv("ARK_WINDOW")?.let { save(bitmapOf(File(it).readBytes()), "real-$name.png") }
+            }
             assertTrue(Core.loadState(File(real, "foe.st").path))
             until("somebody to fight") { State.of(Core.text()).foes.isNotEmpty() }
             State.of(Core.text()).let { println("${it.hero}: ${it.foes} ${Foe.of(it.foes)?.name}") }

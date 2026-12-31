@@ -1,6 +1,7 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
 #include "../ark_balance.h"
+#include "ark_type.h"
 #include "../ark_panel.h"
 #include "../ark_song.h"
 #include "../ark_plan.h"
@@ -261,12 +262,87 @@ void mending(const char* path) {
   assert(!words.put(d.data(), d.size(), true) && d == other);
 }
 
+/// A window written with the letters of the game, read back and written with others.
+void dressing(const char* path) {
+  std::ifstream f(path, std::ios::binary);
+  Bytes d((std::istreambuf_iterator<char>(f)), {});
+  const Bytes was = d;
+  const Rom r(d.data(), d.size());
+  const Picture font = r.font();
+  Type type;
+  type.learn(r);
+  constexpr int kLine = 240, w = 240, h = 80;
+  const uint32_t blue = 0xFF000050, white = 0xFFFFFFFF, black = 0xFF000000;
+  std::vector<int> all;
+  for (int c = 0; c < 128; ++c) {
+    bool ink = false;
+    for (int y = 0; y < 16; ++y) for (int x = 0; x < 16; ++x) ink |= font.rgba[(size_t)(c / 16 * 16 + y) * 256 + c % 16 * 16 + x] == white;
+    if (ink && *r.letter((uint8_t)c)) all.push_back(c);
+  }
+  assert(all.size() > 70);
+  auto face = std::make_shared<Face>();
+  face->much.assign((size_t)128 * Face::kW * Face::kH, 0);
+  face->wide.fill(6 * 64);
+  for (int c : all) for (int y = Face::kTop - 6; y < Face::kTop + 60; ++y) face->much[((size_t)c * Face::kH + y) * Face::kW + Face::kLeft] = 255;
+  int wrong = 0;
+  for (size_t from = 0; from < all.size(); from += 17) {
+    std::vector<uint32_t> p((size_t)kLine * h, blue);
+    std::vector<int> put;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (y < 8 || y >= h - 8 || x < 8 || x >= w - 8) p[(size_t)y * kLine + x] = white;
+    const std::vector<uint32_t> empty = p;
+    for (size_t i = 0; i < 17 && from + i < all.size(); ++i) {
+      const int c = all[from + i];
+      put.push_back(c);
+      for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 12; ++x) {
+          const uint32_t dot = font.rgba[(size_t)(c / 16 * 16 + y) * 256 + c % 16 * 16 + x];
+          if (dot == white || dot == black) p[(size_t)(24 + y) * kLine + 10 + i * 12 + x] = dot;
+        }
+      }
+    }
+    auto q = p;
+    const auto over = type.dress(q.data(), kLine, w, h, false, Dye{}, face);
+    assert(over && over->size() == (size_t)w * h * 16);
+    const auto read = type.codes();
+    assert(read.size() == put.size());
+    for (size_t i = 0; i < put.size(); ++i) wrong += read[i] != put[i];
+    assert(q == empty);  // nothing is left of them
+    size_t ink = 0;
+    for (uint32_t c : *over) ink += c == white;
+    assert(ink == put.size() * 66);  // and none of the others is cut
+    auto again = p;
+    assert(type.dress(again.data(), kLine, w, h, false, Dye{}, face) == over);
+    Dye paper;
+    paper.box = paper.paper = true, paper.from = 0xE2CC98, paper.to = 0xEEDCB0, paper.ink = 0x3A2412;
+    again = p;
+    assert(!type.dress(again.data(), kLine, w, h, false, paper, nullptr));
+    assert(again[0] == white && again[(size_t)12 * kLine + 100] != blue);
+  }
+  assert(wrong <= 2);  // those which are the same drawing
+  std::vector<uint32_t> none((size_t)kLine * h, 0), odd = none;
+  type.dress(none.data(), kLine, w, h, true, Dye{}, face);
+  assert(none == odd);
+  uint32_t seed = 7;
+  for (auto& c : odd) c = (seed = seed * 1103515245 + 12345) & 0x10000 ? white : black;
+  type.dress(odd.data(), kLine, w, h, false, Dye{}, face);
+
+  Boxes boxes;
+  Dye wine;
+  wine.box = true, wine.menuFrom = 0x240810, wine.menuTo = 0x481420;
+  boxes.paint(d.data(), d.size(), wine);
+  size_t changed = 0;
+  for (size_t i = 0; i < d.size(); ++i) if (d[i] != was[i]) ++changed, assert(i >= look::kBoxes && i < look::kBoxes + look::kLines * 4);
+  assert(changed > 200);
+  boxes.paint(d.data(), d.size(), Dye{});
+  assert(d == was);
+}
+
 int main(int n, char** a) {
   climbing();
   easing();
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), mending(a[i]), dressing(a[i]);
   std::puts("ok");
 }

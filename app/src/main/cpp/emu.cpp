@@ -48,6 +48,7 @@
 #include "ark_song.h"
 #include "ark_talk.h"
 #include "ark_words.h"
+#include "ark_type.h"
 #include "play_tools.h"
 #include "sound_queue.h"
 #include "target-libretro/libretro.h"
@@ -275,10 +276,29 @@ ark::Hands g_hands;  // emulation thread only
 ark::Words g_words;  // the Spanish translation, mended
 std::atomic<bool> g_wordsAsked{true};
 bool g_wordsNow = false;  // emulation thread only
+std::mutex g_lookMutex;
+ark::Dye g_dyeAsked;
+std::shared_ptr<const ark::Face> g_faceAsked;
+std::atomic<int> g_lookTurn{0};  // grows with each change of those two
+int g_lookNow = -1;              // from here on, emulation thread only
+ark::Dye g_dye;
+std::shared_ptr<const ark::Face> g_face;
+ark::Boxes g_boxes;
+ark::Type g_type;
 std::atomic<int> g_climb{0};
 std::atomic<int> g_ease{0};  // bits of ark::Ease
 void settleWords() { g_words.settle(dsnes_rom_mut(), dsnes_wram_mut()); }
 // Emulation thread only. The game and the copy that the panel reads say the same.
+void changeLook() {
+  if (g_lookNow == g_lookTurn) return;
+  {
+    std::lock_guard<std::mutex> lock(g_lookMutex);
+    g_lookNow = g_lookTurn;
+    g_dye = g_dyeAsked;
+    g_face = g_faceAsked;
+  }
+  g_boxes.paint(dsnes_rom_mut(), dsnes_rom_size(), g_dye);
+}
 void changeWords() {
   if (g_wordsNow == g_wordsAsked) return;
   g_wordsNow = !g_wordsNow;
@@ -802,12 +822,15 @@ void putBack(uint32_t* picture, unsigned line, unsigned side, unsigned times) {
 std::atomic<float> g_letters{1};  // how big is what somebody says, of what the console did; 1: as it was, in the picture
 
 #ifdef DSNES_SHADERS
+std::shared_ptr<const std::vector<uint32_t>> g_over;  // the letters of another kind, if there are any now
+
 /// The window with what somebody says, over a picture of [columns] with the 256 of the console from [side] on.
 ark_light::Words words(unsigned columns, unsigned side) {
   const ark_wide::Letters& l = ark_wide::letters;
   ark_light::Words s;
   s.w = l.columns * 8;
   s.h = l.rows * 8;
+  s.over = g_over;
   s.points.resize((size_t)s.w * s.h);
   for (unsigned y = 0; y < s.h; ++y) {
     for (unsigned x = 0; x < s.w; ++x) {
@@ -846,7 +869,16 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
   for (unsigned y = 0; y < height; ++y) {
     convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * line + side, width, tags);
   }
-  const ark_wide::Letters& said = ark_wide::letters;
+  ark_wide::Letters& said = ark_wide::letters;
+#ifdef DSNES_SHADERS
+  g_over = nullptr;
+#endif
+  if (said.on && (g_dye.paper || g_dye.ink != 0xFFFFFF || g_face)) {
+    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, g_dye, tags ? g_face : nullptr);
+#ifdef DSNES_SHADERS
+    g_over = over;
+#endif
+  }
 #ifdef DSNES_SHADERS
   {
     std::lock_guard<std::mutex> lock(g_windowMutex);
@@ -1144,6 +1176,10 @@ void emuThread(std::string romPath) {
   if (g_wordsNow) g_words.put(dsnes_rom_mut(), dsnes_rom_size(), true);
   g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
   g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
+  g_boxes.forget();
+  g_type.learn(g_rom);
+  g_lookNow = -1;
+  changeLook();
   g_lastPicture.clear();
   g_state = 1;
 
@@ -1176,6 +1212,7 @@ void emuThread(std::string romPath) {
     }
     auto t0 = clock::now();
     changeWords();
+    changeLook();
     const bool rewinding = g_rewind;
     if (rewinding != wasRewinding) {
       wasRewinding = rewinding;
@@ -1479,11 +1516,46 @@ Java_com_lacajadeark_Core_setWide(JNIEnv*, jclass, jboolean on) {
   ark_wide_allow(on);
 }
 
+static void apartNow() {
+  std::lock_guard<std::mutex> lock(g_lookMutex);
+  ark_wide_letters(g_letters < 1 || g_dyeAsked.paper || g_dyeAsked.ink != 0xFFFFFF || g_faceAsked);
+}
+
 /// How big is what somebody says, in hundredths of what the console did. Only the pictures drawn bigger know how.
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setLetters(JNIEnv*, jclass, jint size) {
   g_letters = std::clamp((int)size, 50, 100) / 100.f;
-  ark_wide_letters(size < 100);
+  apartNow();
+}
+
+/// The colours of the windows, see ark::Dye; [box] 0 those of the game, 1 dark, 2 light.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setWindows(JNIEnv*, jclass, jint box, jint from, jint to, jint menuFrom, jint menuTo, jint ink) {
+  {
+    std::lock_guard<std::mutex> lock(g_lookMutex);
+    g_dyeAsked = {box != 0, box == 2, (uint32_t)from & 0xFFFFFF, (uint32_t)to & 0xFFFFFF, (uint32_t)menuFrom & 0xFFFFFF, (uint32_t)menuTo & 0xFFFFFF, (uint32_t)ink & 0xFFFFFF};
+    ++g_lookTurn;
+  }
+  apartNow();
+}
+
+/// Other letters, see ark::Face; empty, those of the game.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setFace(JNIEnv* env, jclass, jbyteArray much, jintArray wide) {
+  std::shared_ptr<ark::Face> face;
+  constexpr int kAll = 128 * ark::Face::kW * ark::Face::kH;
+  if (env->GetArrayLength(much) == kAll && env->GetArrayLength(wide) == 128) {
+    face = std::make_shared<ark::Face>();
+    face->much.resize(kAll);
+    env->GetByteArrayRegion(much, 0, kAll, reinterpret_cast<jbyte*>(face->much.data()));
+    env->GetIntArrayRegion(wide, 0, 128, reinterpret_cast<jint*>(face->wide.data()));
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_lookMutex);
+    g_faceAsked = std::move(face);
+    ++g_lookTurn;
+  }
+  apartNow();
 }
 
 JNIEXPORT jboolean JNICALL

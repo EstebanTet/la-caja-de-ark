@@ -213,7 +213,7 @@ class GameActivityTest {
         withGame()
         down(2)
         key(a)
-        down(14)
+        down(13)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -351,8 +351,22 @@ class GameActivityTest {
         key(b)
         down(5)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf<String>(), said())
+        key(a)  // what is said: the letters, how big, their colour, that of the window and the translation
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("windows 0 16777215", "face 1"), said())
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf("windows 0 16777215", "face 0"), said())
+        down(1)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("letters 60"), said())
-        down(1)  // the translation: mended unless somebody wants it as it was
+        down(1)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("windows 0 ${Writing.CREAM.color}"), said())
+        down(1)
+        key(KeyEvent.KEYCODE_DPAD_LEFT)  // paper: what is written on it, dark
+        assertEquals(listOf("windows 2 ${Writing.CREAM.onLight}"), said())
+        down(1)  // mended unless somebody wants it as it was
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("not mended"), said().filter { it.endsWith("mended") })
     }
@@ -399,7 +413,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(11)
+        down(10)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -459,7 +473,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(10)
+        down(9)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -541,7 +555,7 @@ class GameActivityTest {
         }
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(12) { pull(h * .1f) }
+        repeat(11) { pull(h * .1f) }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.

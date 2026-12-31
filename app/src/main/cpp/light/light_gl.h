@@ -80,6 +80,13 @@ class Light {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     triangle();
+    if (s.over) {
+      const GLuint q = program_[kOverAt];
+      glUseProgram(q);
+      bind(0, saidOver_.tex[0], q, "drawn");
+      glUniform2f(where(q, "area"), wide, high);
+      triangle();
+    }
     glDisable(GL_BLEND);
   }
 
@@ -204,7 +211,7 @@ class Light {
     moment_.cut = false;
   }
 
-  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kPrograms };
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kPrograms };
   static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
 
   struct Target {
@@ -216,7 +223,7 @@ class Light {
   std::vector<Target*> all() {
     return {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
-            &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_};
+            &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_};
   }
 
   /// Four times as big: twice by its neighbours, and the network over that.
@@ -245,6 +252,14 @@ class Light {
       make(saidTwice_[1], s.w * 4, s.h * 4, false, false);
       for (Target& l : saidLayer_) make(l, s.w, s.h, true, false, 4);
       make(saidDrawn_, s.w * 4, s.h * 4, false, true);
+    }
+    if (s.over && s.over != said_.over) {
+      if (saidOver_.w != s.w * 4 || saidOver_.h != s.h * 4) make(saidOver_, s.w * 4, s.h * 4, false, true);
+      load(saidOver_, s.w * 4, s.h * 4, s.over->data());
+    }
+    if (s.w == said_.w && s.h == said_.h && s.points == said_.points) {
+      said_.over = s.over;
+      return;
     }
     said_ = s;
     load(saidSource_, s.w, s.h, s.points.data());
@@ -484,7 +499,7 @@ class Light {
   }
 
   bool build() {
-    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid};
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid};
     glGenVertexArrays(1, &vao_);
     for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
     const Net net;
@@ -519,7 +534,7 @@ class Light {
   unsigned w_ = 0, h_ = 0, times_ = 0;
   Scene scene_;
   Words said_;
-  Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_;
+  Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
   Target lit_, less_[2], softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };

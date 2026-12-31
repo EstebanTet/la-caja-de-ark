@@ -23,7 +23,7 @@ int main(int n, char** v) {
   EGLint some;
   eglChooseConfig(display, want, &config, 1, &some);
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
-  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid}) {
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid}) {
     const std::string s = std::string(kHead) + t;
     const char* c = s.c_str();
     const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -60,6 +60,8 @@ int main(int n, char** v) {
       said.read(reinterpret_cast<char*>(&s.x), 16);
       s.points.resize((size_t)s.w * s.h);
       said.read(reinterpret_cast<char*>(s.points.data()), s.points.size() * 4);
+      std::vector<uint32_t> over(s.points.size() * 16);  // y si hay más, las letras de otro tipo, a cuatro puntos por cada uno
+      if (said.read(reinterpret_cast<char*>(over.data()), over.size() * 4)) s.over = std::make_shared<const std::vector<uint32_t>>(std::move(over));
     }
     std::ifstream glows(std::string(v[i]) + ".luces");  // x, y y clase de cada bloque que da luz
     for (int x, y, what; glows >> x >> y >> what;) m.glows.push_back({(int16_t)x, (int16_t)y, (uint8_t)what});
