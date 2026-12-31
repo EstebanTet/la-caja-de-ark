@@ -21,8 +21,8 @@ class MenuView(context: Context) : View(context) {
     /** [foot]: on the cover it goes below, small, by the number of the version. */
     class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val act: () -> Unit = {})
 
-    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. */
-    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
+    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in three lines at most. */
+    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
         var index = 0
     }
 
@@ -226,7 +226,8 @@ class MenuView(context: Context) : View(context) {
         val pictured = rows.any { it.picture != null }
         val title = start && pages.size == 1
         val wide = if (pictured) 430f else 300f
-        val note = if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
+        val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(3).let { it + List(3 - it.size) { "" } } }
+        val note = told ?: if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
         val named = if (page.title.isEmpty()) 0f else 18f
         val head = 26f + named + note.size * 16 + if (note.isEmpty()) 0 else 4
         val room = if (title) 188f else 232f

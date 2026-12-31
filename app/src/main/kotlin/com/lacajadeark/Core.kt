@@ -69,6 +69,8 @@ object Core : Game, Sound {
     @JvmStatic external fun signs(): Int
     /** The place of a [Climb]. */
     @JvmStatic external fun setClimb(how: Int)
+    /** Bits of [Ease]. */
+    @JvmStatic external fun setEase(which: Int)
 
     /** How big are the windows where somebody speaks, in hundredths of what they were. */
     @JvmStatic external fun setLetters(size: Int)

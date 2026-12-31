@@ -68,6 +68,7 @@ class MuseumView(
                 frames = emptyList()
                 scene = null
                 plate = null
+                drawn = null
                 show()
             }
             hall != null -> {
@@ -121,6 +122,7 @@ class MuseumView(
     private fun change(by: Int) {
         if (by == 0 || movements.size < 2) return
         movement = (movement + by).mod(movements.size)
+        drawnSince = SystemClock.uptimeMillis() - Drawn.STAY  // what is asked for is of the game
         look(movements[movement])
     }
 
@@ -134,6 +136,10 @@ class MuseumView(
     private var plateSince = 0L
     private var credit = ""
     private var worth = emptyList<String>()
+    /** Drawn by hand; it takes turns with how the game has it. */
+    private var drawn: Bitmap? = null
+    private var drawnSince = 0L
+    private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     internal var movements = emptyList<Movement>()
         private set
     private var movement = 0
@@ -157,7 +163,14 @@ class MuseumView(
         scene = null
         behind = null
         plate = null
+        drawn = null
         credit = ""
+        if (at.sets.isNotEmpty()) later({ if (here()) Drawn.of(context.assets, at.sets) else null }) {
+            if (here() && it != null) {
+                drawn = it
+                drawnSince = SystemClock.uptimeMillis()
+            }
+        }
         val alone = at.sets.isEmpty()
         later({ if (here()) game.picture(at.picture) else null }) { if (here()) if (alone) scene = it else behind = it }
         if (at.monster > 0) later({ game.about("monster:${at.monster}").split('\t') }) { if (here() && it.size == 4) worth = it }
@@ -206,6 +219,7 @@ class MuseumView(
         if (of !in small) {
             small[of] = null
             later({
+                Drawn.of(context.assets, of.sets, 4)?.let { return@later it }
                 val first = movementsOf(of).firstOrNull()
                 if (first != null) game.picture(first.picture(0))
                 else game.picture(of.picture)?.let { all ->
@@ -266,7 +280,7 @@ class MuseumView(
             else -> halls(canvas)
         }
         canvas.restore()
-        if (shown != null && (frames.size > 1 || plate != null) || !roll.isFinished) postInvalidateOnAnimation()
+        if (shown != null && (frames.size > 1 || plate != null || drawn != null) || !roll.isFinished) postInvalidateOnAnimation()
     }
 
     private fun header(c: Canvas) {
@@ -327,10 +341,11 @@ class MuseumView(
         val h = y1 - y0
         if (of.sets.isEmpty()) return filling(c, picture, x0, y0, x1, y1)
         art.fill(c, Art.rgb(58, 40, 30), x0, y0, x1, y1)
-        val k = minOf(times.toFloat(), (w - 4) / picture.width, (h - 4) / picture.height).let { if (it >= 1) it.toInt().toFloat() else it }
+        val drawn = Drawn.has(context.assets, of)
+        val k = minOf(if (drawn) 9f else times.toFloat(), (w - 4) / picture.width, (h - 4) / picture.height).let { if (it >= 1 && !drawn) it.toInt().toFloat() else it }
         val x = x0 + (w - picture.width * k) / 2
         val y = y0 + (h - picture.height * k) / 2
-        art.picture(c, picture, null, x, y, x + picture.width * k, y + picture.height * k, soft = k < 1)
+        art.picture(c, picture, null, x, y, x + picture.width * k, y + picture.height * k, soft = k < 1 || drawn)
     }
 
     /** As much of the picture as fills the place, from its middle. */
@@ -428,8 +443,17 @@ class MuseumView(
             filling(c, it, x0, y0, x1, y1)
             art.fill(c, 0x90000000.toInt(), x0, y0, x1, y1)
         }
-        val now = framesOf ?: return
-        if (frames.size != now.times.size) return
+        val now = framesOf?.takeIf { frames.size == it.times.size && movements.isNotEmpty() }
+        val seen = drawn?.let { if (now == null) 1f else Drawn.seen(SystemClock.uptimeMillis() - drawnSince) } ?: 0f
+        drawn?.takeIf { seen > 0 }?.let {
+            val k = minOf((x1 - x0 - 12) / it.width, (y1 - y0 - 12) / it.height)
+            val x = (x0 + x1 - it.width * k) / 2
+            val y = (y0 + y1 - it.height * k) / 2
+            paint.alpha = (seen * 255).toInt()
+            c.drawBitmap(it, null, RectF(x, y, x + it.width * k, y + it.height * k), paint)
+        }
+        if (now == null || seen == 1f) return
+        val veil = if (seen > 0) c.saveLayerAlpha(x0, y0, x1, y1, ((1 - seen) * 255).toInt()) else -1
         var t = ((SystemClock.uptimeMillis() - since) / 20 % maxOf(1, now.times.sum())).toInt()
         var n = 0
         while (n < frames.lastIndex && t >= now.times[n]) t -= now.times[n++]
@@ -441,6 +465,7 @@ class MuseumView(
         val y = Math.round((y0 + y1 - h * k) / 2).toFloat()
         val picture = frames[n]
         art.picture(c, picture, null, x, y, x + w * k, y + h * k, soft = picture.width > w || k < 1)
+        if (veil >= 0) c.restoreToCount(veil)
     }
 
     /** False when it does not fit. */

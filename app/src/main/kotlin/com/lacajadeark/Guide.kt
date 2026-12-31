@@ -26,6 +26,19 @@ object Guide {
 
     fun warnings(s: State) = WARNINGS.filter { (it.from == 0 || s.flag(it.from)) && it.until.none(s::flag) }
 
+    /** Who waits at the end of a step: the flag that tells that it is beaten, and its number in the game. */
+    private val BOSSES = listOf(0x109 to 60, 0x15E to 61, 0x15F to 62, 0x160 to 63, 0x161 to 73, 0x163 to 67, 0x0B3 to 68, 0x164 to 69)
+    /** Levels under that of a boss that are still enough. */
+    const val UNDER = 2
+
+    /** The piece of the museum of the boss that comes next, if it is of what has to be done now or of the step after. */
+    fun boss(s: State): Piece? {
+        val now = now(s) ?: return null
+        val near = STEPS.drop(STEPS.indexOf(now)).take(2).flatMap { it.done }
+        val number = BOSSES.firstOrNull { (flag, _) -> flag in near && !s.flag(flag) }?.second ?: return null
+        return Hall.MONSTERS.pieces.firstOrNull { it.monster == number }
+    }
+
     /** All that can be read here, for the tests. */
     val all get() = STEPS.flatMap { listOf(it.hint, it.more) } + WARNINGS.map { it.text }
     val steps get() = STEPS

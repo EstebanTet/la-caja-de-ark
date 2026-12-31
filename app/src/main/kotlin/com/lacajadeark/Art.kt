@@ -59,6 +59,12 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     /** Ark in each [Look]. */
     @Volatile var looks: List<Bitmap?> = emptyList()
     private val icons = HashMap<Int, Bitmap?>()
+    /** The drawings are others: those of the things are taken again. */
+    fun restyle() = icons.clear()
+    /** The open Box, with nothing in its fifteen holes; null, that of the game. */
+    var casket: Bitmap? = null
+    /** The things that are drawn by hand; the rest are those of the game. */
+    var things: ((Int) -> Bitmap?)? = null
     private val sheets = HashMap<Ink, Sheet>()
 
     /** [name] twice as large, if it can be. */
@@ -162,6 +168,9 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
 
     /** The game's font has it, with or without its accent. */
     fun has(c: Char) = place(c) >= 0
+
+    /** [text] with only letters that the game has: what comes from outside may bring others. */
+    fun plain(text: String) = text.map { c -> if (c == ' ' || has(c)) c else OTHERS[c] ?: '?' }.joinToString("")
 
     fun width(text: String): Float {
         if (font == null) return write.measureText(text)
@@ -491,7 +500,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     }
 
     fun icon(on: Canvas, id: Int, x: Float, y: Float, size: Float) {
-        val picture = icons.getOrPut(id) { game?.large("icon:$id", 8) ?: game?.picture("icon:$id") } ?: return
+        val picture = icons.getOrPut(id) { (if (game != null) things?.invoke(id) else null) ?: game?.large("icon:$id", 8) ?: game?.picture("icon:$id") } ?: return
         to.set(x, y, x + size, y + size)
         on.drawBitmap(picture, null, to, if (picture.width > 16) smooth else sharp)
     }
@@ -561,9 +570,10 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         val GOLDS = intArrayOf(rgb(255, 238, 120), rgb(255, 206, 60), rgb(244, 150, 36), rgb(206, 92, 24))
 
         /** The game shows the rooms of the Box from this row on. */
-        private const val HALL_TOP = 5
         const val VELVET = 178f
+        private const val HALL_TOP = 5
         private const val GAP = 5
+        private val OTHERS = mapOf('\u2019' to '\'', '\u2018' to '\'', '\u201C' to '"', '\u201D' to '"', '&' to '+', ';' to ',', '\u2013' to '-', '\u2014' to '-', '\u2026' to '.', '[' to '(', ']' to ')', '*' to '-', '_' to '-', '"' to '\'')
         private val WOOD = Rect(50, 81, 78, 91)
         private val PAPER = Rect(48, 400, 208, 640)
         private val LEFT_EDGE = Rect(20, 400, 34, 640)

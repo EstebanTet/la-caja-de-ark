@@ -113,12 +113,18 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
         Core.setLetters(letters.size)
+        Drawn.on = prefs.getBoolean("remastered", true)
+        Trophies.onChange = { menu.update() }
+        Trophies.onWon = { one -> menu.say(if (one == null) Texts(Say.TROPHY_ALL) else "${Texts(Say.TROPHY_WON)}: ${art?.plain(one.title) ?: one.title}") }
         Core.setClimb(climb.ordinal)
+        Core.setEase(Ease.bits(Ease.of(prefs)))
         Core.setFine(fine)
         val ready = files.languages()
         val before = prefs.getString("language", null)
         take(before?.takeIf { it in ready } ?: ready.firstOrNull())
         showStart()
+        tellNews()
+        lookAtCloud()
     }
 
     /** The place of the picture, as big as the screen allows: 16:9 or 4:3. */
@@ -191,6 +197,8 @@ class GameActivity : Activity(), PanelView.Actions {
             it.backdrop = drawing("fondo.webp")
             it.timber = drawing("madera.webp")
             it.vellum = drawing("pergamino.webp")
+            it.casket = drawing("magia.webp")
+            it.things = { id -> Drawn.thing(assets, id) }
             it.looks = Look.entries.map { look -> drawing(look.file) }
             menu.art = it
             border.art = it
@@ -242,8 +250,8 @@ class GameActivity : Activity(), PanelView.Actions {
                 if (now == null) {
                     add(MenuView.Row(Texts(Say.PICK)) { pickGame() })
                 } else {
-                    if (files.canContinue(now)) add(MenuView.Row(Texts(Say.CONTINUE)) { play(Slot.LAST) })
-                    add(MenuView.Row(Texts(Say.START)) { play(null) })
+                    if (files.canContinue(now)) add(MenuView.Row(Texts(Say.CONTINUE)) { goOn(now) })
+                    add(MenuView.Row(Texts(Say.START)) { openBegin() })
                     if (files.used(now).isNotEmpty()) add(MenuView.Row(Texts(Say.LOAD)) { listLoad() })
                     add(MenuView.Row(Texts(Say.MUSEUM)) { openMuseum() })
                     add(MenuView.Row(Texts(Say.OPTIONS)) { openOptions() })
@@ -254,9 +262,28 @@ class GameActivity : Activity(), PanelView.Actions {
         })
     }
 
+    /** Before a new game: all that makes it kinder at once, or nothing of it. What is a trick is of whoever asks for it. */
+    private fun openBegin(): Unit = menu.open(MenuView.Page(Texts(Say.BEGIN), Texts(Say.BEGIN_WHAT)) {
+        fun row(title: Say, new: Boolean) = MenuView.Row(Texts(title)) {
+            climb = if (new) Climb.EVEN else Climb.AS_MADE
+            Core.setClimb(climb.ordinal)
+            for (one in Ease.entries) Ease.set(prefs, one, new && one in Ease.NEW)
+            Core.setEase(Ease.bits(Ease.of(prefs)))
+            play(null)
+        }
+        listOf(row(Say.BEGIN_NEW, true), row(Say.BEGIN_OLD, false))
+    })
+
+    override var newcomer: Boolean
+        get() = prefs.getBoolean("newcomer", true)
+        set(value) = prefs.edit().putBoolean("newcomer", value).apply()
+
+    override val runs get() = Ease.RUN in Ease.of(prefs)
+    override fun keyOf(button: Button) = Keys.name(keys.key(button))
+
     // ---- new versions ----
 
-    private fun openUpdates(): Unit = menu.open(MenuView.Page(Texts(Say.UPDATES), "${Texts(Say.INSTALLED)} ${Updates.installed(this)}") {
+    private fun openUpdates(): Unit = menu.open(MenuView.Page(Texts(Say.UPDATES), "${Texts(Say.INSTALLED)} ${Updates.installed(this)}" + (Updates.release?.let { new -> Updates.brief(new.notes, Texts.language)?.let { ". ${new.version}: $it" } } ?: "")) {
         listOf(
             MenuView.Row(when (Updates.state) {
                 Updates.State.NOTHING -> Texts(Say.LOOK_NOW)
@@ -273,6 +300,7 @@ class GameActivity : Activity(), PanelView.Actions {
                     else -> ask(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), ALLOW)
                 }
             },
+            MenuView.Row(Texts(Say.NEWS)) { openNews() },
             MenuView.Row(Texts(Say.TELL_NEW), onOff(Updates.auto(this)), change = { Updates.setAuto(this, !Updates.auto(this)) }),
         )
     })
@@ -383,7 +411,11 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun travelsOf(language: String) = travels.getOrPut(language) { Travels(java.io.File(filesDir, "travels-$language")) }
     private val said = java.util.concurrent.ConcurrentHashMap<String, Sayings>()
     fun sayingsOf(language: String): Sayings = said.getOrPut(language) { Sayings(java.io.File(filesDir, "sayings-$language")) }
-    fun travelled(where: State) = travelsOf(where.language).note(where.map, where.seen)
+    fun travelled(where: State) {
+        travelsOf(where.language).note(where.map, where.seen)
+        Cloud.playing(this, where)
+        Recap.note(prefs, where)
+    }
 
     private fun openMuseum() {
         val pictures = art ?: return
@@ -419,6 +451,11 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun play(from: Slot?) {
         val now = language ?: return
         if (busy) return
+        if (looking) {
+            // There may be something newer to go on with. The wait has an end, see [lookAtCloud].
+            afterLooking = { play(from) }
+            return menu.say(Texts(Say.CLOUD_LOOKING))
+        }
         starting = true
         box = null
         hideStrip()
@@ -430,7 +467,7 @@ class GameActivity : Activity(), PanelView.Actions {
             val end = SystemClock.uptimeMillis() + 8000
             while (Core.state() == 0 && Core.stats()[0] >= 0 && SystemClock.uptimeMillis() < end) Thread.sleep(10)
             val on = Core.state() != 0
-            if (!on) Core.stop()
+            if (on) Trophies.play(this, files.rom(now)) else Core.stop()
             on to (from == null || on && Core.loadState(files.state(now, from).path))
         }) { (on, loaded) ->
             starting = false
@@ -456,6 +493,8 @@ class GameActivity : Activity(), PanelView.Actions {
         }) { ok ->
             if (!ok) return@inBackground menu.say(Texts(Say.FAILED))
             playing = false
+            Trophies.stop()
+            Cloud.leave(this)
             then()
         }
     }
@@ -665,7 +704,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
     private fun listLoad() {
         val rows = files.used(language ?: return).map { slot -> slotRow(slot) { play(slot) } }
-        menu.open(MenuView.Page(Texts(Say.LOAD)) { rows })
+        menu.open(MenuView.Page(Texts(Say.LOAD)) { rows + MenuView.Row(Texts(Say.CLOUD)) { openCloud() } })
     }
 
     private fun keep(save: Boolean, slot: Slot) {
@@ -754,15 +793,19 @@ class GameActivity : Activity(), PanelView.Actions {
                 padSize = next(PadSize.entries, padSize, it)
                 pad.size = padSize
             }))
-            add(MenuView.Row(Texts(Say.CLIMB), Texts(climb.title), change = {
-                climb = next(Climb.entries, climb, it)
-                Core.setClimb(climb.ordinal)
-            }))
+            add(MenuView.Row(Texts(Say.TRICKS)) { openTricks() })
+            add(MenuView.Row(Texts(Say.TROPHIES), Trophies.count?.let { "${it.first}/${it.second}" } ?: onOff(Trophies.isOn(this@GameActivity))) { openTrophies() })
             if (!playing) add(MenuView.Row(Texts(Say.MUSIC), onOff(music), change = {
                 music = !music
                 hum()
             }))
             add(MenuView.Row(Texts(Say.FILTER), Texts(filter.title) + if (Core.shaderTooMuch()) " (${Texts(Say.SIMPLER)})" else "", change = { applyFilter(next(filters, filter, it)) }))
+            add(MenuView.Row(Texts(Say.STYLE), Texts(if (Drawn.on) Say.STYLE_NEW else Say.STYLE_OLD), change = {
+                Drawn.on = !Drawn.on
+                prefs.edit().putBoolean("remastered", Drawn.on).apply()
+                art?.restyle()
+                for (v in listOf(pad, border, over, panel?.view)) v?.invalidate()
+            }))
             if (filter.own) add(MenuView.Row(Texts(Say.SMOOTH), onOff(smooth), change = {
                 smooth = !smooth
                 Core.setSmooth(smooth)
@@ -794,11 +837,101 @@ class GameActivity : Activity(), PanelView.Actions {
                 fastSound = !fastSound
                 Core.setFastForwardVolume(if (fastSound) 100 else 0)
             }))
+            if (!playing) add(MenuView.Row(Texts(Say.CLOUD), onOff(Cloud.isOn(this@GameActivity))) { openCloud() })
             if (!playing) add(MenuView.Row(Texts(Say.SAVE_FILE)) { openSaveFile() })
             if (!playing) add(MenuView.Row(Texts(Say.UPDATES), Updates.installed(this@GameActivity)) { openUpdates() })
             add(MenuView.Row(Texts(Say.ABOUT)) { openCredits() })
         }
     })
+
+    private fun openTrophies(): Unit = menu.open(MenuView.Page(Texts(Say.TROPHIES), Texts(Say.TROPHIES_WHAT)) {
+        val state = Trophies.trouble?.let { Texts(it) }
+        if (Trophies.entering) listOf(MenuView.Row(Texts(Say.TROPHY_ENTERING)))
+        else if (Trophies.isOn(this)) listOfNotNull(
+            MenuView.Row(Texts(Say.TROPHY_LIST), Trophies.count?.let { "${it.first}/${it.second}" }) { listTrophies() },
+            state?.let { MenuView.Row(it) },
+            MenuView.Row(Texts(Say.TROPHY_LEAVE), art?.plain(Trophies.name(this))) { Trophies.leave(this) },
+        ) else listOfNotNull(
+            state?.let { MenuView.Row(it) },
+            MenuView.Row(Texts(Say.TROPHY_ENTER)) { askAccount() },
+            MenuView.Row(Texts(Say.TROPHY_JOIN)) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Trophies.JOIN))) }.onFailure { menu.say(Texts(Say.FAILED)) }
+            },
+        )
+    })
+
+    private fun listTrophies() {
+        val all = Trophies.all()
+        if (all.isEmpty()) return menu.say(Texts(Say.TROPHY_PLAY_FIRST))
+        fun plain(text: String) = art?.plain(text) ?: text
+        menu.open(MenuView.Page("${Texts(Say.TROPHIES)} ${all.count { it.won }}/${all.size}", tell = { i ->
+            all.getOrNull(i)?.let { "${plain(it.what)} (${it.points} ${Texts(Say.TROPHY_POINTS)})" }.orEmpty()
+        }) {
+            all.map { one ->
+                // The longest do not fit with their mark.
+                val room = if (one.won) 140f else 220f
+                var title = plain(one.title)
+                if ((art?.width(title) ?: 0f) > room) {
+                    while (title.isNotEmpty() && (art?.width("$title...") ?: 0f) > room) title = title.dropLast(1)
+                    title = title.trimEnd() + "..."
+                }
+                MenuView.Row(title, if (one.won) Texts(Say.TROPHY_DONE) else null)
+            }
+        })
+    }
+
+    /** Written with the keyboard of Android. */
+    private fun askAccount() {
+        fun field(hint: Say, kind: Int) = android.widget.EditText(this).apply {
+            this.hint = Texts(hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or kind
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSaveEnabled = false
+        }
+        val name = field(Say.TROPHY_USER, android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        val password = field(Say.TROPHY_PASSWORD, android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val space = (20 * resources.displayMetrics.density).toInt()
+        val both = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(space, space / 2, space, 0)
+            addView(name)
+            addView(password)
+        }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("RetroAchievements")
+            .setMessage(Texts(Say.TROPHY_KEEP))
+            .setView(android.widget.ScrollView(this).apply { addView(both) })
+            .setPositiveButton(Texts(Say.TROPHY_ENTER)) { _, _ -> Trophies.enter(this, name.text.toString(), password.text.toString()) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** The comforts first, and then what the game never meant. */
+    private fun openTricks(): Unit = menu.open(MenuView.Page(Texts(Say.TRICKS), Texts(Say.TRICKS_WHAT)) {
+        val now = Ease.of(prefs)
+        fun row(which: Ease) = MenuView.Row(Texts(which.title), onOff(which in now), change = {
+            Ease.set(prefs, which, which !in now)
+            Core.setEase(Ease.bits(Ease.of(prefs)))
+        })
+        listOf(
+            MenuView.Row(Texts(Say.CLIMB), Texts(climb.title), change = {
+                climb = next(Climb.entries, climb, it)
+                Core.setClimb(climb.ordinal)
+            }),
+            row(Ease.RUN),
+            MenuView.Row(Texts(Say.RECAP), onOff(recalls), change = { recalls = !recalls }),
+        ) + Ease.TRICKS.map(::row)
+    })
+
+    private var recalls: Boolean
+        get() = prefs.getBoolean("recap", true)
+        set(value) = prefs.edit().putBoolean("recap", value).apply()
+
+    /** After a day without playing, first where one was. */
+    private fun goOn(now: String) {
+        val last = Recap.of(prefs, now)?.takeIf { recalls && System.currentTimeMillis() - it.at >= Recap.REST } ?: return play(Slot.LAST)
+        menu.open(MenuView.Page(Texts(Say.RECAP_TITLE), last.text(sayingsOf(now).lines())) { listOf(MenuView.Row(Texts(Say.GO_ON)) { play(Slot.LAST) }) })
+    }
 
     /** Each one is seen in its place while going down the list; A keeps it and B leaves the one there was. */
     private fun openBorders() {
@@ -864,6 +997,137 @@ class GameActivity : Activity(), PanelView.Actions {
         menu.update()
     }
 
+    // ---- the game in the player's cloud ----
+
+    /** The copy the player has said no to for now: it is not offered again by itself. */
+    private var declined: String? = null
+    /** While the cover looks at the cloud, playing waits for it. */
+    private var looking = false
+    private var afterLooking: (() -> Unit)? = null
+
+    private fun day(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
+
+    private fun openCloud(): Unit = menu.open(MenuView.Page(Texts(Say.CLOUD), Cloud.last(this)?.let { (device, time) -> "${Texts(Say.CLOUD_LAST)}: $device, ${day(time)}" } ?: Texts(Say.CLOUD_WHAT)) {
+        buildList {
+            if (Cloud.isOn(this@GameActivity)) {
+                add(MenuView.Row(Texts(Say.CLOUD_NOW), Cloud.service(this@GameActivity)) { syncNow { done -> Cloud.sync(this@GameActivity, done) } })
+                add(MenuView.Row(Texts(Say.CLOUD_AUTO), onOff(Cloud.auto(this@GameActivity)), change = { Cloud.setAuto(this@GameActivity, !Cloud.auto(this@GameActivity)) }))
+            } else {
+                add(MenuView.Row(Texts(Say.CLOUD_NEW)) { ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "La caja de Ark.ark"), CLOUD_FILE) })
+                add(MenuView.Row(Texts(Say.CLOUD_OLD)) { ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), CLOUD_FILE) })
+            }
+            add(MenuView.Row(Texts(Say.CLOUD_BEFORE)) { openEarlier() })
+            if (Cloud.isOn(this@GameActivity)) add(MenuView.Row(Texts(Say.CLOUD_STOP)) {
+                Cloud.stop(this@GameActivity)
+                menu.drop()
+                openCloud()
+            })
+        }
+    })
+
+    /** Asked for by the player, who waits for the answer. */
+    private fun syncNow(how: ((Cloud.Answer) -> Unit) -> Unit) {
+        if (Cloud.busy) return menu.say(Texts(Say.CLOUD_LOOKING))
+        menu.say(Texts(Say.CLOUD_LOOKING))
+        how { answer -> if (!isDestroyed && !playing) showCloud(answer, asked = true) }
+    }
+
+    private fun lookAtCloud() {
+        if (looking || playing || !Cloud.isOn(this) || !Cloud.auto(this)) return
+        looking = true
+        fun go(answer: Cloud.Answer?) {
+            if (!looking) return  // it took too long, and the player went on
+            looking = false
+            val then = afterLooking
+            afterLooking = null
+            if (isDestroyed || playing) return
+            if (answer is Cloud.Answer.Offer || answer is Cloud.Answer.Ask) showCloud(answer, asked = then != null) else then?.invoke()
+        }
+        Cloud.sync(this, ::go)
+        menu.postDelayed({ go(null) }, 8000)
+    }
+
+    /** By what the player knows a game. */
+    private fun card(copy: CloudCopy) =
+        listOf(copy.device, day(copy.time), if (copy.level > 0) "${Texts(Say.LEVEL)} ${copy.level}" else "", copy.place).filter { it.isNotEmpty() }.joinToString(", ")
+
+    private fun showCloud(answer: Cloud.Answer, asked: Boolean) {
+        menu.update()
+        when (answer) {
+            is Cloud.Answer.Fine -> if (asked) menu.say(Texts(if (answer.sent) Say.CLOUD_SENT else Say.CLOUD_SAME))
+            is Cloud.Answer.Failed -> if (asked) menu.say(Texts(when (answer.why) {
+                Cloud.Why.NO_ANSWER -> Say.CLOUD_NO_ANSWER
+                Cloud.Why.NO_PERMISSION -> Say.CLOUD_NO_PERMISSION
+                Cloud.Why.NOT_OURS -> Say.CLOUD_NOT_OURS
+                Cloud.Why.NEWER -> Say.CLOUD_NEWER
+            }))
+            is Cloud.Answer.Offer -> if (asked || declined != answer.there.lineage[0]) {
+                declined = answer.there.lineage[0]
+                reveal()
+                menu.open(MenuView.Page(Texts(Say.CLOUD_OFFER), "${Texts(Say.CLOUD_OFFER_WHAT)} ${card(answer.there)}") {
+                    listOf(MenuView.Row(Texts(Say.CLOUD_TAKE)) { takeGame(answer.there, fromCloud = true) }, MenuView.Row(Texts(Say.CLOUD_LATER)) { menu.back() })
+                })
+            }
+            is Cloud.Answer.Ask -> if (asked || declined != answer.there.lineage[0]) {
+                declined = answer.there.lineage[0]
+                reveal()
+                menu.open(MenuView.Page(Texts(Say.CLOUD_BOTH), "${Texts(Say.CLOUD_BOTH_WHAT)} ${Texts(Say.CLOUD_THERE)}: ${card(answer.there)}. ${Texts(Say.CLOUD_HERE)}: ${card(answer.here)}.") {
+                    listOf(
+                        MenuView.Row(Texts(Say.CLOUD_THERE)) { takeGame(answer.there, fromCloud = true) },
+                        MenuView.Row(Texts(Say.CLOUD_HERE)) {
+                            menu.back()
+                            syncNow { done -> Cloud.keepMine(this, answer.there, done) }
+                        },
+                        MenuView.Row(Texts(Say.CLOUD_LATER)) { menu.back() },
+                    )
+                })
+            }
+        }
+    }
+
+    /** The lists are under the museum and the player. */
+    private fun reveal() {
+        if (player != null) closePlayer()
+        if (museum != null) closeMuseum()
+    }
+
+    private fun openEarlier() = inBackground({ Cloud.previous(this) }) { all ->
+        if (all.isEmpty()) return@inBackground menu.say(Texts(Say.CLOUD_NONE))
+        menu.open(MenuView.Page(Texts(Say.CLOUD_BEFORE)) {
+            all.map { copy ->
+                MenuView.Row(day(copy.time), if (copy.level > 0) "${Texts(Say.LEVEL)} ${copy.level}" else copy.device) {
+                    menu.open(MenuView.Page(Texts(Say.CLOUD_BACK), card(copy)) {
+                        listOf(MenuView.Row(Texts(Say.NO)) { menu.back() }, MenuView.Row(Texts(Say.YES)) { takeGame(copy, fromCloud = false) })
+                    })
+                }
+            }
+        })
+    }
+
+    private fun takeGame(copy: CloudCopy, fromCloud: Boolean) {
+        if (playing) return
+        if (Cloud.busy) return menu.say(Texts(Say.CLOUD_LOOKING))
+        inBackground({ runCatching { Cloud.take(this, copy, fromCloud) }.isSuccess }) { ok ->
+            travels.clear()
+            said.clear()
+            take(copy.language.takeIf { it in files.languages() } ?: language)
+            showStart()
+            menu.say(Texts(if (ok) Say.CLOUD_TAKEN else Say.FAILED))
+        }
+    }
+
+    // ---- what a version brings ----
+
+    /** Once, the first time that a new version is opened. Whoever begins with it has nothing to compare it with. */
+    private fun tellNews() {
+        val now = Updates.installed(this)
+        if (prefs.getString("version", null) == now) return
+        prefs.edit().putString("version", now).apply()
+        if (language != null) openNews()
+    }
+
+    private fun openNews() = menu.open(MenuView.Page("${Texts(Say.NEWS)} ${Updates.installed(this)}", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT)) { menu.back() }) })
+
     // ---- the cartridge's save, in and out ----
 
     private fun openSaveFile(): Unit = menu.open(MenuView.Page(Texts(Say.SAVE_FILE)) {
@@ -906,6 +1170,16 @@ class GameActivity : Activity(), PanelView.Actions {
             PICK_GAME -> bring(data.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data))
             EXPORT -> data.data?.let(::export)
             IMPORT -> data.data?.let(::import)
+            CLOUD_FILE -> data.data?.let { file ->
+                syncNow { done ->
+                    Cloud.use(this, file) { answer ->
+                        // Another page: what it says and has is not the same.
+                        menu.drop()
+                        openCloud()
+                        done(answer)
+                    }
+                }
+            }
         }
     }
 
@@ -1314,13 +1588,17 @@ class GameActivity : Activity(), PanelView.Actions {
         over.stop()
         // Android may close the app from here on: this very moment stays for "Continue".
         val now = language
-        if (playing && now != null) work.execute { Core.saveState(files.state(now, Slot.LAST).path) }
+        if (playing && now != null) work.execute {
+            Core.saveState(files.state(now, Slot.LAST).path)
+            Cloud.leave(this)
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
         val on = playing
         playing = false
+        Trophies.stop()
         curator?.shutdownNow()
         work.execute { if (on) Core.stop() else hush() }
         work.shutdown()
@@ -1348,6 +1626,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val EXPORT = 2
         const val IMPORT = 3
         const val ALLOW = 4
+        const val CLOUD_FILE = 5
         const val MOST_SPEED = 3
         const val HAS_BOX = 2
         const val IN_OLD_BOX = 4

@@ -14,6 +14,7 @@ class Game {
   /// [wram]: the console's 128 KiB.
   Game(const Rom& rom, const uint8_t* wram) : rom_(rom), w_(wram) {}
 
+  const Rom& rom() const { return rom_; }
   int byte(int a) const { return w_[a]; }
   int word(int a) const { return w_[a] | w_[a + 1] << 8; }
   uint32_t bcd(int a, int bytes) const {

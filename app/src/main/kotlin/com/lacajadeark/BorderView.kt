@@ -28,6 +28,8 @@ enum class Border(val title: Say, val scene: String? = null, val drawn: String? 
     FORTRESS(Say.FORTRESS, drawn = "castle"),
     PROGRESS(Say.PROGRESS, drawn = "progress"),
     LIGHT(Say.LIGHT, drawn = "light"),
+    TV_GREY(Say.TV_GREY, drawn = "tvgrey"),
+    TV_BLACK(Say.TV_BLACK, drawn = "tvblack"),
     HALL(Say.HALL),
     ARMOURY(Say.ARMOURY),
     VELVET(Say.VELVET),

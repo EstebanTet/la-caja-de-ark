@@ -13,6 +13,34 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class DataTest {
+    @Test
+    fun trophies() {
+        val all = Trophies.read("1\t10\tA title\tWhat to do\n0\tx\tOther\t\nbroken\n")
+        assertEquals(listOf(true to 10, false to 0), all.map { it.won to it.points })
+        assertEquals("What to do", all[0].what)
+        assertTrue(Trophies.isAllowed("https://retroachievements.org/dorequest.php"))
+        for (no in listOf("http://retroachievements.org/", "https://retroachievements.org.x.com/", "https://a@retroachievements.org/", "https://x.com/", "https://retroachievements.org:81/", "")) assertFalse(no, Trophies.isAllowed(no))
+        val file = java.io.File.createTempFile("sum", null).apply { writeText("abc"); deleteOnExit() }
+        assertEquals("900150983cd24fb0d6963f7d28e17f72", Trophies.sum(file))
+    }
+
+    @Test
+    fun drawingAndGameTakeTurns() {
+        assertEquals(1f, Drawn.seen(0), 0f)
+        assertEquals(0f, Drawn.seen(Drawn.STAY), 0f)
+        assertEquals(1f, Drawn.seen(2 * Drawn.STAY), 0f)
+        assertTrue(Drawn.seen(Drawn.STAY - Drawn.FADE / 2) in .4f..0.6f)
+    }
+
+    @Test
+    fun whereWasI() {
+        Texts.language = "es"
+        val last = Recap("Loira", 18, "Habla con el rey.", 0)
+        assertEquals("Loira, nivel 18. Lo último que te dijeron: Rey: \"Hola.\" Ahora toca: Habla con el rey.", last.text(listOf(Sayings.Line("", "Rey", "Hola."))))
+        assertEquals("Loira, nivel 18. Ahora toca: Habla con el rey.", last.text(emptyList()))
+        assertTrue(Recap.short("palabra ".repeat(40)).let { it.length <= 113 && it.endsWith("palabra...") })
+    }
+
     @get:Rule val folder = TemporaryFolder()
     private val files by lazy { Files(folder.newFolder("files"), folder.newFolder("private")) }
     private val rom = ByteArray(Files.SIZE) { (it * 7).toByte() }
@@ -48,6 +76,11 @@ class DataTest {
         assertEquals(0x5FE, next(0xB8, 0x180, 0x178, 0x172, 0xE0))
         assertEquals(0x186, next(0xB8, 0x180, 0x178, 0x172, 0xE0, 0x5FE))
         assertNull(Guide.now(after(0x1B4)))
+        // The bosses, just before each of them, and nobody after the last step.
+        assertEquals(60, Guide.boss(after(0x02D))?.monster)
+        assertEquals(67, Guide.boss(after(0x072))?.monster)
+        assertNull(Guide.boss(after()))
+        assertNull(Guide.boss(after(0x1B4)))
         assertEquals(1, Guide.warnings(after(0x74)).size)
         assertTrue(Guide.warnings(after(0x74, 0x15D)).isEmpty() && Guide.warnings(after()).isEmpty())
         assertEquals(Guide.steps.size, Guide.steps.map { it.done }.distinct().size)

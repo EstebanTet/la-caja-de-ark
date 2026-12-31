@@ -69,7 +69,9 @@ class ScreensTest {
         title = drawing("titulo.webp")
         backdrop = drawing("fondo.webp")
         vellum = drawing("pergamino.webp")
+        casket = drawing("magia.webp")
         timber = drawing("madera.webp")
+        things = { id -> Drawn.thing(org.robolectric.RuntimeEnvironment.getApplication().assets, id) }
         looks = Look.entries.map { drawing(it.file) }
     }
 
@@ -298,10 +300,11 @@ class ScreensTest {
         val told = moment!!.resolve("text").readText().lines().filterNot { it.startsWith("f\t") }.joinToString("\n")
         for (language in listOf("es", "en")) {
             Texts.language = language
-            for ((name, flags) in listOf("lana" to listOf(0x26), "agujero" to listOf(0x74), "selva" to listOf(0x15E), "norfesta" to listOf(0x72, 0x202), "piedras" to listOf(0xB8, 0x17F))) {
+            for ((name, flags) in listOf("lana" to listOf(0x26), "agujero" to listOf(0x74), "selva" to listOf(0x15E), "norfesta" to listOf(0x72, 0x202), "mary" to listOf(0x72), "piedras" to listOf(0xB8, 0x17F))) {
                 val digits = IntArray(384)
                 for (n in flags) digits[n / 4] = digits[n / 4] or (1 shl n % 4)
                 val game = object : Game by Saved(moment) {
+                    override fun about(name: String) = if (name.startsWith("monster:")) "26\t391\t1\t1" else ""
                     override fun text() = told.replace("l\tes", "l\t$language").replace("l\ten", "l\t$language") + "\nf\t" + digits.joinToString("") { it.toString(16) } + "\n"
                 }
                 val view = PanelView(activity, game, { File(activity.cacheDir, "$it.png") }, Quiet)
@@ -428,6 +431,16 @@ class ScreensTest {
             menu.only(MenuView.Page(Texts(Say.BORDER), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title), if (it == Border.CASTLE) Texts(Say.WORN) else if (it.drawn == null) Texts(Say.SIMPLE) else null) } })
             menu.move(10)
             shoot(menu, 1920, 1080, "menu-marcos-$language")
+            menu.only(MenuView.Page(Texts(Say.TRICKS), Texts(Say.TRICKS_WHAT)) {
+                listOf(MenuView.Row(Texts(Say.CLIMB), Texts(Say.CLIMB_EVEN)), MenuView.Row(Texts(Say.EASE_RUN), Texts(Say.ON)), MenuView.Row(Texts(Say.RECAP), Texts(Say.ON))) +
+                    Ease.TRICKS.map { MenuView.Row(Texts(it.title), Texts(Say.OFF)) }
+            })
+            shoot(menu, 1920, 1080, "menu-trucos-$language")
+            val last = Recap("Loira", 18, Guide.steps[40].hint, 0).text(listOf(Sayings.Line("", "Rey", "Quien devuelva la voz a mi hija tendrá lo que me pida, aunque sea la mitad de este reino y las llaves del castillo.")))
+            menu.only(MenuView.Page(Texts(Say.RECAP_TITLE), last) { listOf(MenuView.Row(Texts(Say.GO_ON))) })
+            shoot(menu, 1920, 1080, "menu-recordar-$language")
+            menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.14.0", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
+            shoot(menu, 1920, 1080, "menu-novedades-$language")
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }
             })

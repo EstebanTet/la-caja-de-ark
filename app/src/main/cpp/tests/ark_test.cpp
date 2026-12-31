@@ -153,6 +153,50 @@ void real(const char* path) {
 }
 
 // Somebody of level 5 beats a monster of level 8, and is hit.
+/// The tricks, each on its own.
+void easing() {
+  Bytes d = blank("TERRANIGMA S");
+  d[0xDBC00 + 8] = 8;
+  const Rom r(d.data(), d.size());
+  for (const int ease : {0, (int)kFull, (int)kStrong, (int)kLearn, (int)kRich, (int)kMagic, (int)kRun, (int)kForce, kForce | kStrong}) {
+    Bytes ram(0x20000, 0);
+    const auto put = [&](int a, int v) { ram[a] = (uint8_t)v, ram[a + 1] = (uint8_t)(v >> 8); };
+    const auto life = [&] { return ram[0x1102A + 0x1040] | ram[0x1102B + 0x1040] << 8; };
+    put(0x656, 5), put(0x657, 90), put(0x65D, 60), put(0xDEA, 0x1000), put(0x47E, 0x101);
+    put(0xC24, 0x1000), put(0xC26, 0x1040), put(0x11022 + 0x1040, 0xBC00), put(0x1102A + 0x1040, 300);
+    ram[0x18080] = 3, ram[0x18081] = 1, ram[0x18082] = 4, ram[0x18083] = 5;
+    Balance b;
+    b.after(r, ram.data(), Climb::kAsMade, ease);
+    put(0x1102A + 0x1040, 280), put(0x65D, 30), put(0x694, 0x50), put(0x18080, 0), ram[0x18083] = 4;
+    b.after(r, ram.data(), Climb::kAsMade, ease);
+    const Game g(r, ram.data());
+    assert(g.life() == (ease == kFull ? 90 : 30));
+    assert(life() == (ease & kStrong ? 260 : 280));
+    assert(g.gems() == (ease == kRich ? 100u : 50u));
+    assert(ram[0x18080] == (ease == kMagic ? 3 : 0) && ram[0x18081] == (ease == kMagic ? 1 : 0) && ram[0x18083] == (ease == kMagic ? 5 : 4));
+    // The same hit, of a spell.
+    const int before = life();
+    put(0x97C, 0x810), put(0x1102A + 0x1040, before - 20);
+    b.after(r, ram.data(), Climb::kAsMade, ease);
+    assert(life() == before - 20 * (1 + !!(ease & kStrong) + !!(ease & kForce)));
+    put(0x97C, 0);
+    put(0x1102A + 0x1040, 1);  // the last point is for the next hit
+    b.after(r, ram.data(), Climb::kAsMade, ease);
+    assert(life() == 1);
+    put(0x1102A + 0x1040, 0), put(0x690, 0x20);
+    b.after(r, ram.data(), Climb::kAsMade, ease);
+    assert(g.experience() == (ease == kLearn ? 40u : 20u) && life() == 0);
+    put(0x65D, 0);  // who falls, falls
+    b.after(r, ram.data(), Climb::kAsMade, ease);
+    assert(g.life() == 0);
+    // Running: the other way round while the button is held, and never with somebody in front.
+    const uint32_t left = 1 << 6, y = 1 << 1;
+    put(0xC24, 0);
+    put(0x65D, 9);
+    assert(run(r, ram.data(), left) == (left | y) && run(r, ram.data(), left | y) == left && run(r, ram.data(), y) == y);
+  }
+}
+
 void climbing() {
   assert(Balance::more(100, 8, 8) == 50 && Balance::more(100, 5, 8) == 200 && Balance::more(100, 1, 40) == 200);
   assert(Balance::more(100, 9, 8) == 0 && Balance::more(100, 1, 0) == 0);
@@ -183,6 +227,7 @@ void climbing() {
 
 int main(int n, char** a) {
   climbing();
+  easing();
   unpacking();
   unknown();
   nothingPlayed();

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The permission for the file in the cloud is of this install only -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="cloud.xml" />
+    <exclude domain="sharedpref" path="trophies.xml" />
+</full-backup-content>

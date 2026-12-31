@@ -47,6 +47,7 @@ class RealGameTest {
         fun drawing(name: String) = android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name")
         title = drawing("titulo.webp")
         vellum = drawing("pergamino.webp")
+        casket = drawing("magia.webp")
         timber = drawing("madera.webp")
     }
 
@@ -313,6 +314,21 @@ class RealGameTest {
             assertTrue(Core.loadState(File(real, "foe.st").path))
             until("somebody to fight") { State.of(Core.text()).foes.isNotEmpty() }
             State.of(Core.text()).let { println("${it.hero}: ${it.foes} ${Foe.of(it.foes)?.name}") }
+            // With the life always full nobody can beat him, though he stands there; and without it somebody hits him.
+            fun least(ease: Int): Int {
+                Core.setEase(ease)
+                assertTrue(Core.loadState(File(real, "foe.st").path))
+                until("the fight") { State.of(Core.text()).foes.isNotEmpty() }
+                Core.setSpeed(3)
+                val seen = List(40) {
+                    Thread.sleep(60)
+                    State.of(Core.text()).life
+                }
+                Core.setSpeed(1)
+                return seen.min()
+            }
+            assertEquals(28, least(Ease.bits(setOf(Ease.FULL))))
+            assertTrue(least(0) < 28)
             assertTrue(Core.loadState(kept.path))
             until("in the house again") { State.of(Core.text()).map == 0x10 }
         }

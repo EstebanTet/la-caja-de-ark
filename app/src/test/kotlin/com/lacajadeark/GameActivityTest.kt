@@ -96,6 +96,13 @@ class GameActivityTest {
         repeat(6) { settle() }
     }
 
+    /** A new game, with everything new; the first steps are told elsewhere. */
+    private fun begin() {
+        game.newcomer = false
+        key(a)
+        key(a)
+    }
+
     private fun withGame(letters: String = "s") {
         key(a)
         bring(letters)
@@ -112,9 +119,26 @@ class GameActivityTest {
     }
 
     @Test
-    fun playPauseSaveAndGoOn() {
+    fun twoWaysToBegin() {
         withGame()
         key(a)
+        said()
+        down(1)
+        key(a)
+        panelReads()
+        said().let { assertTrue("$it", "climb 0" in it && "ease 0" in it && it.any { l -> l.startsWith("start") }) }
+        val panel = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(panel != null && game.newcomer)
+        // The steps are passed with the menu open.
+        key(l2)
+        repeat(4) { key(a) }
+        assertFalse(game.newcomer)
+    }
+
+    @Test
+    fun playPauseSaveAndGoOn() {
+        withGame()
+        begin()
         panelReads()
         assertTrue(said().let { it.contains("start terranigma-es.sfc") && it.contains("go") })
         // The console's buttons: A is bit 8, up is bit 4.
@@ -146,7 +170,7 @@ class GameActivityTest {
     @Test
     fun theSamePressToldTwice() {
         withGame()
-        key(a)
+        begin()
         said()
         ShadowSystemClock.advanceBy(Duration.ofMillis(300))
         // The trigger comes as a key and as an axis.
@@ -180,7 +204,7 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("en", Texts.language)
         key(b)
-        key(a)
+        begin()
         assertTrue("start terranigma-en.sfc" in said())
     }
 
@@ -189,7 +213,7 @@ class GameActivityTest {
         withGame()
         down(2)
         key(a)
-        down(11)
+        down(13)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -198,7 +222,7 @@ class GameActivityTest {
         key(b)
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_UP)
-        key(a)
+        begin()
         said()
         key(KeyEvent.KEYCODE_BUTTON_Y)
         assertEquals(listOf("buttons 256", "buttons 0"), said())
@@ -218,7 +242,7 @@ class GameActivityTest {
     @Test
     fun oneMenuForAll() {
         withGame()
-        key(a)
+        begin()
         panelReads()
         said()
         // Select opens it, and the console does not get to know.
@@ -271,7 +295,7 @@ class GameActivityTest {
     @Test
     fun spellAndWeaponAtOnce() {
         withGame()
-        key(a)
+        begin()
         panelReads()
         said()
         key(KeyEvent.KEYCODE_BUTTON_THUMBR)
@@ -286,7 +310,7 @@ class GameActivityTest {
     @Test
     fun twoThingsAtHand() {
         withGame()
-        key(a)
+        begin()
         panelReads()
         said()
         fun ask(button: Button): List<String> {
@@ -306,17 +330,26 @@ class GameActivityTest {
     fun howHardAndHowBigTheLetters() {
         assertTrue(said().containsAll(listOf("letters 74", "climb 1")))
         withGame()
-        key(a)
+        begin()
         panelReads()
         key(l2)
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
         down(2)
+        key(a)  // tricks and comforts
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("climb 2"), said())
-        down(3)
+        down(1)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)  // running
+        down(2)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)  // full life
+        assertEquals(listOf("ease 64", "ease 65"), said())
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("ease 64"), said())
+        key(b)
+        down(5)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("letters 60"), said())
     }
@@ -324,7 +357,7 @@ class GameActivityTest {
     @Test
     fun leavingTheAppKeepsTheMoment() {
         withGame()
-        key(a)
+        begin()
         said()
         control.pause().stop()
         settle()
@@ -357,13 +390,13 @@ class GameActivityTest {
         val menu = views().filterIsInstance<MenuView>().single()
         assertEquals(Border.CHEST, border.border)
         // Options, and in them the borders.
-        key(a)
+        begin()
         panelReads()
         key(l2)
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(8)
+        down(10)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -387,17 +420,23 @@ class GameActivityTest {
     @Test
     fun thePicture() {
         withGame()
-        key(a)
+        begin()
         panelReads()
         key(l2)
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(3)
+        down(4)
         said()
         // The app's own drawing, with light and without; the moments in between only with it.
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("shader @big"), said().filter { it.startsWith("shader") })
+        down(1)  // the drawings: as in the game, and drawn again
+        assertTrue(Drawn.on)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFalse(Drawn.on)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(Drawn.on)
         down(1)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("not smooth"), said().filter { it.endsWith("smooth") })
@@ -411,13 +450,13 @@ class GameActivityTest {
         withGame()
         val surface = views().filterIsInstance<android.view.ViewGroup>().map { it.getChildAt(0) }.filterIsInstance<android.view.SurfaceView>().single()
         assertEquals(1920 to 1080, surface.width to surface.height)
-        key(a)
+        begin()
         panelReads()
         key(l2)
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(7)
+        down(9)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -438,7 +477,7 @@ class GameActivityTest {
         control = Robolectric.buildActivity(GameActivity::class.java).setup()
         settle()
         withGame()
-        key(a)
+        begin()
         panelReads()
         repeat(5) { panelReads() }
         said()
@@ -499,7 +538,7 @@ class GameActivityTest {
         }
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(9) { pull(h * .1f) }
+        repeat(11) { pull(h * .1f) }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.
@@ -526,7 +565,7 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_UP)
         said()
-        key(a)
+        begin()
         panelReads()
         assertEquals(listOf("stop", "start terranigma-es.sfc"), said().filter { it.startsWith("st") })
     }
@@ -545,7 +584,7 @@ class GameActivityTest {
         assertTrue("theme terranigma-es.sfc" in said())
         down(2)
         key(a)
-        down(4)
+        down(5)
         key(a)
         assertEquals(listOf("stop"), said())
         key(a)
@@ -587,7 +626,7 @@ class GameActivityTest {
         // Whoever wants no music in the menu has it here all the same, and only here.
         down(1)
         key(a)
-        down(4)
+        down(5)
         key(a)
         key(b)
         said()

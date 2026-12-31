@@ -40,6 +40,7 @@
 #include <utility>
 #include <vector>
 
+#include "trophies.h"
 #include "ark_balance.h"
 #include "ark_lamps.h"
 #include "ark_panel.h"
@@ -158,6 +159,7 @@ void rewindFrame() {
   if (!state || !retro_unserialize(state->data(), state->size())) return;
   g_balance.forget();
   g_talk.forget();
+  trophies::jump();
   ark_wide_again();
   g_cut = true;
   g_mute = true;
@@ -267,13 +269,16 @@ std::mutex g_saidMutex;
 std::string g_said;  // for who asks
 ark::Hands g_hands;  // emulation thread only
 std::atomic<int> g_climb{0};
+std::atomic<int> g_ease{0};  // bits of ark::Ease
 void forgetGame() {
   g_hands.forget();
   g_balance.forget();
   g_talk.forget();
+  trophies::jump();
 }
 void balance() {
-  g_balance.after(g_rom, dsnes_wram_mut(), (ark::Climb)g_climb.load());
+  trophies::frame(dsnes_wram(), dsnes_wram_size());  // before anything here touches it
+  g_balance.after(g_rom, dsnes_wram_mut(), (ark::Climb)g_climb.load(), g_ease.load());
   g_talk.after(g_rom, dsnes_wram_mut());
   const auto said = g_talk.take();
   if (said.empty()) return;
@@ -852,7 +857,15 @@ size_t audioSampleBatch(const int16_t* data, size_t frames) {
   return frames;
 }
 uint32_t g_pressed = 0;  // emulation thread only
-void inputPoll() { g_pressed = g_theme ? g_themeButtons : g_hands.buttons(dsnes_wram_mut(), g_buttons.load(std::memory_order_relaxed)); }
+void inputPoll() {
+  if (g_theme) {
+    g_pressed = g_themeButtons;
+    return;
+  }
+  uint32_t held = g_buttons.load(std::memory_order_relaxed);
+  if (g_ease & ark::kRun) held = ark::run(g_rom, dsnes_wram_mut(), held);
+  g_pressed = g_hands.buttons(dsnes_wram_mut(), held);
+}
 
 int16_t inputState(unsigned port, unsigned device, unsigned, unsigned id) {
   if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
@@ -1417,6 +1430,9 @@ Java_com_lacajadeark_Core_signs(JNIEnv*, jclass) { return g_state.load() == 1 ? 
 
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setClimb(JNIEnv*, jclass, jint how) { g_climb = std::clamp((int)how, 0, 2); }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setEase(JNIEnv*, jclass, jint which) { g_ease = (int)which; }
 
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {

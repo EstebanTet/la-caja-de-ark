@@ -56,8 +56,6 @@ object Updates {
         private set
     var release: Release? = null
         private set
-    /** The last one published, also when it is the one installed. */
-    private var newest: Release? = null
 
     private var busy = false
     private var lookedAt = 0L  // the last time GitHub answered, since the device started
@@ -84,7 +82,6 @@ object Updates {
         if (!auto(app)) return
         if (release == null && !busy) {
             prefs(app).getString(FOUND, null)?.let { runCatching { latest(it) }.getOrNull() }?.takeIf { isNewer(it.version, installed(app)) }?.let {
-                newest = it
                 release = it
                 become(State.FOUND)
             }
@@ -124,7 +121,6 @@ object Updates {
                 answer.onSuccess { (text, it) ->
                     lookedAt = SystemClock.elapsedRealtime()
                     if (installing) return@onSuccess
-                    newest = it
                     release = it?.takeIf { new -> isNewer(new.version, installed(app)) }
                     prefs(app).edit().putString(FOUND, text.takeIf { release != null }).apply()
                     become(if (release != null) State.FOUND else State.LATEST)
@@ -135,12 +131,6 @@ object Updates {
                 done()
             }
         }
-    }
-
-    /** The last version, unless it is older than this one, and what it brings in a few words. */
-    fun news(context: Context, language: String): Pair<String, String>? {
-        val last = newest?.takeUnless { isNewer(installed(context), it.version) } ?: return null
-        return brief(last.notes, language)?.let { last.version to it }
     }
 
     fun install(context: Context) {

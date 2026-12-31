@@ -34,6 +34,14 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
         /** The one that has a button of its own. */
         var spell: Int
+        /** The first steps have not been told yet. */
+        var newcomer: Boolean
+            get() = false
+            set(_) = Unit
+        /** Ark runs on his own. */
+        val runs: Boolean get() = false
+        /** The name of the key that does what [button] does. */
+        fun keyOf(button: Button): String = button.title
 
         /** The place of a [Look]. */
         var look: Int
@@ -153,6 +161,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         private var saidOf = -1
         private var foe: Bitmap? = null
         private var foeOf: Pair<Int, Int>? = null
+        private var foeDrawn = false
 
         override fun run() {
             on.postDelayed(this, if (over && !open) SELDOM_MS else EVERY_MS)
@@ -201,9 +210,10 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 if (page == Page.GUIDE) news = true
             }
             if (!over || open) {
-                Foe.of(s.foes)?.look?.takeIf { page == Page.MAP && it != foeOf }?.let { look ->
+                Foe.of(s.foes)?.look?.takeIf { page == Page.MAP && (it != foeOf || foeDrawn != Drawn.on) }?.let { look ->
                     foeOf = look
-                    foe = game.large("actor:${look.first}:${look.second}:0", 8)
+                    foeDrawn = Drawn.on
+                    foe = Drawn.of(context.assets, intArrayOf(look.first), 2) ?: game.large("actor:${look.first}:${look.second}:0", 8)
                     news = true
                 }
             }
@@ -314,6 +324,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             }
             header(canvas, art, s)
             tabs(canvas, art)
+            if (stepping) firstSteps(canvas, art)
         }
         if (word.isNotEmpty()) {
             val half = art.width(word) / 2 + 12
@@ -516,7 +527,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         val room = if (foe.look == null) 0f else minOf(bottom - top - text - 2, 80f)
         if (room > 0) art.wood(c, x - 1, top, x + 93, top + room, dark = true)
         if (picture != null && room > 12) {
-            val k = minOf(88f / picture.width, (room - 4) / picture.height, 2.2f / 8)
+            val hand = foe.look?.let { Drawn.has(context.assets, it.first) } == true
+            val k = minOf(88f / picture.width, (room - 4) / picture.height, if (hand) 9f else 2.2f / 8)
             val wide = picture.width * k
             val tall = picture.height * k
             art.whole(c, picture, x + 46 - wide / 2, top + (room - tall) / 2, x + 46 + wide / 2, top + (room + tall) / 2)
@@ -824,8 +836,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         art.stage(c, -side, 23f, w + side, base, middle, floorOf = base - 58)
         val look = Look.entries.getOrElse(actions.look) { Look.STANDING }
         val floor = base - 24
-        val picture = art.looks.getOrNull(look.ordinal)
-        if (picture != null && look == Look.PORTRAIT) {
+        val picture = if (Drawn.on) art.looks.getOrNull(look.ordinal) else pictures.hero
+        if (picture != null && Drawn.on && look == Look.PORTRAIT) {
             // It is cut at its sides: in a frame.
             val k = minOf((left - 14) / picture.width, (floor - 34) / picture.height)
             val half = picture.width * k / 2
@@ -837,11 +849,11 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             art.edge(c, Art.GOLDS[2], middle - half - 1, top - 1, middle + half + 1, end + 1)
         } else if (picture != null) {
             val y = floor + 2
-            val k = minOf((left - 8) / picture.width, (y - 30) / picture.height)
+            val k = minOf((left - 8) / picture.width, (y - 30) / picture.height) * if (Drawn.on) 1f else .8f
             art.shadow(c, middle, y - 6, left / 2)
             art.whole(c, picture, middle - picture.width * k / 2, y - picture.height * k, middle + picture.width * k / 2, y)
         }
-        for (one in Look.entries) {
+        if (Drawn.on) for (one in Look.entries) {
             val x = middle + (one.ordinal - (Look.entries.size - 1) / 2f) * 14 - 4
             if (one == look) art.gem(c, x - 1, base - 14) else art.fill(c, 0x90D0B080.toInt(), x + 2, base - 10, x + 5, base - 7)
         }
@@ -920,24 +932,87 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         val value = tale(sel.id).value
         val name = Texts(if (weapon) Say.ATTACK else Say.DEFENCE)
         describe(c, art, left, sel, if (worn || value == now) "$name $value" else "$name $value (${if (value > now) "+" else ""}${value - now})", listOfNotNull(
-            doing(if (worn) Say.TAKE_OFF else Say.WEAR, Deed.WEAR, sel.id), throwing(sel.id),
+            doing(if (worn) Say.TAKE_OFF else Say.WEAR, Deed.WEAR, sel.id), best(s), throwing(sel.id),
         ))
+    }
+
+    /** The strongest weapon and the strongest armour at once, if they are not on already. */
+    private fun best(s: State): Doing? {
+        val better = listOf(s.page(1) to s.weapon, s.page(2) to s.armour).mapNotNull { (all, now) ->
+            all.maxByOrNull { tale(it.id).value }?.takeIf { now == 0 || tale(it.id).value > tale(now).value }?.id
+        }
+        if (better.isEmpty()) return null
+        fun wear(at: Int) {
+            val id = better.getOrNull(at) ?: return say(Texts(Say.BEST_DONE))
+            actions.act(Deed.WEAR, id) { answer ->
+                answer.words?.let { say(Texts(it)) } ?: wear(at + 1)
+                invalidate()
+            }
+        }
+        return Doing(Texts(Say.BEST)) { wear(0) }
+    }
+
+    // ---- the first steps ----
+
+    /** Which of them is being told. */
+    private var step = 0
+
+    private fun steps() = listOf(Say.STEP_1, if (actions.runs) Say.STEP_2_RUN else Say.STEP_2, Say.STEP_3, Say.STEP_4).map { say ->
+        listOf(Button.A, Button.B, Button.X, Button.Y).fold(Texts(say)) { text, b -> text.replace("%${b.name}", actions.keyOf(b)) }
+    }
+
+    /** Over the page, that goes on below. Only the finger or the open menu can pass them. */
+    private fun firstSteps(c: Canvas, art: Art) {
+        val all = steps()
+        spots.clear()
+        stops.clear()
+        art.fill(c, 0xA0100804.toInt(), -side, 0f, w + side, h)
+        val half = minOf(w / 2 - 8, 170f)
+        val lines = art.lines(all[step], 2 * half - 44)
+        val tall = 78f + 15 * lines.size
+        val top = (h - tall) / 2
+        art.parchment(c, w / 2 - half, top, w / 2 + half, top + tall)
+        art.centred(c, "${Texts(Say.STEPS)} ${step + 1}/${all.size}", w / 2, top + 12, Art.Ink.RED)
+        lines.forEachIndexed { i, line -> art.centred(c, line, w / 2, top + 32 + 15 * i, Art.Ink.BROWN) }
+        doings = listOfNotNull(
+            Doing(Texts(if (step + 1 < all.size) Say.STEP_NEXT else Say.GOT_IT)) { if (++step >= all.size) endSteps() else invalidate() },
+            if (step + 1 < all.size) Doing(Texts(Say.STEP_OFF), ::endSteps) else null,
+        )
+        stepAt = stepAt.coerceAtMost(doings.size - 1)
+        doings.forEachIndexed { i, d ->
+            val x = w / 2 - 98 * doings.size / 2 + 98 * i
+            button(c, art, d.label, x + 2, top + tall - 34, x + 96, top + tall - 13, open && stepAt == i) { d.act() }
+        }
+    }
+
+    private var stepAt = 0
+    private val stepping get() = state.playing && actions.newcomer
+
+    private fun endSteps() {
+        actions.newcomer = false
+        step = 0
+        stepAt = 0
+        invalidate()
     }
 
     private fun magic(c: Canvas, art: Art, s: State) {
         hall(c, art, false)
         val rows = base - 38
-        art.velvet(c, -side, w + side, 23f, rows)
-        val size = art.velvetSize(w + 2 * side, rows)
-        val top = 23 + (rows - Art.VELVET * size) / 2
+        val casket = art.casket.takeIf { Drawn.on }
+        // The drawn one is seen whole, over the wood of the walls; that of the game goes on under what is said below.
+        val tall = casket?.let { 256f * it.height / it.width } ?: Art.VELVET
+        val size = if (casket != null) minOf((base - 43 - 25) / tall, (w - 4) / 256) else art.velvetSize(w + 2 * side, rows)
+        val top = if (casket != null) 25 + (base - 43 - 25 - tall * size) / 2 else 23 + (rows - Art.VELVET * size) / 2
+        if (casket != null) art.whole(c, casket, w / 2 - 128 * size, top, w / 2 + 128 * size, top + tall * size) else art.velvet(c, -side, w + side, 23f, rows)
         val things = s.page(3)
         val sel = things.firstOrNull { it.id == chosen[Page.MAGIC] } ?: things.firstOrNull()
         for (thing in things) {
-            val (sx, sy) = SPELLS.getOrNull(thing.id - 1) ?: continue
+            val (sx, sy) = (if (casket != null) HOLES else SPELLS).getOrNull(thing.id - 1) ?: continue
             val x = Math.round(w / 2 + (sx - 128) * size).toFloat()
             val y = Math.round(top + sy * size).toFloat()
-            art.icon(c, thing.id, x - 8, y - 8, 16f)
-            if (thing.id == sel?.id) art.chosen(c, x - 9, y - 9, 18f)
+            val half = if (casket == null) 8f else (if (thing.id > 10) 9f else 13f) * size
+            art.icon(c, thing.id, x - half, y - half, 2 * half)
+            if (thing.id == sel?.id) art.chosen(c, x - half - 1, y - half - 1, 2 * half + 2)
             stop(thing.id, x, y)
             spot(x - 15, y - 15, x + 15, y + 15) { choose(Page.MAGIC, thing.id) }
         }
@@ -970,6 +1045,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     /** The step that has been asked about. */
     private var asked: Guide.Step? = null
+    /** Of the bosses. */
+    private val levels = HashMap<Int, Int?>()
 
     private fun guide(c: Canvas, art: Art, s: State) {
         hall(c, art, true)
@@ -998,7 +1075,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         val text = art.lines(if (step == null) Texts(Say.NO_GUIDE) else if (telling) step.more else step.hint, across)
         val careful = if (telling) emptyList() else Guide.warnings(s).asReversed()
         var y = 50f
-        if (careful.isEmpty()) y += Math.round((base - 26 - y - 15 * text.size - 25) * .4f)
+        if (careful.isEmpty() && Guide.boss(s) == null) y += Math.round((base - 26 - y - 15 * text.size - 25) * .4f)
         for (line in text) {
             art.centred(c, line, w / 2, y, Art.Ink.BROWN)
             y += 15
@@ -1027,6 +1104,21 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         }
         leaves()
         y += 30
+        // Who comes next, and whether one is up to it: the numbers are of the game.
+        val boss = Guide.boss(s)
+        val level = boss?.let { levels.getOrPut(it.monster) { game.about("monster:${it.monster}").substringBefore('\t').toIntOrNull() } }
+        if (boss != null && level != null) {
+            val need = level - Guide.UNDER
+            val lines = if (telling) art.lines(boss.text.substringAfter(". "), across - 14) else art.lines("${boss.name}, ${Texts(Say.FULL_LEVEL).lowercase()} $level (${Texts(Say.BOSS_YOU)}, ${s.level}). " +
+                if (s.level >= need) Texts(Say.BOSS_FINE) else Texts(Say.BOSS_LOW).replace("@n", "$need"), across - 14)
+            val tall = 24f + 15 * lines.size
+            if (y + tall <= base - 16) {
+                art.wood(c, left - 4, y, w - left + 4, y + tall, dark = true)
+                art.centred(c, if (telling) boss.name else Texts(Say.BOSS), w / 2, y + 3, Art.Ink.GOLD)
+                lines.forEachIndexed { i, line -> art.centred(c, line, w / 2, y + 18 + 15 * i) }
+                y += tall + 4
+            }
+        }
         // What will be lost, as many as fit: the newest first.
         for (warning in careful) {
             val lines = art.lines(warning.text, across - 14)
@@ -1171,6 +1263,10 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     fun move(dx: Int, dy: Int) {
         if (!state.playing) return
+        if (stepping) {
+            stepAt = (stepAt + dx).coerceIn(0, maxOf(0, doings.size - 1))
+            return invalidate()
+        }
         if (page == Page.MAP) {
             val from = dragged ?: mapCentre
             dragged = from.first + dx * 24 / mapScale to from.second + dy * 24 / mapScale
@@ -1205,6 +1301,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     fun activate() {
         when {
             !state.playing -> Unit
+            stepping -> doings.getOrNull(stepAt)?.act?.invoke()
             page == Page.MAP -> if (!state.world) setWorld(!wholeWorld)
             page == Page.MORE || page == Page.GUIDE -> doings.getOrNull(chosen[page] ?: 0)?.act?.invoke()
             page == Page.GEAR && !wardrobe -> when (chosen[page] ?: WEAPON) {
@@ -1222,6 +1319,10 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     /** False when there is nothing left to go back from. */
     fun back(): Boolean {
+        if (stepping) {
+            endSteps()
+            return true
+        }
         if (deedAt < 0 && picking != null) {
             show(Page.MAP)
             return true
@@ -1265,8 +1366,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 pressed?.hold?.invoke(true)
                 removeCallbacks(stay)
                 if (pressed?.long != null) postDelayed(stay, LONG_MS)
-                onMap = state.playing && page == Page.MAP && mapSpot.contains(x, y)
-                scrolling = state.playing && page == Page.GUIDE && talks && y > 48 && y < base
+                onMap = !stepping && state.playing && page == Page.MAP && mapSpot.contains(x, y)
+                scrolling = !stepping && state.playing && page == Page.GUIDE && talks && y > 48 && y < base
                 fromUp = up
                 moved = false
                 downX = x
@@ -1326,8 +1427,14 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
         /** Where the Box keeps each spell, in points of its velvet: ten rings and five pins. */
         private val SPELLS = listOf(
-            68 to 38, 36 to 71, 100 to 71, 36 to 38, 100 to 38, 68 to 138, 36 to 105, 100 to 105, 36 to 138, 100 to 138,
-            180 to 69, 164 to 36, 196 to 36, 148 to 69, 212 to 69,
+            68f to 38f, 36f to 71f, 100f to 71f, 36f to 38f, 100f to 38f, 68f to 138f, 36f to 105f, 100f to 105f, 36f to 138f, 100f to 138f,
+            180f to 69f, 164f to 36f, 196f to 36f, 148f to 69f, 212f to 69f,
+        )
+
+        /** And where our drawing of it has them. */
+        private val HOLES = listOf(
+            68f to 47.4f, 36.3f to 78.5f, 100.2f to 78.5f, 36.5f to 47.4f, 99.6f to 47.4f, 68f to 141f, 36.3f to 110.3f, 100.2f to 110.3f, 36.5f to 141f, 99.6f to 141f,
+            180.2f to 73.2f, 164.2f to 41.9f, 196.1f to 41.9f, 148f to 73.2f, 212.2f to 73.2f,
         )
     }
 }

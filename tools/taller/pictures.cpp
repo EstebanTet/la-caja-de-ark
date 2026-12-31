@@ -9,6 +9,7 @@
 
 #include "ark_panel.h"
 #include "ark_plan.h"
+#include "light/enlarge.h"
 
 static ark::Bytes read(const std::string& name) {
   std::ifstream f(name, std::ios::binary);
@@ -40,10 +41,18 @@ int main(int n, char** a) {
     names.push_back(name + ":8");
   }
   for (const std::string& name : names) {
-    const ark::Picture p = ark::panelPicture(rom, name, ram, vram);
+    ark::Picture p = ark::panelPicture(rom, name, ram, vram);
     if (p.rgba.empty()) continue;
-    std::ofstream f(to + name, std::ios::binary);
-    f.write(reinterpret_cast<const char*>(&p.w), 4).write(reinterpret_cast<const char*>(&p.h), 4);
-    f.write(reinterpret_cast<const char*>(p.rgba.data()), (std::streamsize)p.rgba.size() * 4);
+    const auto leave = [&](const std::string& as) {
+      std::ofstream f(to + as, std::ios::binary);
+      f.write(reinterpret_cast<const char*>(&p.w), 4).write(reinterpret_cast<const char*>(&p.h), 4);
+      f.write(reinterpret_cast<const char*>(p.rgba.data()), (std::streamsize)p.rgba.size() * 4);
+    };
+    leave(name);
+    if (name.rfind("icon:", 0) == 0) {  // as Core.pixels does it
+      p.rgba = ark_light::crisp(ark_light::enlarge(p.rgba, p.w, p.h, false), p.w * 4, p.h * 4, 2);
+      p.w *= 8, p.h *= 8;
+      leave("x8:" + name);
+    }
   }
 }
