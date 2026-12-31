@@ -59,7 +59,7 @@ class Light {
       }
       picture = withHim_.data();
     }
-    scene_.look(picture, w, h, t, m.cut, m.glows);
+    scene_.look(picture, w, h, t, m.cut, m.glows, m.falls);
     if (!light || m.flat) return;
     load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
     softly(mask_, shade_, shadeB_, .55f);
@@ -90,7 +90,31 @@ class Light {
   /// keeps the first line at 0.
   void draw(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
     picture(part, light, seconds, target, outW, outH);
-    if (state_ > 0 && w_ && moment_.marks) marks(*moment_.marks, target, outW, outH);
+    if (state_ > 0 && w_ && moment_.marks) marks(moment_.marks, 0, target, outW, outH);
+    if (state_ > 0 && w_ && moment_.title) marks(moment_.title, 1, target, outW, outH);
+    if (state_ > 0 && w_ && !moment_.hits.empty()) hits(moment_.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0, target, outW, outH);
+    said(target, outW, outH);
+    if (state_ > 0 && w_ && moment_.quill) marks(moment_.quill, 2, target, outW, outH);
+  }
+
+  void release() {
+    if (state_ == 0) return;
+    for (GLuint& p : program_) if (p) glDeleteProgram(p), p = 0;
+    for (GLuint& p : layerProgram_) if (p) glDeleteProgram(p), p = 0;
+    for (Target* t : all()) drop(*t);
+    if (vao_) glDeleteVertexArrays(1, &vao_);
+    if (numbers_) glDeleteBuffers(1, &numbers_);
+    vao_ = numbers_ = 0;
+    w_ = h_ = times_ = 0;
+    said_ = Words();
+    marksAre_[0] = marksAre_[1] = marksAre_[2] = hitsAre_[0] = hitsAre_[1] = nullptr;
+    std::fill(sheetIs_, sheetIs_ + 4, -1);
+    guiseIs_[0] = guiseIs_[1] = guiseIs_[2] = guiseIs_[3] = false;
+    state_ = 0;
+  }
+
+ private:
+  void said(GLuint target, unsigned outW, unsigned outH) {
     const Words& s = moment_.words;
     if (state_ < 1 || !w_ || !s.w) return;
     const GLuint p = program_[kSaidAt];
@@ -108,28 +132,12 @@ class Light {
       glUseProgram(q);
       bind(0, saidOver_.tex[0], q, "drawn");
       glUniform2f(where(q, "area"), wide, high);
+      glUniform4f(where(q, "part"), 0, 0, 1, 1);
       triangle();
     }
     glDisable(GL_BLEND);
   }
 
-  void release() {
-    if (state_ == 0) return;
-    for (GLuint& p : program_) if (p) glDeleteProgram(p), p = 0;
-    for (GLuint& p : layerProgram_) if (p) glDeleteProgram(p), p = 0;
-    for (Target* t : all()) drop(*t);
-    if (vao_) glDeleteVertexArrays(1, &vao_);
-    if (numbers_) glDeleteBuffers(1, &numbers_);
-    vao_ = numbers_ = 0;
-    w_ = h_ = times_ = 0;
-    said_ = Words();
-    marksAre_ = nullptr;
-    std::fill(sheetIs_, sheetIs_ + 4, -1);
-    guiseIs_[0] = guiseIs_[1] = guiseIs_[2] = guiseIs_[3] = false;
-    state_ = 0;
-  }
-
- private:
   void picture(float part, bool light, double seconds, GLuint target, unsigned outW, unsigned outH) {
     if (!ready() || !w_) return;
     begin();
@@ -148,6 +156,13 @@ class Light {
       triangle();
       see = &between_;
     }
+    const auto falls = [&](GLuint p) {
+      float is[32] = {};
+      const int n = std::min<int>(m.falls.size(), 8);
+      for (int i = 0; i < n; ++i) is[i * 4] = m.falls[i].x - m.falls[i].vx * left, is[i * 4 + 1] = m.falls[i].y - m.falls[i].vy * left, is[i * 4 + 2] = m.falls[i].wide;
+      glUniform1i(where(p, "fallen"), n);
+      glUniform4fv(where(p, "falls"), 8, is);
+    };
     Target out;
     out.fbo = target;
     out.w = outW;
@@ -157,6 +172,8 @@ class Light {
       use(p, out);
       bind(0, see->tex[0], p, "drawn");
       glUniform2f(where(p, "area"), outW, outH);
+      glUniform2f(where(p, "size"), (float)w_ / times_, (float)h_ / times_);
+      falls(p);
       triangle();
       return;
     }
@@ -206,6 +223,7 @@ class Light {
       glUniform1f(where(p, "left"), left);
       common(p);
       glUniform2f(where(p, "hero"), m.heroX, m.heroY);
+      falls(p);
       glUniform1i(where(p, "lamps"), (GLint)scene_.lamps.size());
       glUniform1i(where(p, "windows"), (GLint)scene_.windows.size());
       glUniform4fv(where(p, "windowAt"), Scene::kWindows, in);
@@ -251,7 +269,7 @@ class Light {
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
             &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
-            &seen_, &how_, &marks_, &guise_[0], &guise_[1], &guise_[2], &guise_[3]};
+            &seen_, &how_, &marks_[0], &marks_[1], &marks_[2], &hits_[0], &hits_[1], &guise_[0], &guise_[1], &guise_[2], &guise_[3]};
   }
 
   /// Four times as big: twice by its neighbours, and the network over that.
@@ -301,23 +319,51 @@ class Light {
     std::swap(drawn_, dressed_);
   }
 
-  void marks(const Over& o, GLuint target, unsigned outW, unsigned outH) {
+  void marks(const std::shared_ptr<const Over>& is, int which, GLuint target, unsigned outW, unsigned outH) {
+    const Over& o = *is;
     if (o.w < 1 || o.h < 1) return;
-    if (&o != marksAre_.get()) {
-      if (marks_.w != o.w * 4u || marks_.h != o.h * 4u) make(marks_, o.w * 4, o.h * 4, false, true);
-      load(marks_, o.w * 4, o.h * 4, o.points.data());
-      marksAre_ = moment_.marks;
+    Target& t = marks_[which];
+    if (is != marksAre_[which]) {
+      if (t.w != o.w * 4u || t.h != o.h * 4u) make(t, o.w * 4, o.h * 4, false, true);
+      load(t, o.w * 4, o.h * 4, o.points.data());
+      marksAre_[which] = is;
     }
     const float kx = (float)outW * times_ / w_, ky = (float)outH * times_ / h_;
     const GLuint p = program_[kOverAt];
     glBindFramebuffer(GL_FRAMEBUFFER, target);
     glViewport((GLint)std::lround(o.x * kx), (GLint)std::lround(o.y * ky), (GLsizei)std::lround(o.w * kx), (GLsizei)std::lround(o.h * ky));
     glUseProgram(p);
-    bind(0, marks_.tex[0], p, "drawn");
+    bind(0, t.tex[0], p, "drawn");
     glUniform2f(where(p, "area"), o.w * kx, o.h * ky);
+    glUniform4f(where(p, "part"), 0, 0, 1, 1);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     triangle();
+    glDisable(GL_BLEND);
+  }
+
+  void hits(float left, GLuint target, unsigned outW, unsigned outH) {
+    const float kx = (float)outW * times_ / w_, ky = (float)outH * times_ / h_;
+    const GLuint p = program_[kOverAt];
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    for (const Hit& h : moment_.hits) {
+      int n = 0;  // two colours at once: who hits and who is hit
+      while (n < 2 && hitsAre_[n] != h.ten) ++n;
+      if (n == 2) {
+        n = hitsNext_ ^= 1;
+        if (hits_[n].w != h.ten->w * 4u || hits_[n].h != h.ten->h * 4u) make(hits_[n], h.ten->w * 4, h.ten->h * 4, false, true);
+        load(hits_[n], h.ten->w * 4, h.ten->h * 4, h.ten->points.data());
+        hitsAre_[n] = h.ten;
+      }
+      glBindFramebuffer(GL_FRAMEBUFFER, target);
+      glViewport((GLint)std::lround((h.x - 4 - h.vx * left) * kx), (GLint)std::lround((h.y - 4 - h.vy * left) * ky), (GLsizei)std::lround(16 * kx), (GLsizei)std::lround(16 * ky));
+      glUseProgram(p);
+      bind(0, hits_[n].tex[0], p, "drawn");
+      glUniform2f(where(p, "area"), 16 * kx, 16 * ky);
+      glUniform4f(where(p, "part"), h.what / 10.f, 0, .1f, 1);
+      triangle();
+    }
     glDisable(GL_BLEND);
   }
 
@@ -647,8 +693,10 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target dressed_, cells_, more_, sheet_[4], seen_, how_, marks_, guise_[4];
-  std::shared_ptr<const Over> marksAre_;
+  Target dressed_, cells_, more_, sheet_[4], seen_, how_, marks_[3], hits_[2], guise_[4];
+  std::shared_ptr<const Over> hitsAre_[2];
+  int hitsNext_ = 0;
+  std::shared_ptr<const Over> marksAre_[3];
   int sheetIs_[4] = {-1, -1, -1, -1};
   bool guiseIs_[4] = {};
   std::vector<uint32_t> withHim_;

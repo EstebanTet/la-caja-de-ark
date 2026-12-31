@@ -51,6 +51,7 @@
 #include "ark_tell.h"
 #include "ark_type.h"
 #include "ark_count.h"
+#include "ark_quill.h"
 #include "play_tools.h"
 #include "sound_queue.h"
 #include "target-libretro/libretro.h"
@@ -832,7 +833,9 @@ Dresser g_dresser;
 std::atomic<bool> g_dressed{true};
 
 bool findArk(const ark_wide::Sprite* sprites, const uint16_t* video, unsigned base, unsigned base2, ark_wide::Found& out) {
-  return g_dresser.ready && g_dressed && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() && g_dresser.now.find(sprites, video, base, base2, out);
+  if (!g_dresser.ready || !dsnes_shader::ownsWindow()) return false;
+  out.stays = !g_dressed || g_theme || !dsnes_shader::wantsTags();  // and even so where he is makes the motion smooth
+  return g_dresser.now.find(sprites, video, base, base2, out);
 }
 
 // What the light has to know of the picture that has just been made: [columns] wide, with [side] of them empty at each side.
@@ -864,6 +867,42 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   m.heroY = (g.word(p + 2) - 16 - m.scrollY) / 224;
   if (m.heroX < 0 || m.heroX > 1 || m.heroY < 0 || m.heroY > 1) m.heroX = m.heroY = -1;
   return m;
+}
+#endif
+
+#ifdef DSNES_SHADERS
+bool readsTitle(const uint16_t rows[][16], int count) {
+  for (int i = 0; i < count; ++i) if (g_type.code(rows[i]) < 0) return false;
+  return true;
+}
+
+/// The title and the feather of the screen of what is saved. [side]: where the 256 columns of the console begin.
+void heading(ark_light::Moment& m, const ark_wide::Heading& h, int side) {
+  static std::shared_ptr<const ark_light::Over> title, feather;
+  static std::vector<int> last;
+  static uint32_t color = 0;
+  static float bright = -1;
+  static std::shared_ptr<const ark::Face> face;
+  if (h.count && g_face) {
+    std::vector<int> codes;
+    for (int i = 0; i < h.count; ++i) codes.push_back(g_type.code(h.letter[i]));
+    if (!title || codes != last || color != h.color || face != g_face || title->x != side || title->y != h.y - 4) {
+      auto o = std::make_shared<ark_light::Over>();
+      o->x = side, o->y = h.y - 4, o->w = 256, o->h = 24;
+      o->points = *ark::Type::title(codes, (h.color & 0xff) << 16 | (h.color & 0xff00) | (h.color >> 16 & 0xff), *g_face, g_rom.language() == ark::Language::kSpanish);
+      title = o, last = codes, color = h.color, face = g_face;
+    }
+    m.title = title;
+  }
+  if (h.quill) {
+    if (!feather || bright != h.bright || feather->x != h.quillX + side || feather->y != h.quillY) {
+      auto o = std::make_shared<ark_light::Over>();
+      o->x = h.quillX + side, o->y = h.quillY, o->w = o->h = 16;
+      o->points = ark::quill(h.bright);
+      feather = o, bright = h.bright;
+    }
+    m.quill = feather;
+  }
 }
 #endif
 
@@ -913,8 +952,8 @@ ark_light::Words words(unsigned columns, unsigned side) {
     }
   }
   // It gets small towards the edge of the picture it is near.
-  const float k = g_letters, w = s.w * k, h = s.h * k, middle = side + l.left + s.w / 2.f;
-  const bool below = l.top + s.h / 2 >= 112;
+  const float k = l.menu ? 1 : (float)g_letters, w = s.w * k, h = s.h * k, middle = side + l.left + s.w / 2.f;
+  const bool below = !l.menu && l.top + s.h / 2 >= 112;
   s.x = (middle - w / 2) / columns;
   s.y = (below ? std::min(l.top + s.h, 220u) - h : std::max(l.top, 4)) / 224;
   s.wide = w / columns;
@@ -948,7 +987,9 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
   g_over = nullptr;
 #endif
   if (said.on && (g_dye.paper || g_dye.ink != 0xFFFFFF || g_face)) {
-    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, g_dye, tags ? g_face : nullptr);
+    ark::Dye dye = g_dye;
+    if (said.menu) dye.paper = false, dye.ink = 0xFFFFFF;  // on parchment, as it was
+    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, dye, tags ? g_face : nullptr, said.menu);
 #ifdef DSNES_SHADERS
     g_over = over;
 #endif
@@ -966,14 +1007,46 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
           std::lock_guard<std::mutex> hold(g_dresser.mutex);
           m.guise = ark_light::guise(ark_wide::hero, g_dresser.now, g_dresser.his, g_dresser.sheets, ark_wide::now.margin - ark_wide::now.crop, (int)side, (int)line, m);
         }
-        if (!m.guise) putArkBack(picture.data(), line, side);
+        if (!m.guise) {
+          putArkBack(picture.data(), line, side);
+          const auto& h = ark_wide::hero;
+          for (int y = h.top; h.moves && !m.actors.empty() && y < h.bottom; ++y) {
+            for (int x = h.left; x < h.right; ++x) if (h.was[y][x]) m.actors[((size_t)y * line + side + x) * 2] = h.vx, m.actors[((size_t)y * line + side + x) * 2 + 1] = h.vy;
+          }
+        }
+      }
+      if (const auto& h = ark_wide::heading; h.count || h.quill) heading(m, h, (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0));
+      for (int i = 0; i < ark_wide::falls.count; ++i) {
+        const auto& f = ark_wide::falls.all[i];
+        const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
+        m.falls.push_back({f.x + here, f.y, f.wide, m.moves ? (float)f.vx : 0, m.moves ? (float)f.vy : 0});
+      }
+      if (ark_wide::hits.count && tags && g_face) {
+        static ark::Count count;
+        static std::map<const void*, std::shared_ptr<const ark_light::Over>> tens;
+        const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
+        for (int i = 0; i < ark_wide::hits.count; ++i) {
+          const auto& h = ark_wide::hits.all[i];
+          const auto ten = count.ten(h.color, g_face);
+          auto& over = tens[ten.get()];
+          if (!over || over->from != ten) {
+            if (tens.size() > 40) tens.clear();
+            auto o = std::make_shared<ark_light::Over>();
+            o->w = ten->w, o->h = ten->h, o->points = ten->points, o->from = ten;
+            tens[ten.get()] = o;
+          }
+          ark_light::Hit one;
+          one.ten = tens[ten.get()], one.what = h.what, one.x = (float)(h.x + here), one.y = (float)h.y;
+          if (!m.actors.empty()) one.vx = (float)h.vx, one.vy = (float)h.vy;
+          m.hits.push_back(one);
+        }
       }
       if (ark_wide::marks.on && tags) {
         static ark::Count count;
         static std::shared_ptr<const ark::Count::Seen> last;
         static std::shared_ptr<const ark_light::Over> over;
         static int from = 0;
-        const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
+        const int here = (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0);  // in the middle, wherever the scene is
         const auto seen = count.draw(ark_wide::marks, g_face, g_rom.language() == ark::Language::kSpanish);
         if (seen && (seen != last || from != here)) {
           auto o = std::make_shared<ark_light::Over>();
@@ -1275,6 +1348,7 @@ void emuThread(std::string romPath) {
 #ifdef DSNES_SHADERS
   g_dresser.cartridge(g_rom);
   ark_wide::draws(findArk);
+  ark_wide::headings([](const uint16_t rows[][16], int count) { return g_face && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() && readsTitle(rows, count); });
 #endif
   bool wasPaused = false;
   bool wasRewinding = false;
@@ -1311,6 +1385,7 @@ void emuThread(std::string romPath) {
   while (g_running) {
 #ifdef DSNES_SHADERS
     g_dresser.service(g_rom);
+    ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
 #endif
     serviceStateRequest();

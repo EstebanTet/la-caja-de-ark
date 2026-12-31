@@ -24,6 +24,11 @@ static void shadows() {
   assert(at(35, 29, 3) == 255 && !at(35, 12, 3));               // the feet
   assert(at(35, 29, 1) > 100 && at(28, 34, 1) > 100 && !at(60, 34, 1));  // at the feet, and to the left and below
   assert(s.day > .9f && s.open > .9f);
+  // In the air: nothing at the feet, and its shadow, where it falls.
+  s.look(p.data(), w, h, 1, true, {}, {{35, 41, 8, 0, 0}});
+  assert(!at(35, 29, 1) && !at(35, 29, 3) && at(35, 42, 3) == 255 && at(29, 44, 1) > 100);
+  s.look(p.data(), w, h, 1, true, {}, {{5, 41, 8, 0, 0}});  // it is of somebody else
+  assert(at(35, 29, 3) == 255);
   // Without a cut the light changes little by little; a black room is not the open air.
   for (auto& c : p) if ((c >> 24) == kGround) c = dot(8, 8, 16, kGround);
   const float day = s.day;

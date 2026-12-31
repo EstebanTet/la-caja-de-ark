@@ -108,6 +108,8 @@ class Figures {
           out.from = from;
           out.to = from + count;
           out.figure = s.figure;
+          out.standsX = signedX(a.x) - l.parts[0].x;
+          out.standsY = signedY(a.y) - l.parts[0].y;
           out.mirrored = s.mirrored ^ l.flip;
           // What the drawing replaces has its own corner; in the sheet it may be the other way round.
           const int wide = g.columns, left = l.flip ? s.wide - s.x - wide : s.x;

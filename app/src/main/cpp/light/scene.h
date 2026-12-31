@@ -37,7 +37,7 @@ class Scene {
   static constexpr size_t kLamps = 10, kWindows = 4;
 
   /// [picture]: R, G, B and the tag. [times]: points of it for each one of the console. [cut]: nothing of before counts.
-  void look(const uint32_t* picture, int w, int h, int times, bool cut, const std::vector<Glow>& glows = {}) {
+  void look(const uint32_t* picture, int w, int h, int times, bool cut, const std::vector<Glow>& glows = {}, const std::vector<Fall>& falls = {}) {
     width = std::min(w / times, kMostW);
     height = std::min(h / times, kMostH);
     const size_t n = (size_t)width * height;
@@ -61,7 +61,7 @@ class Scene {
         pale += r > 150 && g > 160 && b > 170;
       }
     }
-    shadows();
+    shadows(falls);
     lights(picture, w, times, cut, glows);
     if (seen * 5 < (long)n) return;  // a text or a black screen says nothing of the place
     const float l = light / (float)seen / 255;
@@ -167,7 +167,7 @@ class Scene {
   }
 
   // Everyone's shadow goes to the left and towards us, from the feet: the sun of the game comes from behind, at the right.
-  void shadows() {
+  void shadows(const std::vector<Fall>& falls) {
     for (int y0 = 0; y0 < height; ++y0) {
       for (int x0 = 0; x0 < width; ++x0) {
         if (actor_[(size_t)y0 * width + x0] != 1) continue;
@@ -188,8 +188,17 @@ class Scene {
           }
         }
         if (body_.size() < 70 || right - left > 130) continue;  // sparks and numbers; and what fills the picture
+        // In the air: its shadow stays on the ground, further away the higher it is, and the feet touch nothing.
+        int air = 0;
+        bool flies = false;
+        for (const Fall& f : falls) {
+          if (f.x < left - 4 || f.x > right + 4 || f.y < bottom - 8 || f.y > bottom + 90) continue;
+          flies = true, air = std::max(0, (int)f.y + 3 - bottom);
+          break;
+        }
+        bottom += air;
         for (const Point p : body_) {
-          const int up = bottom - p.y;
+          const int up = bottom - air - p.y;
           if (up > 90) continue;
           for (int half = 0; half < 2; ++half) dark(p.x - (up * 3 + half) / 5, bottom - 2 + up * 2 / 5, 200 - up);
         }
@@ -201,7 +210,7 @@ class Scene {
             if (x * x * 16 + y * y * wide * wide < wide * wide * 16 && px >= 0 && py >= 0 && px < width && py < height) mask[((size_t)py * width + px) * 4 + 3] = 255;
           }
         }
-        for (int y = -3; y <= 3; ++y) {
+        for (int y = -3; y <= 3 && !flies; ++y) {
           for (int x = -wide; x <= wide; ++x) {
             const float d = (float)(x * x) / (wide * wide) + y * y / 9.f;
             if (d < 1) dark(middle + x, bottom - 1 + y, (int)(230 * (1 - d * .6f)));

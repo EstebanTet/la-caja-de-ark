@@ -50,7 +50,7 @@ hay que devolverlo. `light/guise.h` lo junta y el programa `kGuise` lo pinta con
 Si sus colores son otros del todo, o el filtro no es HD-2D, se ve el del juego. Uno mismo se compara: quitarlo y devolverlo tiene
 que dar la imagen de la consola, punto por punto.
 
-Los números y rótulos de encima de la escena (vida, nivel) se quitan igual y los escribe `ark_count.h` con la letra elegida.
+Los números y rótulos de encima de la escena (vida, nivel) se quitan igual y los escribe `ark_count.h` con la letra elegida. También los de los golpes, que son sprites (casillas 0x40-0x49): su color es el 14 de su paleta.
 
 ## Escenarios redibujados
 
@@ -204,3 +204,9 @@ El tipo de letra solo va con el filtro propio: `Type` reconoce en esa capa cada 
 ## Los trucos
 
 `ark_balance.h` los aplica entre imagen e imagen, sin cambiar la ROM. La magia más fuerte repite el golpe mientras el juego marca que hay un hechizo (`$97C`, `$10`).
+
+## Lo que se corrigió en la 0.20.1
+- Con Ark reconocido (`Found.standsX/Y`), cuánto se mueve es exacto también al cambiar de postura; antes, al despegar, se perdían 5 puntos. Vale aunque se vea el Ark original (`Found.stays`).
+- El óvalo negro de quien está en el aire (sprites 0x71 y 0x72, paleta 2, en dos mitades) no se dibuja: va en `Moment.falls` y lo pinta la luz, suave. La sombra larga sale de ahí y no de los pies.
+- Pantalla de guardar y de empezar (mapa 4): se reconoce por los rollos de pergamino (`saving()` en `wide.cpp`). El título y la pluma son sprites y van en `ark_wide::heading`; las líneas, en `letters` con `menu`. `Type::title` cambia «Records» por «Partidas guardadas» y lo centra; `Type::complete` acaba «Sin dat»; la pluma la dibuja `ark_quill.h`.
+- `Redrawn::dress`: los dos aspectos de un lugar suelen empatar; el que está sin pintar solo gana si es claramente mejor (.04).

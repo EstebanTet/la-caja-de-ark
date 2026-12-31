@@ -113,14 +113,31 @@ int main(int n, char** v) {
       his.read(reinterpret_cast<char*>(g->covers.data()), g->covers.size());
       m.guise = g;
     }
-    if (std::ifstream marks(std::string(v[i]) + ".cifras", std::ios::binary); marks) {  // x, y, ancho y alto, y sus puntos (ark_count.h)
+    if (std::ifstream blows(std::string(v[i]) + ".golpes", std::ios::binary); blows) {  // cuántos, y de cada uno cifra, x, y; y las diez cifras
+      auto o = std::make_shared<Over>();
+      o->w = 160, o->h = 16;
+      o->points.resize(160 * 16 * 16);
+      int many = 0;
+      blows.read(reinterpret_cast<char*>(&many), 4);
+      for (int k = 0; k < many; ++k) {
+        int is[3];
+        blows.read(reinterpret_cast<char*>(is), sizeof is);
+        m.hits.push_back({o, is[0], (float)is[1], (float)is[2], 0, 0});
+      }
+      blows.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
+    }
+    if (std::ifstream falls(std::string(v[i]) + ".caidas"); falls) {  // x, y y medio ancho de cada sombra de quien está en el aire
+      for (Fall f; falls >> f.x >> f.y >> f.wide;) m.falls.push_back(f);
+    }
+    const std::pair<const char*, std::shared_ptr<const Over>*> kOvers[] = {{".cifras", &m.marks}, {".titulo", &m.title}, {".pluma", &m.quill}};
+    for (const auto& [end, to] : kOvers) if (std::ifstream marks(std::string(v[i]) + end, std::ios::binary); marks) {  // x, y, ancho y alto, y sus puntos (ark_count.h)
       auto o = std::make_shared<Over>();
       int is[4];
       marks.read(reinterpret_cast<char*>(is), sizeof is);
       o->x = is[0], o->y = is[1], o->w = is[2], o->h = is[3];
       o->points.resize((size_t)o->w * o->h * 16);
       marks.read(reinterpret_cast<char*>(o->points.data()), o->points.size() * 4);
-      m.marks = o;
+      *to = o;
     }
     std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
     if (int map, left, top; !painted.empty() && place >> map >> left >> top) {

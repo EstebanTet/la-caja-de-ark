@@ -55,8 +55,8 @@ inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures
   g->seen.resize((size_t)g->columns * g->rows);
   g->how.resize(g->seen.size());
   g->covers.assign(g->seen.size(), 0);
-  int8_t vx = 0, vy = 0;
-  bool known = false;
+  int8_t vx = h.moves ? h.vx : 0, vy = h.moves ? h.vy : 0;
+  bool known = h.moves && !m.actors.empty();
   for (int y = 0; y < g->rows; ++y) {
     for (int x = 0; x < g->columns; ++x) {
       const uint32_t p = h.seen[h.top + y][h.left + x];

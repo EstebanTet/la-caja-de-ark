@@ -54,6 +54,7 @@ struct Letters {
   static constexpr int kW = 240, kH = 224;
   bool on = false;       // there is one, and it is kept here and not in the picture
   bool plain = false;    // without a frame: only letters
+  bool menu = false;     // the screen of what is saved
   int column = 0, row = 0, columns = 0, rows = 0;  // on the map of the third background, in tiles of 8, with the frame
   int left = 0, top = 0; // where the console shows it, in points
   uint32_t point[kW * kH];  // as in the picture, and the top byte 255 where there is something
@@ -77,8 +78,47 @@ struct Marks {
   bool cell[1024] = {};     // the tiles of the third background that are not drawn
 };
 extern Marks marks;
+/// The numbers that jump when somebody is hit, that are sprites: the same.
+struct Hits {
+  static constexpr int kMost = 32;
+  int count = 0;
+  struct Hit {
+    int what = 0, x = 0, y = 0;  // its corner, in points of the console
+    uint32_t color = 0;
+    int sprite = 0, vx = 0, vy = 0;  // which, and how far it has gone since the picture before
+  } all[kMost];
+  bool sprite[128] = {};  // those that are not drawn
+};
+extern Hits hits;
+/// The black ovals below who is in the air, that are sprites too: with a soft shadow instead they are not drawn.
+struct Falls {
+  static constexpr int kMost = 8;
+  int count = 0;
+  struct Fall {
+    float x = 0, y = 0, wide = 0;  // its middle and half of its width, in points of the console
+    int sprite = 0, vx = 0, vy = 0;
+  } all[kMost];
+  bool sprite[128] = {};
+};
+extern Falls falls;
+/// In the screen of what is saved: its title, letter by letter, and the feather that chooses, that are sprites.
+struct Heading {
+  static constexpr int kMost = 12;
+  using Reads = bool (*)(const uint16_t rows[][16], int count);  // whether somebody can write that
+  int count = 0;                  // letters that are not drawn; 0, it is left as it is
+  uint16_t letter[kMost][16];     // what is written of each one, the first point in the lowest bit
+  int x = 0, y = 0;               // of the first one, in points of the console
+  uint32_t color = 0;             // R in the low byte
+  bool quill = false;             // it is not drawn either
+  int quillX = 0, quillY = 0;
+  float bright = 1;               // of the screen, 0-1
+  bool any = false, sprite[128] = {};
+};
+extern Heading heading;
+void headings(Heading::Reads reads);
 /// Whether somebody will draw them. Emulation thread.
 void counts(bool apart);
+void shades(bool apart);
 
 /// One of the 128 sprites of a picture, as the console keeps it.
 struct Sprite {
@@ -91,6 +131,8 @@ struct Found {
   int from = 0, to = 0;  // his sprites
   int figure = 0;
   bool mirrored = false;
+  bool stays = false;  // nobody draws him: he stays in the picture
+  int standsX = 0, standsY = 0;    // the point of him that all his drawings share, in points of the console: where he is, also in the air
   int x = 0, y = 0, w = 0, h = 0;  // where the drawing goes: from the first of the 256 columns, in quarters of a point
 };
 
@@ -98,6 +140,9 @@ struct Found {
 struct Hero {
   using Find = bool (*)(const Sprite* sprites, const uint16_t* video, unsigned base, unsigned base2, Found& out);
   bool on = false;       // he is not in this picture
+  bool known = false;    // [found] is of this picture
+  bool moves = false;    // and [vx], [vy] is how far he has gone since the one before
+  int vx = 0, vy = 0;
   Found found;
   int left = 0, top = 0, right = 0, bottom = 0;  // the points round him, in the picture
   uint32_t colors[16] = {};  // his, as the console has them now

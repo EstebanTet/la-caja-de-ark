@@ -113,7 +113,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setShader(filter.path(this))
         Core.setSmooth(smooth)
         Core.setPainted(painted)
-        Core.setDressed(heroNew)
+        Core.setDressed(peopleNew)
         thread {
             val names = assets.list("mundo").orEmpty().filter { it.endsWith(".webp") }.sorted()
             if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/claves.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
@@ -207,6 +207,7 @@ class GameActivity : Activity(), PanelView.Actions {
         val letters = Typeface.createFromAsset(assets, "PixelifySans.ttf")
         art = Art(Core.takeIf { ok }, letters, spoken == "es").also {
             it.title = drawing("titulo.webp")
+            it.studio = drawing("quintet.webp")
             it.backdrop = drawing("fondo.webp")
             it.timber = drawing("madera.webp")
             it.vellum = drawing("pergamino.webp")
@@ -754,7 +755,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private var painted: Boolean
         get() = prefs.getBoolean("painted", true)
         set(value) = prefs.edit().putBoolean("painted", value).apply()
-    private var heroNew: Boolean
+    private var peopleNew: Boolean
         get() = prefs.getBoolean("dressed", true)
         set(value) = prefs.edit().putBoolean("dressed", value).apply()
     private var smooth: Boolean
@@ -851,9 +852,9 @@ class GameActivity : Activity(), PanelView.Actions {
                 painted = !painted
                 Core.setPainted(painted)
             }))
-            if (filter.own) add(MenuView.Row(Texts(Say.HERO), Texts(if (heroNew) Say.HERO_NEW else Say.HERO_OLD), change = {
-                heroNew = !heroNew
-                Core.setDressed(heroNew)
+            if (filter.own) add(MenuView.Row(Texts(Say.FIGURES), Texts(if (peopleNew) Say.FIGURES_NEW else Say.FIGURES_OLD), change = {
+                peopleNew = !peopleNew
+                Core.setDressed(peopleNew)
             }))
             if (filter.own) add(MenuView.Row(Texts(Say.SMOOTH), onOff(smooth), change = {
                 smooth = !smooth

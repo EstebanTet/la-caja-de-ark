@@ -100,7 +100,7 @@ class Type {
   /// [p]: the window as the game draws it, 0xFFRRGGBB and 0 where there is nothing, [w] x [h] and [line] from row to row.
   /// Puts its colours, and with a [face] takes the letters from it: they are given apart, four points for each one,
   /// 0xAABBGGRR with the colour already as much as its alpha.
-  std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face) {
+  std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face, bool menu = false) {
     const bool paper = how.paper && !plain;
     const uint32_t ink = how.paper && plain ? 0xFFFFFF : how.ink;  // over the scene there is no paper
     std::vector<One> said;
@@ -112,6 +112,7 @@ class Type {
       }
     }
     if (face) read(p, line, w, h, behind, said);
+    if (menu) complete(said);
     const auto dye = [&](uint32_t c) {
       const uint32_t own = c & 0xFFFFFF;
       if ((own & 0xF0F0F0) == 0xF0F0F0) return 0xFF000000 | ink;
@@ -141,9 +142,43 @@ class Type {
     }
     for (One& o : said) o.color = dye(o.color);
     if (!face) return nullptr;
-    if (drawn_ && said == last_ && face == face_ && paper == paper_ && w == w_ && h == h_) return drawn_;
-    last_ = said, face_ = face, paper_ = paper, w_ = w, h_ = h;
-    return drawn_ = write(said, *face, w, h, paper);
+    if (drawn_ && said == last_ && face == face_ && paper == paper_ && menu == menu_ && w == w_ && h == h_) return drawn_;
+    last_ = said, face_ = face, paper_ = paper, menu_ = menu, w_ = w, h_ = h;
+    return drawn_ = write(said, *face, w, h, paper, menu);
+  }
+
+  /// The code of a letter by what is written of it, -1 if it is none; rows from above, the first point in the lowest bit.
+  int code(const uint16_t* rows) const {
+    int all = 0;
+    for (int y = 0; y < 16; ++y) all |= rows[y];
+    if (!all) return -1;
+    int left = 0;
+    while (!(all >> left & 1)) ++left;
+    for (int c = 0; c < 128; ++c) {
+      bool same = shapes_[c].dots > 0;
+      for (int y = 0; y < 16 && same; ++y) same = shapes_[c].row[y] == (uint32_t)rows[y] >> left;
+      if (same) return c;
+    }
+    return -1;
+  }
+
+  /// The title of the screen of what is saved, in the middle of 256 x 24 points, four for each one: 0xAABBGGRR, the colour
+  /// already as much as its alpha.
+  static std::shared_ptr<const Points> title(std::vector<int> codes, uint32_t color, const Face& face, bool spanish) {
+    if (codes == spell("Records") || codes == spell("Record")) codes = spell(spanish ? "Partidas guardadas" : "Saved games");
+    std::vector<One> said;
+    int wide = 0;
+    for (const int c : codes) wide += face.wide[c];
+    const int from = 128 - wide / 128;
+    for (size_t i = 0; i < codes.size(); ++i) said.push_back({codes[i], from + (int)i * kCell, 4, color});
+    return write(said, face, 256, 24, false);
+  }
+
+  /// With the codes of the game.
+  static std::vector<int> spell(const char* text) {
+    std::vector<int> out;
+    for (; *text; ++text) out.push_back(*text >= 'a' && *text <= 'z' ? *text - 'a' + 0x41 : *text >= 'A' && *text <= 'Z' ? *text - 'A' + 0x21 : 0x20);
+    return out;
   }
 
   /// What was read the last time, for the tests: the code of each letter.
@@ -164,6 +199,19 @@ class Type {
     uint32_t color;
     bool operator==(const One& o) const { return code == o.code && cell == o.cell && y == o.y && color == o.color; }
   };
+
+  // The game in Spanish leaves «Sin dat» where there is nothing saved.
+  static void complete(std::vector<One>& said) {
+    static const std::vector<int> cut = spell("Sindat");
+    for (size_t i = cut.size(); i <= said.size(); ++i) {
+      if (i < said.size() && said[i].y == said[i - 1].y) continue;
+      bool same = true;
+      for (size_t k = 0; k < cut.size() && same; ++k) same = said[i - cut.size() + k].code == cut[k] && said[i - cut.size() + k].y == said[i - 1].y;
+      if (!same) continue;
+      One o = said[i - 1];
+      for (const int c : spell("os")) o.code = c, o.cell += kCell, said.insert(said.begin() + i++, o);
+    }
+  }
 
   static bool light(uint32_t c) { return look::bright(c) > 80; }  // what is written: neither its shadow nor the window
   static uint32_t most(const uint32_t* p, int n) {  // half of them and more, if there is one
@@ -212,7 +260,7 @@ class Type {
     }
   }
 
-  static std::shared_ptr<const Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper) {
+  static std::shared_ptr<const Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper, bool menu = false) {
     const int across = w * 4, down = h * 4;
     auto out = std::make_shared<Points>((size_t)across * down, 0);
     std::vector<std::pair<int, int>> pens;
@@ -220,7 +268,8 @@ class Type {
     for (size_t i = 0; i < said.size(); ++i) {
       const One& o = said[i];
       const One* last = i && said[i - 1].y == o.y ? &said[i - 1] : nullptr;
-      const int gap = last ? (o.cell - last->cell + 2) / kCell - 1 : 99;
+      int gap = last ? (o.cell - last->cell + 2) / kCell - 1 : 99;
+      if (menu && last && gap < 1 && last->code >= 0x63 && last->code < 0x6D && o.code < 0x5B) gap = 1;  // the number of each one stands a little apart
       if (gap <= 2) pen += face.wide[last->code] + std::max(gap, 0) * face.wide[0x20];
       else pen = std::max(o.cell, 0) * 64;  // the first, and what stands in a column of its own
       pens.emplace_back(pen / 16, o.y * 4 - Face::kTop);
@@ -253,7 +302,7 @@ class Type {
   std::vector<One> last_;
   std::shared_ptr<const Face> face_;
   std::shared_ptr<const Points> drawn_;
-  bool paper_ = false;
+  bool paper_ = false, menu_ = false;
   int w_ = 0, h_ = 0;
 };
 

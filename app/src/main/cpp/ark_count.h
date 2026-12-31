@@ -47,6 +47,26 @@ class Count {
     return drawn_ = s;
   }
 
+  /// Ten numbers of that colour, 16 points each with 4 empty round them: those of the blows.
+  std::shared_ptr<const Seen> ten(uint32_t color, const std::shared_ptr<const Face>& face) {
+    if (!face) return nullptr;
+    if (face != tenFace_) tens_.clear(), tenFace_ = face;
+    for (const auto& t : tens_) if (t.first == color) return t.second;
+    if (tens_.size() > 15) tens_.erase(tens_.begin());  // a fade has many
+    face_ = face;
+    drawn_ = nullptr;
+    auto s = std::make_shared<Seen>();
+    s->w = 160, s->h = 16;
+    s->points.assign((size_t)s->w * s->h * 16, 0);
+    const uint32_t bright = look::mix(color, 0xFFFFFF, .45f), all[2] = {bright, color};
+    for (int i = 0; i < 10; ++i) {
+      const char one[2] = {(char)('0' + i), 0};
+      write(*s, one, i * 64 + 16.f, 14, 36, 32, all, 2);
+    }
+    tens_.push_back({color, s});
+    return s;
+  }
+
  private:
   struct Box { int left = Face::kW, top = Face::kH, right = 0, bottom = 0; };
 
@@ -72,15 +92,17 @@ class Count {
     const float narrow = wide > most ? most / wide : 1;
     float pen = x + (across - wide * narrow) / 2;
     const int line = s.w * 4, down = s.h * 4;
-    std::vector<float> ink((size_t)line * down, 0);
+    const int left = std::max(0, (int)x - 28), top = std::max(0, (int)(y - tall * .4f) - 4), right = std::min(line, (int)(x + across) + 28), bottom = std::min(down, (int)(y + tall * 1.5f) + 4), wideInk = right - left;
+    if (wideInk < 1 || bottom <= top) return;
+    std::vector<float> ink((size_t)wideInk * (bottom - top), 0);
     for (const char* c = text; *c; ++c) {
       const uint8_t* p = face_->much.data() + (size_t)code(*c) * Face::kW * Face::kH;
       const float kx = k * narrow;
-      for (int oy = std::max(0, (int)(y - tall * .4f)); oy < std::min(down, (int)(y + tall * 1.5f)); ++oy) {
-        for (int ox = std::max(0, (int)(pen - Face::kLeft * kx)); ox < std::min(line, (int)(pen + (Face::kW - Face::kLeft) * kx)); ++ox) {
+      for (int oy = top; oy < bottom; ++oy) {
+        for (int ox = std::max(left, (int)(pen - Face::kLeft * kx)); ox < std::min(right, (int)(pen + (Face::kW - Face::kLeft) * kx)); ++ox) {
           float much = 0;  // nine of its points, since it gets smaller
           for (int i = 0; i < 9; ++i) much += at(p, (ox + (i % 3 + .5f) / 3 - pen) / kx + Face::kLeft, (oy + (i / 3 + .5f) / 3 - y) / k + like.top);
-          float& to = ink[(size_t)oy * line + ox];
+          float& to = ink[(size_t)(oy - top) * wideInk + ox - left];
           to = std::max(to, much / 9);
         }
       }
@@ -88,16 +110,16 @@ class Count {
     }
     // Dark round it, so that it is read over anything; and the colours of the console, from above to below.
     const int r = across > 40 ? 3 : 4;
-    for (int oy = std::max(0, (int)y - 12); oy < std::min(down, (int)(y + tall + 24)); ++oy) {
-      for (int ox = std::max(0, (int)x - 24); ox < std::min(line, (int)(x + across + 24)); ++ox) {
+    for (int oy = top; oy < bottom; ++oy) {
+      for (int ox = left; ox < right; ++ox) {
         float round = 0;
         for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) {
           const int nx = ox + dx, ny = oy + dy;
-          if (nx < 0 || ny < 0 || nx >= line || ny >= down) continue;
-          const float in = ink[(size_t)ny * line + nx] * std::min(1.f, std::max(0.f, r + .5f - std::sqrt((float)(dx * dx + dy * dy))));
+          if (nx < left || ny < top || nx >= right || ny >= bottom) continue;
+          const float in = ink[(size_t)(ny - top) * wideInk + nx - left] * std::min(1.f, std::max(0.f, r + .5f - std::sqrt((float)(dx * dx + dy * dy))));
           round = std::max(round, in);
         }
-        const float a = ink[(size_t)oy * line + ox];
+        const float a = ink[(size_t)(oy - top) * wideInk + ox - left];
         if (round <= 0) continue;
         const float v = std::min(std::max((oy - y) / tall, 0.f), 1.f) * (colors - 1);
         const int n = std::min((int)v, colors - 2);
@@ -126,6 +148,8 @@ class Count {
   std::shared_ptr<const Seen> drawn_;
   ark_wide::Mark last_[ark_wide::Marks::kMost];
   int count_ = 0;
+  std::vector<std::pair<uint32_t, std::shared_ptr<const Seen>>> tens_;
+  std::shared_ptr<const Face> tenFace_;
   bool spanish_ = false;
 };
 

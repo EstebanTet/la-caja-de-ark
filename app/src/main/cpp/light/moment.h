@@ -48,7 +48,18 @@ struct Guise {
 struct Over {
   int x = 0, y = 0, w = 0, h = 0;  // in points of the picture
   std::vector<uint32_t> points;
+  std::shared_ptr<const void> from;  // kept with it, whoever made them
 };
+
+/// The numbers of the blows: ten in a row in [ten], 16 points each, with 4 empty round them.
+struct Hit {
+  std::shared_ptr<const Over> ten;
+  int what = 0;
+  float x = 0, y = 0, vx = 0, vy = 0;  // in points of the picture, and how far it has gone since the one before
+};
+
+/// Where the shadow of who is in the air falls: its middle and half of its width, in points of the picture, and how far it has gone.
+struct Fall { float x = 0, y = 0, wide = 0, vx = 0, vy = 0; };
 
 /// What goes with a picture, from the game.
 struct Moment {
@@ -66,6 +77,9 @@ struct Moment {
   std::shared_ptr<const Dress> dress;
   std::shared_ptr<const Guise> guise;
   std::shared_ptr<const Over> marks;
+  std::shared_ptr<const Over> title, quill;  // of the screen of what is saved
+  std::vector<Hit> hits;
+  std::vector<Fall> falls;
 };
 
 }  // namespace ark_light

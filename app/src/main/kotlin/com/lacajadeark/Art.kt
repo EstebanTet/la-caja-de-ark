@@ -46,6 +46,9 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
     private val logo = sheet("logo")
     /** The name of the game, drawn large; null if there is none. */
     @Volatile var title: Bitmap? = null
+
+    /** The mark of those who made the game; null: only their name. */
+    @Volatile var studio: Bitmap? = null
     /** What is behind Ark, painted as he is; null if there is none. */
     @Volatile var backdrop: Bitmap? = null
     /** Parchment with its edges torn, taller than wide, and lying. */

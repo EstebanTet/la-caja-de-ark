@@ -156,7 +156,12 @@ class Redrawn {
         if (turn < 2) for (int k = 0; k < 3; ++k) gain[both][k] = std::min((float)(is[k] / should[k]), 1.2f);
       }
     }
-    const int look = right[1] > right[0] ? 1 : 0;
+    // The two are often almost the same, and somebody that hides a few points is not to choose: only when it is clear, the one
+    // that is not painted, or not all.
+    size_t painted[2];
+    for (int both = 0; both < 2; ++both) painted[both] = p.looks[both].cells.size() - std::count(p.looks[both].cells.begin(), p.looks[both].cells.end(), kNowhere);
+    const int best = painted[1] > painted[0] ? 1 : 0;
+    const int look = right[1 - best] > right[best] + (painted[1 - best] < painted[best] ? .04f : 0) ? 1 - best : best;
     if (right[look] < .6f) return nullptr;
     const auto& was = p.looks[look].was;
     const auto& cells = p.looks[look].cells;

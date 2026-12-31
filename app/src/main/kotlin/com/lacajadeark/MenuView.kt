@@ -220,6 +220,21 @@ class MenuView(context: Context) : View(context) {
             small(row.label, if (i == page.index) Art.Ink.GOLD else Art.Ink.CREAM)
             places += RectF(from - 14, y - 6, x + 8, H) to i
         }
+        // At the other side, who made the game; over that row, where there is no room for both.
+        val said = Texts(Say.MADE_BY)
+        val long = art.width(said) * SMALL
+        val right = w - maxOf(aside() / scale + 14, w * .04f)
+        x = right - long
+        val line = if (left + art.width(version) * SMALL + 150 > x) y - 18 else y
+        c.save()
+        c.translate(x, line)
+        c.scale(SMALL, SMALL)
+        art.text(c, said, 0f, 0f, Art.Ink.CREAM)
+        c.restore()
+        art.studio?.let {
+            val tall = minOf(26f, 80f * it.height / it.width)
+            art.whole(c, it, right - tall * it.width / it.height, line - 4 - tall, right, line - 4)
+        }
     }
 
     private fun list(c: Canvas, art: Art, page: Page, w: Float) {

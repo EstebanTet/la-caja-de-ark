@@ -330,6 +330,33 @@ void dressing(const char* path) {
   for (auto& c : odd) c = (seed = seed * 1103515245 + 12345) & 0x10000 ? white : black;
   type.dress(odd.data(), kLine, w, h, false, Dye{}, face);
 
+  // The screen of what is saved: «Sin dat» is completed, only there, and its title is read from what is drawn.
+  const auto written = [&](const std::vector<int>& codes) {
+    std::vector<uint32_t> p((size_t)kLine * h, 0);
+    for (size_t i = 0; i < codes.size(); ++i) {
+      for (int y = 0; y < 16; ++y) for (int x = 0; x < 12; ++x) if (font.rgba[(size_t)(codes[i] / 16 * 16 + y) * 256 + codes[i] % 16 * 16 + x] == white) p[(size_t)(24 + y) * kLine + 10 + i * 12 + x] = white;
+    }
+    return p;
+  };
+  auto cut = written(Type::spell("Sin dat"));
+  type.dress(cut.data(), kLine, w, h, true, Dye{}, face);
+  assert(type.codes().size() == 6);
+  cut = written(Type::spell("Sin dat"));
+  type.dress(cut.data(), kLine, w, h, true, Dye{}, face, true);
+  assert(type.codes().size() == 8);
+  cut = written(Type::spell("Copiar datos"));
+  type.dress(cut.data(), kLine, w, h, true, Dye{}, face, true);
+  assert(type.codes().size() == 11);
+  for (const int c : Type::spell("Records")) {
+    uint16_t rows[16] = {};
+    for (int y = 0; y < 16; ++y) for (int x = 0; x < 14; ++x) if (font.rgba[(size_t)(c / 16 * 16 + y) * 256 + c % 16 * 16 + x] == white) rows[y] |= (uint16_t)(1 << (x + 1));
+    assert(type.code(rows) == c);
+  }
+  const auto title = Type::title(Type::spell("Records"), 0xD0B870, *face, true);
+  int left = 1024, right = 0;
+  for (size_t i = 0; i < title->size(); ++i) if ((*title)[i] >> 24) left = std::min(left, (int)(i % 1024)), right = std::max(right, (int)(i % 1024));
+  assert(left > 200 && right - left > 16 * 24 && std::abs(left - (1024 - 18 * 24) / 2) < 8);  // in the middle
+
   Boxes boxes;
   Dye wine;
   wine.box = true, wine.menuFrom = 0x240810, wine.menuTo = 0x481420;
@@ -399,6 +426,12 @@ static void repainting(const char* file) {
   const bool good = above > 600 && d && std::abs(d->gain[0] - .5f) < .03f && d->cells[150 * 256 + 70] == 0 && d->cells[110 * 256 + 110] && d->cells[150 * 256 + 100] &&
                     d->more[150 * 256 + 100] == 0x808080 && (d->cells[150 * 256 + 100] & 0xFFFF) == (9u << 8 | 6) && !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}});
   if (!good) std::printf("repainting: wrong %d %d, %f, %d\n", above, below, d ? d->gain[0] : 0, !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}})), std::exit(1);
+  // The same place with the other look, that nobody has painted and fits a hair better: the painted one stays.
+  Redrawn::Place two = *p;
+  two.looks[1] = two.looks[0];
+  std::fill(two.looks[1].cells.begin(), two.looks[1].cells.end(), Redrawn::kNowhere);
+  for (int x = 0; x < 256; x += 4) two.looks[0].was[(size_t)50 * p->w * 16 + x] ^= 0x7F7F7F;
+  if (!Redrawn::dress(std::make_shared<const Redrawn::Place>(two), seen.data(), 256, 224, {{0, 0}})) std::puts("repainting: it goes away"), std::exit(1);
 }
 
 // Ark among the sprites: each of his drawings as the game would put it, both ways, with somebody before him in the list.

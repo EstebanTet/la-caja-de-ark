@@ -228,6 +228,13 @@ void main() {
 
 /// The light falls on the picture.
 inline const char* const kLit = R"(
+#define FALLS uniform vec4 falls[8]; uniform int fallen; \
+float under(vec2 p) { \
+  float u = 1.; \
+  for (int i = 0; i < fallen; ++i) u *= 1. - .72 * smoothstep(1.2, .5, length((p - falls[i].xy) / (falls[i].z * vec2(1., .45)))); \
+  return u; \
+}
+FALLS
 uniform sampler2D drawn, shade, near, wide, flow, mask, pools;
 uniform float day, open, time, left;
 uniform vec2 size, scroll, hero;
@@ -290,6 +297,7 @@ void main() {
   light += vec3(.62, .46, .28) * exp(-dot(v, v) * 9.) * (1. - day) * step(0., hero.x);
   // Several lamps wash each other's shadows out; a little of the nearest stays, and where the feet touch.
   light *= (1. - .42 * pool.a * (1. - actor)) * (1. - .30 * dark);
+  light *= mix(under(here), 1., max(actor, over));  // of who is in the air
   // White cloth is lit, but it is no lamp: only what shines goes over the top.
   vec3 done = c * light;
   float top = max(done.r, max(done.g, done.b)), lamp = texture(mask, at).b;
@@ -350,12 +358,21 @@ void main() {
 
 /// Only bigger, without the light.
 inline const char* const kPlain = R"(
+#define FALLS uniform vec4 falls[8]; uniform int fallen; \
+float under(vec2 p) { \
+  float u = 1.; \
+  for (int i = 0; i < fallen; ++i) u *= 1. - .72 * smoothstep(1.2, .5, length((p - falls[i].xy) / (falls[i].z * vec2(1., .45)))); \
+  return u; \
+}
+FALLS
+uniform vec2 size;
 uniform sampler2D drawn;
 uniform vec2 area;
 out vec4 to;
 void main() {
   vec2 much = vec2(textureSize(drawn, 0)), p = at * much, w = clamp(area / much, 1., 8.), i = floor(p - .5) + .5, f = clamp((p - i - .5) * w + .5, 0., 1.);
-  to = vec4(texture(drawn, (i + f) / much).rgb, 1.);
+  vec4 e = texture(drawn, (i + f) / much);
+  to = vec4(e.rgb * mix(under(at * size), 1., smoothstep(.3, .5, e.a)), 1.);
 })";
 
 /// The window with letters, over the picture: 4 points of it are about one of the screen.
@@ -378,11 +395,12 @@ void main() {
 inline const char* const kOverSaid = R"(
 uniform sampler2D drawn;
 uniform vec2 area;
+uniform vec4 part;  // of the picture: where it begins, and how much
 out vec4 to;
 void main() {
   vec2 d = .25 / area;
   to = vec4(0.);
-  for (int i = 0; i < 4; ++i) to += texture(drawn, at + d * vec2(i & 1, i >> 1) * 2. - d) * .25;
+  for (int i = 0; i < 4; ++i) to += texture(drawn, part.xy + (at + d * vec2(i & 1, i >> 1) * 2. - d) * part.zw) * .25;
 })";
 
 }  // namespace ark_light
