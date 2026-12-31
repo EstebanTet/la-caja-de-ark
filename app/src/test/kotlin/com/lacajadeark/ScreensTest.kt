@@ -194,6 +194,32 @@ class ScreensTest {
         }
     }
 
+    /** In the world, the needle and the star say where the first tower is: to the south-west of Crysta. */
+    @Test
+    fun compass() {
+        val moment = moments.firstOrNull { it.name == "023" }
+        assumeTrue(moment != null)
+        val flags = IntArray(256).also { for (n in listOf(0x26, 0x28, 0x292, 0x22, 0x21)) it[n / 4] = it[n / 4] or (1 shl n % 4) }.joinToString("") { it.toString(16) }
+        val saved = Saved(moment!!)
+        val told = saved.text().lines().joinToString("\n") { line ->
+            if (line.startsWith("s\t")) (line.split('\t').take(12) + listOf("1", "0", "0", "0")).joinToString("\t")
+            else if (line.startsWith("m\t")) line.split('\t').let { it.take(4) + listOf("${32 * 16 + 8}", "${31 * 16 + 8}") + it.drop(6) }.joinToString("\t") else line
+        } + "\nf\t$flags"
+        val view = PanelView(activity, object : Game by saved {
+            override fun text() = told
+            override fun picture(name: String) = saved.picture(name) ?: if (name == "hero") Saved(File(moment.parentFile, "full")).picture(name) else null
+        }, { File(activity.cacheDir, "$it.png") }, Quiet)
+        Texts.language = "es"
+        view.art = Art(saved, null, true).apply { refine(); dress() }
+        activity.setContentView(view)
+        view.start()
+        Thread.sleep(700)
+        shadowOf(Looper.getMainLooper()).idle()
+        shoot(view, 1240, 1080, "brujula")
+        assertEquals(-133.5f, view.toward(), 1f)
+        view.stop()
+    }
+
     /** A touch takes the thing of a slot to the button X; one that stays chooses which it is. */
     @Test
     fun shelf() {

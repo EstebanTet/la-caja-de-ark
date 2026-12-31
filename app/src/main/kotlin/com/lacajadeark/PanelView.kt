@@ -576,7 +576,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     }
 
     /** Which way the story goes on: from Ark, or from the door of the place where he is. The north when it is right there. */
-    private fun toward(s: State): Float {
+    internal fun toward(s: State = state): Float {
         val at = Guide.now(s)?.at?.takeIf { actions.hints && it.under == pictures.worldUnder && pictures.world != null } ?: return 0f
         val (x, y) = if (s.world && s.area != null) s.area.x to s.area.y else worldAt
         val dx = at.x * 16 + 8f - x
