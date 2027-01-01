@@ -249,9 +249,11 @@ bool saving() {
   for (int i = 0; i < 128 && reads && n < Heading::kMost; ++i) {
     const auto& o = p.objects[i];
     const bool letter = o.size && o.palette == 4 && !o.nameselect && o.character >= 0xB0 && !o.hflip && !o.vflip && o.y < 48;
-    if (first >= 0 && (!letter || o.y != p.objects[first].y || o.x != p.objects[first].x + 12 * n)) break;
+    const int cell = first >= 0 ? (o.x - p.objects[first].x) / 12 : 0;
+    if (first >= 0 && (!letter || o.y != p.objects[first].y || cell <= h.cell[n - 1] || cell > h.cell[n - 1] + 3)) break;
     if (!letter) continue;
     if (first < 0) first = i, h.x = o.x, h.y = o.y - 1;
+    h.cell[n] = cell;
     for (int y = 0; y < 16; ++y) {
       h.letter[n][y] = 0;
       for (int x = 0; x < 16; ++x) h.letter[n][y] |= (uint16_t)((pixel(o, x, y) == 1) << x);
@@ -278,7 +280,7 @@ bool saving() {
 // Only what is said while playing: the windows of the menus and the shops have their things at their sides.
 void window() {
   Letters& l = letters;
-  l.on = l.menu = false;
+  l.on = l.menu = l.crumbs = false;
   const bool menu = saving();
   const uint8_t* w = SuperFamicom::cpu.wram;
   const auto& io = SuperFamicom::ppufast.io;
@@ -296,7 +298,7 @@ void window() {
   }
   if (!apart || io.bgMode != 1 || w[0x656] < 1 || w[0x656] > 60 || !word16(0x657) || map <= 1 || map == 4) return;
   const int width = word16(0xDAE), lines = word16(0xDB2), offset = word16(0xDB6) / 2;
-  if (width < 20 || width > 28 || lines < 1 || lines > 6 || offset >= 0x400) return;
+  if (width < 4 || width > 28 || lines < 1 || lines > 6 || offset >= 0x400) return;
   const int column = offset & 31, row = offset >> 5;
   if (column < 1 || column + width > 31 || row < 1 || row + 2 * lines > 31) return;
   const auto tile = [&](int x, int y) { return SuperFamicom::ppufast.vram[(io.bg3.screenAddress + y * 32 + x) & 0x7FFF] & 0x3FF; };
@@ -306,6 +308,9 @@ void window() {
     bool some = false;
     for (int y = 0; y < 2 * lines && !some; ++y) for (int x = 0; x < width && !some; ++x) some = letter(tile(column + x, row + y));
     if (!some) return;
+    int out = 0;
+    for (int y = 0; y < 32; ++y) for (int x = 0; x < 32; ++x) out += (x < column - 1 || x > column + width || y < row - 1 || y > row + 2 * lines) && letter(tile(x, y));
+    l.crumbs = out > 0 && out <= 4;
   }
   l.column = column - 1;
   l.row = row - 1;
@@ -323,6 +328,7 @@ Marks marks;
 Hits hits;
 Falls falls;
 Caption caption;
+Loose loose;
 
 namespace {
 
@@ -371,6 +377,13 @@ void mark() {
         m.all[m.count++] = a;
         continue;
       }
+      if (n == 0x40 && (tile(x + 1, y) & 0xC3FF) == 0x41 && (tile(x, y + 1) & 0xC3FF) == 0x50 && (tile(x + 1, y + 1) & 0xC3FF) == 0x51) {
+        a.what = 16;
+        a.color[0] = color(t, 3);
+        for (const int c : {0, 1}) m.cell[y * 32 + x + c] = m.cell[(y + 1 & 31) * 32 + x + c] = true;
+        m.all[m.count++] = a;
+        continue;
+      }
       for (const auto& w : kWords) {
         if ((int)n != w.first || (int)(tile(x + 1, y) & 0x3FF) != w.second) continue;
         a.what = w.what;
@@ -389,6 +402,7 @@ void alone() {
   const auto& p = SuperFamicom::ppufast;
   const auto& bg = p.io.bg3;
   Heading& h = heading;
+  if (h.naming) { h.alone = h.count > 0; return; }
   h.alone = h.any && h.count && (letters.menu || !letters.on) && !(bg.hoffset & 511) && !(bg.voffset & 511) && !bg.screenSize;
   for (int y = 0; y < 28 && h.alone; ++y) {
     for (int x = 1; x < 31 && h.alone; ++x) {
@@ -451,6 +465,79 @@ void name() {
     t.sprite[i] = true;
     ++t.count;
   }
+}
+
+// What is left. [o]: a sprite or a cell that has one, and nothing else but its shadow.
+template <typename Point>
+bool mask(uint16_t* is, int behind, const Point& at) {
+  int dots = 0;
+  for (int y = 0; y < 16; ++y) {
+    is[y] = 0;
+    for (int x = 0; x < 16; ++x) {
+      const int c = at(x, y);
+      if (c == 1) is[y] |= (uint16_t)(1 << x), ++dots;
+      else if (c != behind && c != 2 && c != 3) return false;
+    }
+  }
+  return dots > 0;
+}
+
+void stray() {
+  static struct { int seen, x, y, vx, vy; } last[512];
+  static int now_ = 0;
+  Loose& l = loose;
+  ++now_;
+  if (l.any) memset(l.sprite, 0, sizeof l.sprite);
+  l.any = false, l.count = 0;
+  heading.naming = false;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (!reads || io.displayDisable || io.obj.baseSize || io.bgMode == 7) return;
+  const auto color = [&](int c) {
+    const uint32_t v = p.lightTable[io.displayBrightness][p.cgram[c]];
+    return (v & 0xff00) | (v & 0xff) << 16 | (v >> 16 & 0xff);
+  };
+  for (int i = 0; i < 128 && l.count < Loose::kMost; ++i) {
+    const auto& o = p.objects[i];
+    if (!o.size || o.hflip || o.vflip || (o.y >= 224 && o.y < 240) || o.x == 256 || o.character & 1) continue;
+    if (hits.sprite[i] || caption.sprite[i] || falls.sprite[i] || heading.sprite[i] || film.sprite[i]) continue;
+    auto& a = l.all[l.count];
+    if (!mask(a.is, 0, [&](int x, int y) { return pixel(o, x, y); }) || !reads(&a.is, 1)) continue;
+    a.kind = heading.any && o.y < 56 ? Loose::kName : Loose::kFlies;
+    a.x = o.x >= 352 ? o.x - 512 : (int)o.x, a.y = (o.y >= 224 ? o.y - 256 : (int)o.y) - 1;
+    a.color = color(128 + o.palette * 16 + 1);
+    auto& was = last[o.character | o.nameselect << 8];
+    const bool there = was.seen == now_ - 1;
+    a.wx = there ? was.vx : 0, a.wy = there ? was.vy : 0;
+    a.vx = there ? a.x - was.x : 0, a.vy = there ? a.y - was.y : 0;
+    if (std::abs(a.vx) > 32 || std::abs(a.vy) > 32) a.vx = a.vy = a.wx = a.wy = 0;
+    was = {now_, a.x, a.y, a.vx, a.vy};
+    l.sprite[i] = l.any = true;
+    ++l.count;
+  }
+  // The screen of his name has two screens of letters in the third background, each one alone in two tiles by two.
+  if (!heading.any || letters.on || io.bg3.screenSize != 2 || io.bg3.tileSize || io.bg3.hoffset & 511 || !(io.bg3.aboveEnable || io.bg3.belowEnable)) return;
+  const auto tile = [&](int x, int y) { return p.vram[(io.bg3.screenAddress + y * 32 + x) & 0x7FFF]; };
+  int keys = 0;
+  for (int y = 10; y < 62; ++y) {
+    for (int x = 3; x < 28 && l.count < Loose::kMost; ++x) {
+      const unsigned t = tile(x, y), n = t & 0x3FF;
+      if (n & 3 || t & 0xC000 || (tile(x + 1, y) & 0x3FF) != n + 1 || (tile(x, y + 1) & 0x3FF) != n + 2 || (tile(x + 1, y + 1) & 0x3FF) != n + 3) continue;
+      auto& a = l.all[l.count];
+      const bool clean = mask(a.is, 3, [&](int px, int py) {
+        const uint16_t w = p.vram[(io.bg3.tiledataAddress + (n + px / 8 + py / 8 * 2) * 8 + (py & 7)) & 0x7FFF];
+        return (w >> (7 - (px & 7)) & 1) | (w >> (15 - (px & 7)) & 1) << 1;
+      });
+      if (!clean) continue;
+      a.kind = reads(&a.is, 1) ? Loose::kKey : Loose::kOdd;
+      a.x = x * 8, a.y = y * 8 - 1 - (int)(io.bg3.voffset & 511);
+      a.vx = a.vy = a.wx = a.wy = 0;
+      a.color = color((t >> 10 & 7) * 4 + 1);
+      ++l.count, ++keys, ++x;
+    }
+  }
+  heading.naming = keys > 10;
+  if (!heading.naming) l.count -= keys;
 }
 
 void hit(bool big) {
@@ -520,11 +607,58 @@ const Tile kHandTiles[] = {
     {0xFA, 0, 55, 4.5, 3.5}, {0xED, 0, 66.5, -10.5, 11.5}, {0xEC, 0, 66.5, -2.5, 11.5}, {0xFD, 0, 66.5, -2.5, 3.5}, {0xFC, 0, 66.5, 5.5, 3.5}, {0xEE, 0, 81, -10.5, 3.5},
     {0xFF, 0, 81, -2.5, 3.5}, {0xFE, 0, 81, 5.5, 3.5}};
 
+// What is written below the title, that is in small sprites. All of it, or nothing.
+void below(Film& f) {
+  static const struct { uint8_t tile; char is; } kAre[] = {{0xC8, 'A'}, {0xC9, 'B'}, {0xCA, 'C'}, {0xCC, 'E'}, {0xCD, 'F'}, {0xCE, 'G'}, {0xCF, 'H'}, {0xD8, 'I'}, {0xD9, 'J'}, {0xDA, 'K'},
+      {0xDB, 'L'}, {0xDC, 'M'}, {0xDD, 'N'}, {0xDE, 'O'}, {0xDF, 'P'}, {0xE8, 'Q'}, {0xE9, 'R'}, {0xEA, 'S'}, {0xEB, 'T'}, {0xEC, 'U'}, {0xEE, 'W'}, {0xEF, 'X'}, {0xF8, 'Y'},
+      {0xFA, '/'}, {0xFB, 0}, {0xBC, '1'}, {0xBD, '9'}, {0xBE, '9'}, {0xBF, '6'}};
+  const auto& p = SuperFamicom::ppufast;
+  struct One { int x, y, sprite; char is; } all[64];
+  int many = 0;
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    if (o.size || o.palette != 7 || o.nameselect || o.y < 150 || o.y >= 224 || o.x >= 256) continue;
+    if (o.hflip || o.vflip || many == 64) return;
+    const auto* is = std::find_if(std::begin(kAre), std::end(kAre), [&](const auto& k) { return k.tile == o.character; });
+    if (is == std::end(kAre)) return;
+    all[many++] = {(int)o.x, (int)o.y - 1, i, is->is};
+  }
+  if (!many) return;
+  std::sort(all, all + many, [](const One& a, const One& b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+  Film::Line* l = nullptr;
+  int n = 0, lines = 0;
+  for (int i = 0; i < many; ++i) {
+    const bool first = !i || all[i].y != all[i - 1].y;
+    if (first) {
+      if (lines == 4) return;
+      l = &f.line[lines++];
+      memset(l->is, 0, sizeof l->is);
+      n = 0, l->y = all[i].y;
+      int last = i;
+      while (last + 1 < many && all[last + 1].y == all[i].y) ++last;
+      l->x = (all[i].x + all[last].x + 8) / 2.f;
+    }
+    if (n > 36) return;
+    if (!first && all[i].x - all[i - 1].x > 12) l->is[n++] = ' ';
+    if (all[i].is == '/' && n && l->is[n - 1] != ' ') l->is[n++] = ' ';
+    if (all[i].is) l->is[n++] = all[i].is;
+    else l->is[n++] = ' ';  // the second half of the bar
+  }
+  int best = -1;
+  for (int c = 1; c < 16; ++c) {
+    const uint32_t v = p.lightTable[p.io.displayBrightness][p.cgram[128 + 7 * 16 + c]];
+    const int much = (int)((v & 255) + (v >> 8 & 255) + (v >> 16 & 255));
+    if (much > best) best = much, f.color = (v & 0xff00) | (v & 0xff) << 16 | (v >> 16 & 0xff);
+  }
+  f.lines = lines;
+  for (int i = 0; i < many; ++i) f.sprite[all[i].sprite] = f.any = true;
+}
+
 void reel() {
   Film& f = film;
   if (f.any) memset(f.sprite, 0, sizeof f.sprite);
   f.any = f.clock = f.logo = f.thirteen = false;
-  f.count = 0;
+  f.count = f.lines = 0;
   for (auto& h : f.hands) h.there = false;
   const auto& p = SuperFamicom::ppufast;
   const auto& io = p.io;
@@ -558,6 +692,7 @@ void reel() {
   const auto down = [](const auto& o) { return (o.y >= 232 ? o.y - 256 : (int)o.y) - 1; };
   const auto out = [](const auto& o) { return (o.y >= 224 && o.y < 232) || o.x == 256; };
   if (f.scene == Film::kCover) {
+    below(f);
     for (int i = 0; i < 128; ++i) {
       const auto& o = p.objects[i];
       if (!o.size || o.palette != 7 || out(o)) continue;
@@ -585,7 +720,10 @@ void reel() {
       f.sprite[i] = f.any = true;
       if (o.character == 0x1D) f.thirteen = true;
       if (o.size) {
-        if (o.character == 0x02) f.clock = true, f.clockX = across(o), f.clockY = down(o);
+        // Any of its pieces says where it is: it comes in and goes out through the sides one after another.
+        static const struct { uint8_t is; int8_t x, y; } kPieces[] = {{0x02, 0, 0}, {0x03, 8, 0}, {0x11, -8, 8}, {0x13, 8, 8}, {0x15, 24, 8}, {0x30, -16, 24}, {0x32, 0, 24}, {0x34, 16, 24}, {0x36, 32, 24},
+            {0x50, -16, 40}, {0x52, 0, 40}, {0x54, 16, 40}, {0x56, 32, 40}, {0x70, -16, 56}, {0x72, 0, 56}, {0x74, 16, 56}, {0x76, 32, 56}};
+        for (const auto& k : kPieces) if (k.is == o.character) f.clock = true, f.clockX = across(o) - k.x, f.clockY = down(o) - k.y;
         continue;
       }
       for (const Tile& t : kHandTiles) {
@@ -706,10 +844,11 @@ void begin(bool big) {
   std::copy(seatsNext, seatsNext + kActors, seats);
   window();
   mark();
-  alone();
   hit(big);
   name();
   reel();
+  stray();
+  alone();
   look(big);
   over = veiled && apartFor && !big && SuperFamicom::ppufast.io.bgMode == 1 ? !(SuperFamicom::cpu.wram[0x86A] >> 7) : -1;
 }

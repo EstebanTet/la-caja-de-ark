@@ -118,7 +118,8 @@ class Type {
         if (light(behind[y])) behind[y] = 0;  // the frame
       }
     }
-    if (face) read(p, line, w, h, behind, said);
+    More more;
+    if (face) read(p, line, w, h, behind, said, plain || menu ? nullptr : &more, plain);
     if (menu) complete(said);
     const auto dye = [&](uint32_t c) {
       const uint32_t own = c & 0xFFFFFF;
@@ -148,13 +149,16 @@ class Type {
       }
     }
     for (One& o : said) o.color = dye(o.color);
+    if (more.fold > 0) more.color = dye(more.color);
     if (!face) return nullptr;
-    if (drawn_ && said == last_ && face == face_ && paper == paper_ && menu == menu_ && w == w_ && h == h_) return drawn_;
-    last_ = said, face_ = face, paper_ = paper, menu_ = menu, w_ = w, h_ = h;
-    if (coming && !plain && !menu) flow(said, *face, w, *coming);
+    if (drawn_ && said == last_ && more == more_ && face == face_ && paper == paper_ && menu == menu_ && w == w_ && h == h_) return drawn_;
+    last_ = said, more_ = more, face_ = face, paper_ = paper, menu_ = menu, w_ = w, h_ = h;
+    if (coming && !plain && !menu) flow(said, *face, w, h, *coming);
     else began_.clear();
     placed_ = said;
-    return drawn_ = write(said, *face, w, h, paper, menu);
+    const auto out = write(said, *face, w, h, paper, menu);
+    if (more.fold > 0) leaf(*out, w, h, more.color, more.fold);
+    return drawn_ = out;
   }
 
   /// The code of a letter by what is written of it, -1 if it is none; rows from above, the first point in the lowest bit.
@@ -201,10 +205,54 @@ class Type {
     return write(said, face, w, h, false, false, true);
   }
 
+  /// A whole screen of [w] x [h] with words and letters, each in its own place and with its own colour (0xRRGGBB): [x] is its
+  /// middle. Under 0 they are signs: to take the last letter away, and to finish.
+  enum { kBack = -1, kDone = -2 };
+  struct Put { std::vector<int> codes; float x; int y; uint32_t color; };
+  static std::shared_ptr<const Points> screen(const std::vector<Put>& all, const Face& face, int h, int w = 256) {
+    std::vector<One> said;
+    for (const Put& p : all) {
+      if (!p.codes.empty() && p.codes[0] < 0) continue;
+      int wide = 0;
+      for (const int c : p.codes) wide += face.wide[c];
+      int pen = (int)std::lround(p.x * 64) - wide / 2;
+      for (const int c : p.codes) said.push_back({c, pen / 64, p.y, p.color, pen}), pen += face.wide[c];
+    }
+    auto out = std::make_shared<Points>(*write(said, face, w, h, false));
+    for (const Put& p : all) {
+      static constexpr float kArrow[][4] = {{1.5f, 8.5f, 12.5f, 8.5f}, {1.5f, 8.5f, 6, 4.5f}, {1.5f, 8.5f, 6, 12.5f}}, kTick[][4] = {{2, 9, 5.5f, 12.5f}, {5.5f, 12.5f, 12.5f, 4}};
+      if (p.codes.empty() || p.codes[0] >= 0) continue;
+      if (p.codes[0] == kBack) stroke(*out, w, h, kArrow, 3, p.x - 7, (float)p.y, p.color);
+      else stroke(*out, w, h, kTick, 2, p.x - 7, (float)p.y, p.color);
+    }
+    return out;
+  }
+
+  /// Words of less size than the rest, each one with its middle there, both ways: made large first.
+  static Points small(std::vector<Put> all, const Face& face, int w, int h, float much = .7f) {
+    for (Put& p : all) p.x /= much, p.y = (int)std::lround(p.y / much - 8);
+    const int lw = (int)(w / much) + 1, lh = (int)(h / much) + 1;
+    const auto large = screen(all, face, lh, lw);
+    Points out((size_t)w * h * 16);
+    const float more = 1 / much;
+    for (int y = 0; y < h * 4; ++y) for (int x = 0; x < w * 4; ++x) {
+      float sum[4] = {};
+      const float x0 = x / much, y0 = y / much;
+      for (int qy = (int)y0; qy < std::min(y0 + more, lh * 4.f); ++qy) for (int qx = (int)x0; qx < std::min(x0 + more, lw * 4.f); ++qx) {
+        const uint32_t v = (*large)[(size_t)qy * lw * 4 + qx];
+        if (!v) continue;
+        const float k = (std::min(x0 + more, qx + 1.f) - std::max(x0, (float)qx)) * (std::min(y0 + more, qy + 1.f) - std::max(y0, (float)qy)) / (more * more);
+        for (int n = 0; n < 4; ++n) sum[n] += k * (v >> 8 * n & 255);
+      }
+      for (int n = 0; n < 4; ++n) out[(size_t)y * w * 4 + x] |= std::min((uint32_t)std::lround(sum[n]), 255u) << 8 * n;
+    }
+    return out;
+  }
+
   /// With the codes of the game.
   static std::vector<int> spell(const char* text) {
     std::vector<int> out;
-    for (; *text; ++text) out.push_back(*text >= 'a' && *text <= 'z' ? *text - 'a' + 0x41 : *text >= 'A' && *text <= 'Z' ? *text - 'A' + 0x21 : 0x20);
+    for (; *text; ++text) out.push_back(*text >= 'a' && *text <= 'z' ? *text - 'a' + 0x41 : *text >= 'A' && *text <= 'Z' ? *text - 'A' + 0x21 : *text >= '0' && *text <= '9' ? *text - '0' + 0x63 : *text == '/' ? 0x7D : 0x20);
     return out;
   }
 
@@ -237,6 +285,25 @@ class Type {
     bool operator==(const One& o) const { return code == o.code && cell == o.cell && y == o.y && color == o.color; }
   };
 
+  struct More {  // the leaf that says there is more: how much of it is folded, 0 if there is none
+    float fold = 0;
+    uint32_t color = 0;
+    bool operator==(const More& o) const { return fold == o.fold && color == o.color; }
+  };
+
+  // The leaf of the game, whose corner turns in four drawings: the others lack some points of the first.
+  static float page(const std::vector<uint16_t>& column, int x, int w) {
+    static constexpr uint16_t kTop[6] = {0xFF, 0x1C7, 0x1FF, 0x1A1, 0x1FF, 0x1CB};
+    if (x + 9 > w) return 0;
+    uint16_t all = 0;
+    int dots = 0, from = 0;
+    for (int k = 0; k < 9; ++k) all |= column[x + k], dots += __builtin_popcount(column[x + k]);
+    if (!all || dots < 60) return 0;
+    while (!(all >> from & 1)) ++from;
+    for (int y = 0; y < 6; ++y) for (int k = 0; k < 9; ++k) if ((column[x + k] >> (from + y) & 1) != (kTop[y] >> k & 1)) return 0;
+    return std::clamp(3.6f + (80 - dots) * .4f, 3.6f, 6.6f);
+  }
+
   // The game in Spanish leaves «Sin dat» where there is nothing saved.
   static void complete(std::vector<One>& said) {
     static const std::vector<int> cut = spell("Sindat");
@@ -258,13 +325,14 @@ class Type {
     return c;
   }
 
-  void read(uint32_t* p, int line, int w, int h, const std::vector<uint32_t>& behind, std::vector<One>& said) const {
+  void read(uint32_t* p, int line, int w, int h, const std::vector<uint32_t>& behind, std::vector<One>& said, More* more, bool plain) const {
+    const int end = plain ? w : w - kEdge;  // without a frame, the last letter may be where it would be
     const auto at = [&](int x, int y) -> uint32_t& { return p[(size_t)y * line + x]; };
     const auto inked = [&](int x, int y) { return x < w && light(at(x, y)); };
     for (int top = kEdge; top + 16 <= h - kEdge + 1; top += 16) {
       std::vector<uint16_t> column(w + 17, 0);
-      for (int x = kEdge; x < w - kEdge; ++x) for (int y = 0; y < 16; ++y) if (inked(x, top + y)) column[x] |= (uint16_t)(1 << y);
-      for (int x = kEdge; x < w - kEdge;) {
+      for (int x = kEdge; x < end; ++x) for (int y = 0; y < 16; ++y) if (inked(x, top + y)) column[x] |= (uint16_t)(1 << y);
+      for (int x = kEdge; x < end;) {
         if (!column[x]) { ++x; continue; }
         int best = -1;
         for (int c = 0; c < 128; ++c) {
@@ -278,8 +346,15 @@ class Type {
           }
           if (same) best = c;
         }
+        if (const float fold = best < 0 && more ? page(column, x, w) : 0; fold > 0) {
+          more->fold = fold;
+          for (int y = 0; y < 16 && !more->color; ++y) if (light(at(x, top + y))) more->color = at(x, top + y);
+          for (int y = 0; y < 16; ++y) for (int k = 0; k < 11 && x + k < end; ++k) at(x + k, top + y) = behind[top + y];
+          x += 11;
+          continue;
+        }
         if (best < 0) {  // the hand, the mark of the page: they stay as they are, whole
-          while (x < w - kEdge && column[x]) ++x;
+          while (x < end && column[x]) ++x;
           continue;
         }
         const Shape& s = shapes_[best];
@@ -287,7 +362,7 @@ class Type {
         for (int y = 0; y < 16 && !color; ++y) if (s.row[y] & 1) color = at(x, top + y);
         said.push_back({best, x - s.left, top, color});
         for (int y = 0; y < 16; ++y) {
-          for (int k = 0; k <= s.wide && x + k < w - kEdge; ++k) {
+          for (int k = 0; k <= s.wide && x + k < end; ++k) {
             uint32_t& c = at(x + k, top + y);
             if (k < s.wide || !light(c)) c = behind[top + y];  // with its shadow
           }
@@ -299,7 +374,7 @@ class Type {
 
   /// The lines of a window one after another. A name stays alone in its own, what can be chosen stays where the hand points at
   /// it, and a new paragraph begins where the game went down without need after a sentence, unless it leaves a line half empty.
-  void flow(std::vector<One>& said, const Face& face, int w, const std::vector<int>& coming) {
+  void flow(std::vector<One>& said, const Face& face, int w, int h, const std::vector<int>& coming) {
     struct Word { size_t from, to; int cell, y; };
     std::vector<Word> words;
     for (size_t i = 0; i < said.size(); ++i) {
@@ -336,18 +411,21 @@ class Type {
       int wide = 0;
       for (const int c : all) wide += face.wide[c];
       int how = 0;  // 0: after the one before; 1: in another line; 2: the rest of the one before
+      const bool full = n && pen + space + wide > (y + 2 * kLine > h - kEdge ? right - 18 * 64 : right);
       if (!n) {
         how = 1;
       } else if (first && joined(said, k.from)) {
         how = 2;
       } else if (n < began_.size()) {
         how = began_[n];
+        if (!how && full) how = began_[n] = 1;  // it has gone on growing: never cut
       } else {
         const One& last = said[k.from - 1];
-        const bool full = pen + space + wide > right, name = first && shapes_[last.code].names && last.color != said[k.from].color;
+        const bool name = first && shapes_[last.code].names && last.color != said[k.from].color;
         const bool free = first && last.cell + kCell * (2 + (int)all.size()) <= w - kText;  // the game had room for it
         const bool gone = first && k.y - words[n - 1].y > kLine;
-        how = full || name || gone || (free && shapes_[last.code].ends && pen > right * .6f);
+        const bool item = free && !shapes_[said[k.from].code].small && ((last.code >= 0x63 && last.code <= 0x6C) || last.cell < w * .4f);  // a list
+        how = full || name || gone || item || (free && shapes_[last.code].ends && pen > right * .6f);
       }
       if (began_.size() <= n) began_.push_back((uint8_t)how);
       if (how == 1) {
@@ -377,7 +455,60 @@ class Type {
     return i > 1 && shapes_[said[i - 1].code].cuts && said[i - 1].cell - said[i - 2].cell < kCell + 4 && said[i - 2].y == said[i - 1].y && shapes_[said[i].code].small;
   }
 
-  static std::shared_ptr<const Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper, bool menu = false, bool round = false) {
+  /// Lines of some points of width with round ends, dark below; in points of the console from ([x0], [y0]).
+  static void stroke(Points& out, int w, int h, const float (*lines)[4], int many, float x0, float y0, uint32_t color, float thick = .95f, float dark = .75f) {
+    const auto far = [&](float x, float y) {
+      float least = 99;
+      for (int i = 0; i < many; ++i) {
+        const float *l = lines[i], dx = l[2] - l[0], dy = l[3] - l[1], t = std::clamp(((x - l[0]) * dx + (y - l[1]) * dy) / std::max(dx * dx + dy * dy, 1e-6f), 0.f, 1.f);
+        least = std::min(least, std::hypot(x - l[0] - t * dx, y - l[1] - t * dy));
+      }
+      return least;
+    };
+    for (int pass = 0; pass < 2; ++pass) {
+      const float away = pass ? 0 : dark;
+      for (int y = std::max((int)(y0 * 4) - 8, 0); y < std::min((int)(y0 * 4) + 80, h * 4); ++y) {
+        for (int x = std::max((int)(x0 * 4) - 8, 0); x < std::min((int)(x0 * 4) + 80, w * 4); ++x) {
+          const float a = std::clamp((thick - far((x + .5f) / 4 - x0 - away, (y + .5f) / 4 - y0 - away)) * 4 + .5f, 0.f, 1.f);
+          if (a > 0) blend(out[(size_t)y * w * 4 + x], pass ? color : 0, a);
+        }
+      }
+    }
+  }
+  static void blend(uint32_t& to, uint32_t rgb, float a) {
+    const auto one = [&](uint32_t is, int s) { return (uint32_t)std::lround(is * a + (to >> s & 255) * (1 - a)) << s; };
+    to = one(rgb >> 16 & 255, 0) | one(rgb >> 8 & 255, 8) | one(rgb & 255, 16) | one(255, 24);
+  }
+
+  /// The leaf that says there is more, always in the corner of its window; its own corner goes up and down.
+  static void leaf(Points& out, int w, int h, uint32_t color, float fold) {
+    const float x0 = w - 23.f, y0 = h - 24.f;
+    constexpr float W = 12, H = 15;
+    for (int y = (int)(y0 * 4) - 4; y < h * 4; ++y) {
+      for (int x = (int)(x0 * 4) - 4; x < w * 4; ++x) {
+        const float px = (x + .5f) / 4 - x0, py = (y + .5f) / 4 - y0;
+        const auto sheet = [&](float qx, float qy) {  // how far inside of it, without its corner
+          const float r = 1.2f, dx = std::max({r - qx, qx - W + r, 0.f}), dy = std::max({r - qy, qy - H + r, 0.f});
+          return std::min(r - std::hypot(dx, dy), (W + H - fold - qx - qy) * .7071f);
+        };
+        const auto much = [](float d) { return std::clamp(d * 4 + .5f, 0.f, 1.f); };
+        uint32_t& c = out[(size_t)y * w * 4 + x];
+        if (const float a = much(sheet(px - .8f, py - .8f)); a > 0) blend(c, 0, a * .8f);
+        const float a = much(sheet(px, py));
+        if (a > 0) blend(c, color, a);
+        for (int i = 0; i < 4; ++i) {  // what is written in it
+          const float ly = 3 + i * 2.9f, to = i == 3 ? 5.5f : i == 1 ? 8.5f : 9.5f;
+          const float d = .5f - std::hypot(px - std::clamp(px, 2.6f, to), py - ly);
+          if (const float b = much(d) * a; b > 0) blend(c, look::mix(color, 0, .72f), b);
+        }
+        // The corner, folded over the sheet.
+        const float qx = px - (W - fold), qy = py - (H - fold), in = std::min({qx, qy, (fold - qx - qy) * .7071f});
+        if (const float b = much(in); b > 0) blend(c, look::mix(color, 0, .38f), b);
+      }
+    }
+  }
+
+  static std::shared_ptr<Points> write(const std::vector<One>& said, const Face& face, int w, int h, bool paper, bool menu = false, bool round = false) {
     const int across = w * 4, down = h * 4;
     auto out = std::make_shared<Points>((size_t)across * down, 0);
     std::vector<std::pair<int, int>> pens;
@@ -422,6 +553,7 @@ class Type {
 
   std::array<Shape, 128> shapes_{};
   std::vector<One> last_, placed_;
+  More more_;
   std::shared_ptr<const Face> face_;
   std::shared_ptr<const Points> drawn_;
   bool paper_ = false, menu_ = false;

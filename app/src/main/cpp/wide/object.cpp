@@ -21,7 +21,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   for(uint n : range(128)) {
     ObjectItem item{true, uint8_t(self.first + n & 127)};
     const auto& object = ppu.objects[item.index];
-    if(ark_wide::hits.sprite[item.index] || ark_wide::caption.sprite[item.index] || ark_wide::falls.sprite[item.index] || ark_wide::heading.sprite[item.index] || ark_wide::film.sprite[item.index]) continue;  //ark_wide
+    if(ark_wide::hits.sprite[item.index] || ark_wide::caption.sprite[item.index] || ark_wide::falls.sprite[item.index] || ark_wide::heading.sprite[item.index] || ark_wide::film.sprite[item.index] || ark_wide::loose.sprite[item.index]) continue;  //ark_wide
 
     if(object.size == 0) {
       static const uint widths[]  = { 8,  8,  8, 16, 16, 32, 16, 16};
@@ -155,7 +155,8 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
       const uint mine = priority[column & 511];
       const auto seen = [&](bool enable, const bool* window, Pixel* ground, bool where) {
         const uint most = ground[column + margin].priority;
-        return enable && !window[ppufast.winXad(column, where)] && own > most && !(before[column & 511] < h.found.from && mine > most);
+        //a sprite before him hides him even where the ground is over it: that is how the game takes him behind a wall
+        return enable && !window[ppufast.winXad(column, where)] && own > most && !(mine && before[column & 511] < h.found.from);
       };
       //1: he is what is seen there; 2: he is under it, and it may let see through. The end of render() goes on with it
       h.seen[row][at] = seen(self.aboveEnable, windowAbove, above, false) | seen(self.belowEnable, windowBelow, below, true) << 1;

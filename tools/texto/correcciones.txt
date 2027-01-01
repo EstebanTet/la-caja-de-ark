@@ -339,3 +339,162 @@ linea de salida > línea de salida
 aún así > aun así
 
 Con toda esta madera podré hacer un > Con toda|esta madera haré|un
+# -- Un nombre va detrás: $ es el final de lo que dice
+en el clavo.$ > en el clavo, 
+Qué pasa,$ > Qué hay, 
+Buenos días.$ > Buen día, 
+Me alegro.$ > Bien, 
+Lo siento...$ > Lo siento, 
+¿Estás bien?$ > ¿Estás bien? 
+¡Nunca debí dudarlo!^$ > ¡Nunca debí dudarlo!^¡
+¡!|¡Pruébalo! > !|¡Pruébalo!
+# -- Mayúsculas y signos
+, No imaginaba > , no imaginaba
+azul cristal, Pero dicen > azul cristal. Pero dicen
+recuerda, Siempre estaré > recuerda, siempre estaré
+No recuerdas mi advertencia, ¿Cambia de vida o paga con ella? > ¿No recuerdas mi|advertencia?|¡Cambia de vida|o paga con ella!
+El Rey de Loira, La Reina de > El Rey de Loira, la Reina de
+Eh, ¡Es porque > ¡Eh! ¡Es porque
+es eso?, No llevamos > es eso?|No llevamos
+¡Vale!Estoy > ¡Vale! Estoy
+España,el país fronterizo > España, el país vecino
+Helada.Mis hojas > Helada. Mis hojas
+¡Venga!¡Hagámoslo! > ¡Venga!|¡Hagámoslo!
+Yamei  empezó > Yamei empezó
+que tiene  el > que tiene el
+pagarte! vamos > pagarte! Vamos
+Colón. un hombre > Colón, un hombre
+No hay ni una persona que. sea innecesaria. > Nadie es|innecesario.
+¡Yeti está! furioso! > ¡Yeti está|furioso!
+cambiado mucho.. > cambiado mucho...
+Días de tortura.. > Días de tortura...
+Sala, Objetos, Armas y Armaduras > Sala: objetos, armas y armaduras
+# -- Lo que dejaba una palabra sola en otro cuadro
+Fue ayer, Has estropeado todos los tejidos en el telar. > Ayer estropeaste|todos los tejidos|del telar.
+pulsando el botón SELECT > pulsando SELECT
+milenario en un lugar desconocido > milenario en un lugar extraño
+tienen el poder de dar la > dan la
+se va a marchar... > se marcha...
+No lo sé. Desde que vi el mundo exterior, siento curiosidad. > No lo sé. Desde|que vi el exterior|siento curiosidad.
+todas las miserias del mundo > todas las miserias
+Espérame ¡Te devolveré a tu estado normal ahora mismo! > ¡Espérame! ¡Ya te|devuelvo a tu|estado normal!
+para evitar vientos y nieve > por el viento y la nieve
+A veces las respuestas están > A veces la respuesta está
+ponlas al pie de la tumba al final del tiempo > ponlas en la tumba al fin del tiempo
+Las cinco estrellas para despertar al niño dorado brillan en el cielo. > Brillan las cinco|estrellas que|despiertan al niño|dorado.
+La Piedra Lunar al pie de la tumba al final del > La Piedra Lunar en la tumba al fin del
+pero es así, Lord Kumari, no sé > Lord Kumari, pero no sé
+Ha vuelto a desa- parecer, dejando a su perro > Ha vuelto a irse y ha dejado a su perro
+haces exacta- mente lo que > haces justo lo que
+Ve a hablarlo con > Habla con
+magia ve a la Sala de Objetos y selecciona el Joyero. > magia,|en la Sala de|Objetos elige el|Joyero.
+usarlos, seleccio- na y pulsa > usarlos, elígelos y pulsa
+Me han dicho que el castillo ha sido invadido por enemigos terribles. > Dicen que enemigos|terribles han|invadido el|castillo.
+mandó asesinar a sus habitantes > mandó matar a todos
+humanos que sean genios > humanos geniales
+Tenemos que celebrar eleccio- nes > Hay que celebrar elecciones
+Estamos recogiendo opiniones de la gente sobre el fu- turo > Pedimos opiniones a la gente sobre el futuro
+es que fue por enfermedad pero se rumorea que fue asesinado > es enfermedad, pero se rumorea que lo mataron
+A medida que creció la ciudad > Al crecer la ciudad
+Ahora podré hacer el remedio contra el > Ya puedo hacer el remedio para el
+tengan nada que envidiar a los > envidien nada a los
+si mantenemos la calma, no nos > con calma no nos
+está diseñando una máquina > diseña una máquina
+Os quiero presen- tar a un amigo, ha > Os presento a un amigo. Ha
+Si puedes hablar con el otro, no importa la distan- cia, no lo olvidas. > Si hablas con el|otro, no lo|olvidas, esté|donde esté.
+un remedio para enfermedades infecciosas > remedio a males infecciosos
+trajo un remedio para la > trajo algo para la
+Un amigo mío explorador me ha dicho que ha > Un explorador amigo mío dice que ha
+estuvo explorando los mares durante > exploró los mares
+pordiosero diciendo que había descubierto un > pordiosero. Decía que descubrió un
+A todos estos ma- rineros les he en- señado mis técni- cas de navegación. > He enseñado mis|técnicas de|navegación a estos|marineros.
+Si alguien tiene fiebre, le das un poco de > A quien tenga fiebre dale
+encontró un paraíso > halló un paraíso
+así que no podemos llevar pasajeros > sin pasajeros
+primero le des el Ginseng, y que luego elimi- nes la causa > le des el Ginseng y luego quites la causa
+Tengo un hermano, Wong. Antes llevábamos este negocio juntos > Mi hermano Wong y yo llevábamos este negocio
+Por falta de comi- da, abandonamos a nuestra hija recién nacida en un campo. > Por hambre dejamos|en un campo a|nuestra hija|recién nacida.
+tesoro tiene que estar en este > tesoro está en este
+las mujeres que mueren en el mar > las ahogadas en el mar
+que sí pero ya llevo demasiado > que sí, pero llevo mucho
+cuando tengas sitio para llevarlos > con sitio para llevarlos
+han construido la pista de aterriza- je > han hecho la pista de aterrizaje
+Armas y armaduras que traen Suerte aumentan la punte- ría > El equipo que trae Suerte afina la puntería
+quiero seguir siendo una carga > quiero ser una carga
+Pero la vida desapareció de la superficie dejando sólo la > Pero en la superficie sólo quedó la
+para que viva la gente > para la gente
+En la superficie, deberás usar un > En la superficie usa un
+No dudes en separarte de tus > Suelta tus
+Alcanza el piso más alto y consigue el poder para controlar > Sube al piso más alto y logra el poder de dominar
+Me has impresionado llegando hasta > Me impresiona que llegaras hasta
+para celebrar las ceremonias de la > para la ceremonia de la
+debe estar curándose una > debe de tener una
+son seres maravillosos con la habilidad de crear > son maravillosos: saben crear
+parezcan, es lo que se llama idéntico! > parezcan, es que es idéntico!
+principal funcione para repeler > principal repela a los
+El cielo está despejado, la despedida perfecta para > Hay cielo claro, la despedida ideal para
+volará valientemente con > volará con
+Se conoce la causa, la pérdida de nuestros hijos ha > Se sabe la causa: perder a nuestros hijos ha
+con pupilas negras profundas > de ojos negros, profundos
+somos seres humanos de sangre > somos humanos de sangre
+Por eso, pretendo transmitir mis grandes conocimientos de > Por eso quiero transmitir lo que sé de
+No tengo ni idea de quién eres > No sé quién eres
+Cualquiera que se considere una amenaza a mi persona debe ser eliminado ahora. > Quien sea una|amenaza para mí|debe ser eliminado|ahora.
+Entonces, ¿no puedo hacer nada si no sé la contraseña? > Entonces, ¿sin|contraseña no|puedo hacer nada?
+ampliar la vida y promover inteligencia > alargar la vida y crear inteligencia
+Investigaciones realizadas y desarrollo > Investigación y desarrollo
+Debido a que este es un trabajo muy peligroso, se usan exclusivamente > Este trabajo es muy peligroso y sólo se usan
+oiremos con tiempo en otro momento > oiremos en otro momento,
+tiene dos lados, luz y oscuridad, se necesitan unos a otros > tiene luz y oscuridad, y unos necesitan a otros
+Por eso destruyeron este pueblo y torturaron a > Por eso arrasaron este pueblo y torturaron a
+me acuerdo de haberte pedido que vengas a rescatarme > recuerdo haberte pedido que me rescataras
+Pregúntale el camino a los nómadas acampados fuera > Pregunta el camino a los nómadas de fuera
+También es donde se reúnen > Y se reúnen
+Estoy seguro de que esta puerta antes estaba > Juraría que esta puerta estaba
+Je je, Esto es emocionante, me hace sentir como un héroe. > Je, je. ¡Qué|emoción! Me siento|como un héroe.
+No me había imaginado Que te estaría ayudando así. > No imaginaba que|iba a ayudarte|así.
+Creo que hay una máquina de rayos láser más adelante. > Creo que más|adelante hay un|rayo láser.
+Así que a Berruga le mata una máquina que hizo él... > Así que a Berruga|lo mata su propia|máquina...
+¡Mira una gaviota! ¡¡A lo mejor han > ¡Mira, gaviotas! ¡¡Igual han
+Hay 7 cerebros en la nave. Que no funcionen uno o dos no es un problema. > La nave tiene 7|cerebros. Si falla|uno o dos, no pasa|nada.
+¡Tú! ¡El que acaba de entrar, rubio y con los pelos de punta! > ¡Tú! ¡El rubio de|pelos de punta que|acaba de entrar!
+quería echar un vistazo a la > quería ver a la
+me daba una vueltecita por esta maravillosa > daba una vuelta por esta gran
+El terreno del Bosque de Norfesta dificultaba el a- vance > El Bosque de Norfesta frenaba el avance
+Pero cuando un soldado encontró una Campana Pro- tectora, la situación cambió. > Pero un soldado|halló una Campana|Protectora y todo|cambió.
+tras la caída de Stor- kolm, cuando se a- bandonó > tras caer Storkolm, al abandonarse
+Claro, sin proble- mas. Sólo > Claro. Sólo
+Sí, sí, tengo que descubrir por > Sí, sí, debo saber por
+Lo siento, pero ha hablado tan rápido > Perdón, habla muy rápido
+Si quieres saber más acerca de ella > Para saber más de ella
+En lugar de quejarte, podrías buscar una salida, ¿no? > ¿Por qué no buscas|una salida en vez|de quejarte?
+He oído que el dueño del Castillo está comprando cierto > El dueño del|Castillo compra|cierto
+a mis pa- dres y a la gente del pueblo > a mis padres y a todos
+¿Pero para qué querías el tesoro de un pueblecito insignificante? > ¿Para qué quieres|el tesoro de un|pueblecito?
+en tu propia fuerza para derrotar la > en tu fuerza y vence la
+¡No entiendes nada! Para él, todos somos instrumentos. > ¡No lo entiendes!|¡Para él somos|instrumentos!
+chico tendremos que dejarlo para otro > chico, tendrá que ser otro
+que una mujer tan bella se acuerde de mí > que me recuerde mujer tan bella
+y echa a esos ratones ahora mismo > y echa ya a esos ratones
+Me han encargado la presentación del > Presento el
+día pasas por ahí salúdale de mi parte > día vas por ahí, dale recuerdos
+Ha visto la evolución de la vida desde mucho > Vio evolucionar la vida mucho
+hemos tenido en cuenta todas las medidas contra inccendios > pensamos en todo contra los incendios
+matarlo, desplumarlo y freírlo > matarlo y freírlo,
+En la tele no ha- blan de otra cosa que los desapare- cidos > En la tele sólo hablan de los desaparecidos
+Es esencial que apoyemos la cultu- ra > Hay que apoyar la cultura
+está detrás de las montañas al > está tras las montañas al
+Me ha dicho que no pueden pescar desde que apareció esa > Dice que no pueden pescar desde que apareció la
+los mons- truos aparecieron en el mar > los monstruos salieron del mar
+Astárica celebrar una ceremonia > Astárica hacer una ceremonia
+tan estúpido como éste sólo es para ganar poder > así de tonto sólo da poder
+Los descendientes de reyes deben enfrentarse al reto > Los hijos de reyes deben pasar el reto
+No sabía que hubiera un lugar tan seco en el Polo Sur. > No sabía que el|Polo Sur tuviera|algo tan seco.
+Una cierta raza veneró esta gran vista y la gran > Una raza veneró esta gran vista y la
+siempre conmigo desde que era un niño > conmigo desde niño
+para curar totalmente enfermedades recurrentes > para curar males recurrentes
+Si fueras mi amigo, la vida te > Con mi amistad, la vida te
+biotecnología innovadora. > biotecnología.
+Este debe ser el interruptor > Este es el interruptor
+pero no tengo tanto dinero > pero no tengo dinero
+Todos los leones deben superar > Los leones deben pasar

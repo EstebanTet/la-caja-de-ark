@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 
+#include "ark_bag.h"
 #include "ark_type.h"
 #include "wide/wide.h"
 
@@ -39,7 +40,10 @@ class Count {
       const ark_wide::Mark& a = m.all[i];
       const uint32_t ink = look::mix(0, 0x12243A, paper), red = look::mix(0, 0x1A3A8C, paper), dark[4] = {ink, ink, ink, ink}, title[2] = {red, red};
       const float x = (a.x - left) * 4.f, y = (a.y - top) * 4.f;
-      if (a.what < 11 || a.what == 15) {
+      if (a.what == 16) {
+        const uint32_t c = a.color[0];  // it goes dark with the scene
+        bag::draw(s->points.data(), s->w * 4, s->h * 4, (int)x, (int)y, std::max({c & 255, c >> 8 & 255, c >> 16 & 255}) / 255.f);
+      } else if (a.what < 11 || a.what == 15) {
         const char one[2] = {a.what == 15 ? ':' : a.what == 10 ? '/' : (char)('0' + a.what), 0};
         write(*s, one, x, y + 8, 46, 32, paper > 0 ? dark : a.color, 4);
       } else {

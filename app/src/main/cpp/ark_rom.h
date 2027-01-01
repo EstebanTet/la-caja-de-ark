@@ -507,6 +507,14 @@ class Rom {
     if (!a) return false;
     return (at((tables().mixes & 0xFF0000) | word(tables().mixes + 2 * (at(a + 1) & 63))) & 3) == 3;
   }
+  /// And the second is the one in front, as the tops of the columns of a tower are. Not where it is only light that is added to
+  /// what there is behind.
+  bool swapped(int map) const {
+    const uint32_t a = people(map);
+    if (!a) return false;
+    const uint32_t m = (tables().mixes & 0xFF0000) | word(tables().mixes + 2 * (at(a + 1) & 63));
+    return (at(m) & 3) == 3 && at(m + 5) & 0x80 && !(at(m + 2) & 2 && at(m + 3) & 1);
+  }
 
   /// The names of the places have room for eight letters, so some are cut. With this they are given whole.
   static inline std::atomic<bool> wholeNames{false};
@@ -551,6 +559,7 @@ class Rom {
   struct Loaded {
     Bytes vram = Bytes(0x10000), blocks[2] = {Bytes(0x1000), Bytes(0x1000)}, words[2];
     int w[2] = {0, 0}, h[2] = {0, 0};  // in blocks of 16
+    bool swapped = false;              // the second is the one in front
     Bytes floor, ground;               // of the world: its tiles, and the four of each block
     Bytes kinds = Bytes(512);          // what each block of the first layer is to who walks
     std::vector<uint32_t> colors = std::vector<uint32_t>(256, 0xFF000000);
@@ -679,6 +688,7 @@ struct Layers {
   int w2, h2;                // of the second layer; 0: there is none
   const uint32_t* colors;
   bool among = false;        // tiles of the second marked to go in front do so
+  bool swapped = false;      // and among those alike, it is the second that is in front
 };
 
 /// Draws the blocks from (x0, y0) on, [w]x[h] of them, each in [size] pixels: 16, 8 or 4.
@@ -691,7 +701,7 @@ inline Picture drawLayers(const Layers& m, int x0, int y0, int w, int h, int siz
       std::fill(block, block + 256, m.colors[0]);
       // As the console does: a tile marked to go in front is over any that is not, whatever its layer.
       for (int turn = m.among ? 0 : 2; turn < 4; ++turn) {
-        const int l = ~turn & 1, front = turn >> 1;
+        const int l = m.swapped && m.among ? turn & 1 : ~turn & 1, front = turn >> 1;
         const int lw = l ? m.w2 : m.w, lh = l ? m.h2 : m.h;
         if (x0 + bx >= lw || y0 + by >= lh) continue;
         const uint8_t* at = m.words[l] + 2 * ((y0 + by) * lw + x0 + bx);
@@ -755,7 +765,7 @@ inline Picture Rom::scenery(int map, int x, int y, int w, int h, int size, const
   m.colors[0] = 0xFF000000;  // what is behind everything: the lists leave a pink there that is never seen
   if (x + w > m.w[0] || y + h > m.h[0]) return {};
   for (int l = 0; l < 2; ++l) m.words[l].resize((size_t)m.w[l] * m.h[l] * 2);
-  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data(), among(map)}, x, y, w, h, size);
+  return drawLayers({m.vram.data(), {m.blocks[0].data(), m.blocks[1].data()}, {m.words[0].data(), m.words[1].data()}, m.w[0], m.h[0], m.w[1], m.h[1], m.colors.data(), among(map), swapped(map)}, x, y, w, h, size);
 }
 
 }  // namespace ark

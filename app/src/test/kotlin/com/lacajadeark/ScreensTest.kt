@@ -453,7 +453,7 @@ class ScreensTest {
             shoot(all, w, h, "previo-$shape-$size")
             menu.only(MenuView.Page(Texts(Say.LOAD)) { Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) } })
             shoot(all, w, h, "previo-cargar-$shape-$size")
-            menu.only(MenuView.Page(Texts(Say.BORDER), Texts(Say.BORDER_HOW), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title)) } })
+            menu.only(MenuView.Page(Texts(Say.BORDER), clear = true) { Border.entries.map { MenuView.Row(Texts(it.title)) } })
             shoot(all, w, h, "previo-marcos-$shape-$size")
         }
     }

@@ -18,6 +18,7 @@ class Living {
  public:
   static constexpr int kTiles = 1024;
   static constexpr int kHalfWay = 4;   // pictures
+  static constexpr int kSure = 6;      // and those that a drawing has to stay to be believed again
   static constexpr float kRun = .19f;  // points of a river for each picture
 
   /// The place as it is at this picture. [vram]: 32 KB at least; [colors]: the first 128; [ram]: 128 KB, where the game has
@@ -51,17 +52,31 @@ class Living {
         const auto p = ark::drawLayers(m, i % m.w, i / m.w, 1, 1).rgba;
         for (int y = 0; y < 16; ++y) std::copy(&p[y * 16], &p[y * 16] + 16, &look.was[((size_t)(i / m.w) * 16 + y) * m.w * 16 + i % m.w * 16]);
         if (!look.colors.empty()) number(both, i);
-        if (look.cells[i] == Redrawn::kNowhere && !swapped[both].count(i)) continue;
+        const auto gone = lost_[both].find(i);
+        if (look.cells[i] == Redrawn::kNowhere && gone == lost_[both].end() && !swapped[both].count(i)) continue;
         // The console may be half way from one drawing to the next: meanwhile, the one before. If it stays with one that
-        // nobody has painted, it is the console's from then on, not now one way and now the other.
+        // nobody has painted, it is the console's; and when one that is known comes back it has to stay for a while, twice
+        // as long each time, so as not to be now one way and now the other. A place is half loaded when it begins.
         const uint16_t cell = now_->cell(Redrawn::keys(p, 1, 1)[0]);
-        if (cell != Redrawn::kNowhere) look.cells[i] = cell, unknown_[both].erase(i);
+        if (gone != lost_[both].end() && !swapped[both].count(i)) {
+          gone->second.cell = cell, gone->second.left = gone->second.wait;
+          continue;
+        }
+        if (cell != Redrawn::kNowhere) look.cells[i] = cell, unknown_[both].erase(i), lost_[both].erase(i);
         else if (look.cells[i] != Redrawn::kNowhere) unknown_[both].emplace(i, kHalfWay);
       }
       for (auto u = unknown_[both].begin(); u != unknown_[both].end();) {
         if (--u->second > 0) { ++u; continue; }
         now_->looks[both].cells[u->first] = Redrawn::kNowhere;
+        int& wait = waits_[both][u->first];
+        wait = std::min(wait ? wait * 2 : kSure, 4096);
+        lost_[both][u->first] = {Redrawn::kNowhere, wait, wait};
         u = unknown_[both].erase(u);
+      }
+      for (auto l = lost_[both].begin(); l != lost_[both].end();) {
+        if (l->second.cell == Redrawn::kNowhere || --l->second.left > 0) { ++l; continue; }
+        now_->looks[both].cells[l->first] = l->second.cell;
+        l = lost_[both].erase(l);
       }
     }
     return now_;
@@ -115,7 +130,7 @@ class Living {
     if (std::any_of(now_->turns, now_->turns + 128, [](auto t) { return t != Redrawn::kStill; })) number();
     for (int both = 0; both < 2; ++both) {
       for (auto& u : users_[both]) u.clear();
-      unknown_[both].clear();
+      unknown_[both].clear(), lost_[both].clear(), waits_[both].clear();
       for (int i = 0; i < now_->w * now_->h; ++i) uses(both, i);
     }
   }
@@ -174,6 +189,9 @@ class Living {
   std::shared_ptr<Redrawn::Place> now_;
   std::vector<int> users_[2][kTiles];
   std::map<int, int> unknown_[2];  // blocks with a drawing that is not known, and for how long they wait
+  struct Lost { uint16_t cell; int wait, left; };
+  std::map<int, Lost> lost_[2];    // those that are the console's, what they show now, and how long it has to last
+  std::map<int, int> waits_[2];
   uint16_t before_[128] = {};
   std::map<int, std::array<Redrawn::Turns, 128>> known_;  // what turns in each place, from one visit to the next
   bool runs_ = false;

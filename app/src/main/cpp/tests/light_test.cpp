@@ -39,6 +39,19 @@ static void shadows() {
     const auto foot = [&](int x, int y) { return (int)t.mask[((size_t)y * w + x) * 4 + 3]; };
     assert(foot(35, 19) == 255);
   }
+  // Two who touch: the shadow of the one behind is at his own feet, not at those of the other.
+  {
+    auto two = std::vector<uint32_t>((size_t)w * h, dot(120, 160, 70, kGround));
+    std::vector<uint8_t> whose(two.size(), 0);
+    for (int y = 4; y < 20; ++y) for (int x = 44; x < 54; ++x) two[(size_t)y * w + x] = dot(200, 40, 40, kActor), whose[(size_t)y * w + x] = 2;
+    for (int y = 14; y < 32; ++y) for (int x = 34; x < 44; ++x) two[(size_t)y * w + x] = dot(40, 40, 200, kActor), whose[(size_t)y * w + x] = 1;
+    Scene one, each;
+    one.look(two.data(), w, h, 1, true);
+    each.look(two.data(), w, h, 1, true, {}, {}, whose.data(), {{34, 14, 44, 32}, {44, 4, 54, 20}});
+    const size_t below = (size_t)33 * w + 46, his = (size_t)19 * w + 49;
+    assert(one.mask[below * 4 + 1] > 100 && !each.mask[below * 4 + 1]);
+    assert(each.mask[his * 4 + 3] == 255 && each.mask[((size_t)31 * w + 39) * 4 + 3] == 255);
+  }
   // Without a cut the light changes little by little; a black room is not the open air.
   for (auto& c : p) if ((c >> 24) == kGround) c = dot(8, 8, 16, kGround);
   const float day = s.day;

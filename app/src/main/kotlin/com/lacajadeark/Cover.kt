@@ -52,7 +52,6 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
     }
 
     private val worlds = World(below) to World(above)
-    private val lower = Below()
     private val place = Matrix()
     private val spots = FloatArray(at.size)
     private val inPicture = FloatArray(from.size)
@@ -80,41 +79,11 @@ class Cover private constructor(above: Bitmap, below: Bitmap, private val steps:
         c.drawCircle(0f, 0f, r + .4f, round)
     }
 
-    private fun world(c: Canvas, of: World, ms: Long, spots: FloatArray = this.spots) {
+    private fun world(c: Canvas, of: World, ms: Long) {
         for (i in from.indices) inPicture[i] = from[i] * of.size
         place.setTranslate(-(ms % TURN).toFloat() / TURN * of.size, 0f)
         of.shader.setLocalMatrix(place)
         c.drawVertices(Canvas.VertexMode.TRIANGLES, spots.size, spots, 0, inPicture, 0, null, 0, TRIANGLES, 0, TRIANGLES.size, of.paint)
-    }
-
-    /** The world below alone, with its own light: it has another size, so it keeps its own things. */
-    private inner class Below {
-        val spots = FloatArray(at.size)
-        var radius = 0f
-        val round = Paint(Paint.ANTI_ALIAS_FLAG)
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        fun draw(c: Canvas, r: Float, ms: Long) {
-            if (r != radius) {
-                radius = r
-                for (i in at.indices) spots[i] = at[i] * r
-                round.shader = RadialGradient(-r * .20f, r * .24f, r * 1.28f, intArrayOf(0x18FFB060, 0, 0x58080410, 0xE8080410.toInt()), floatArrayOf(0f, .42f, .74f, 1f), Shader.TileMode.CLAMP)
-                glow.shader = RadialGradient(0f, 0f, r * 1.3f, intArrayOf(0, 0x90FF7A30.toInt(), 0x30D03A14, 0), floatArrayOf(.74f, .775f, .86f, 1f), Shader.TileMode.CLAMP)
-            }
-            glow.alpha = (215 + 40 * sin(ms / 1400.0)).toInt()
-            c.drawCircle(0f, 0f, r * 1.3f, glow)
-            // The other way round than the one above.
-            world(c, worlds.first, TURN - ms % TURN, spots)
-            c.drawCircle(0f, 0f, r + .4f, round)
-        }
-    }
-
-    /** For the other screen, [w] x [h]: the world below, which turns by itself under that of [draw]. */
-    fun below(c: Canvas, w: Float, h: Float, ms: Long) {
-        c.save()
-        c.translate(w / 2, h / 2)
-        lower.draw(c, minOf(w, h) * .36f, ms)
-        c.restore()
     }
 
     /** The globe at the right of a screen [w] wide, with Ark on top. */

@@ -24,7 +24,7 @@ namespace ark {
 ///   "h", the name of the hero
 ///   "e", an enemy in sight with life: its number, life, its most, level, how far to the right and down
 ///   "i", page (0 things, 1 weapons, 2 armour, 3 spells), place in it, number, how many, name
-inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light) {
+inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* vram, int light, bool begun = true) {
   const Game g(rom, ram);
   if (!rom.ok()) return {};
   std::string out = std::string("l\t") + (rom.language() == Language::kSpanish ? "es" : "en") + '\n';
@@ -33,7 +33,7 @@ inline std::string panelText(const Rom& rom, const uint8_t* ram, const uint8_t* 
     for (long v : values) out += '\t' + std::to_string(v);
     out += '\n';
   };
-  const bool playing = g.playing();
+  const bool playing = begun && g.playing() && !g.show();
   line('s', {playing, g.world(), g.free(), g.flag(0xFE), g.level(), g.life(), g.maxLife(), (long)g.experience(), (long)g.toNext(), (long)g.gems(), g.map(), g.under(), g.done(), g.rocks(), g.rocksFound()});
   if (!playing) return out;
   const int p = g.player();

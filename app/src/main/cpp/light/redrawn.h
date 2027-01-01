@@ -73,12 +73,13 @@ class Redrawn {
   static ark::Layers layers(const ark::Rom::Loaded& l, bool both, const uint32_t* colors) {
     const bool two = both && l.w[1] && l.words[1].size() >= (size_t)l.w[1] * l.h[1] * 2;
     return {l.vram.data(), {l.blocks[0].data(), l.blocks[1].data()}, {l.words[0].data(), two ? l.words[1].data() : nullptr},
-            l.w[0], l.h[0], two ? l.w[1] : 0, two ? l.h[1] : 0, colors, true};
+            l.w[0], l.h[0], two ? l.w[1] : 0, two ? l.h[1] : 0, colors, true, l.swapped};
   }
 
   /// A place as it is in the cartridge; what is behind everything can be seen through.
   static ark::Rom::Loaded load(const ark::Rom& rom, int map, const std::function<bool(int)>& flag = nullptr) {
     auto l = rom.load(map, flag);
+    l.swapped = rom.swapped(map);
     l.colors[0] &= 0xFFFFFF;
     return l;
   }

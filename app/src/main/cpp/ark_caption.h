@@ -55,6 +55,51 @@ class Caption {
     }
   }
 
+  /// Those that fly alone over a scene, as the names of who made the game: each one goes as in the game, and when they get to
+  /// their places the words are whole.
+  void flying(std::vector<ark_light::Hit>& hits, const ark_wide::Loose& c, int here, const Rom& rom, const Type& type, const std::shared_ptr<const Face>& face) {
+    static const char* const kSaid[] = {"Trabajo Creativo", "Quintet Co.,Ltd.", "Direc. Artística", "Kamui Fujiwara", "Publicado por", "ENIX CORP.", "Creative Work", "Art Direction", "Licensed to", "NINTENDO"};
+    std::vector<int> codes, of;
+    std::string now;
+    for (int i = 0; i < c.count; ++i) {
+      if (c.all[i].kind != ark_wide::Loose::kFlies) continue;
+      codes.push_back(type.code(c.all[i].is)), of.push_back(i);
+      now += rom.letter((uint8_t)codes.back());
+    }
+    if (codes.empty()) { line_.clear(); return; }
+    // Which line it is: those that are out of the screen are missing at its beginning or at its end.
+    std::vector<float> off(codes.size(), 0);
+    const auto bare = [](const std::string& s) { std::string o; for (const char k : s) if (k != ' ') o += k; return o; };
+    if (line_.empty() || bare(line_).find(now) == std::string::npos) {
+      line_.clear();
+      for (const char* s : kSaid) if (const auto at = bare(s).find(now); at != std::string::npos && (at == 0 || codes.size() > 3)) { line_ = s; break; }
+    }
+    if (!line_.empty()) {
+      const auto all = letters(line_);
+      const std::string whole = bare(line_);
+      size_t first = letters(whole.substr(0, whole.find(now))).size();
+      std::vector<float> pen;
+      std::vector<int> cell;
+      float x = 0;
+      for (size_t i = 0; i < all.size(); ++i) {
+        int is = 0x20;
+        for (int k = 0x21; k < 128 && all[i] != " "; ++k) if (all[i] == rom.letter((uint8_t)k)) { is = k; break; }
+        if (is != 0x20) pen.push_back(x), cell.push_back((int)i);
+        x += face->wide[is] / 64.f + (is == 0x20 ? 0 : .6f);
+      }
+      const float middle = (all.size() * kCell - x) / 2;
+      for (size_t i = 0; i < codes.size() && first + i < pen.size(); ++i) off[i] = middle + pen[first + i] - cell[first + i] * kCell;
+    }
+    const auto drawn = row(codes, c.all[of[0]].color, face);
+    for (size_t i = 0; i < codes.size(); ++i) {
+      const auto& l = c.all[of[i]];
+      ark_light::Hit one = letter(drawn, (int)i, (int)codes.size());
+      one.x = l.x + here + (line_.empty() ? (kCell - face->wide[codes[i]] / 64.f) / 2 : off[i]), one.y = (float)l.y;
+      one.vx = (float)l.vx, one.vy = (float)l.vy, one.wx = (float)l.wx, one.wy = (float)l.wy;
+      hits.push_back(one);
+    }
+  }
+
  private:
   static constexpr int kCell = 12;
 
@@ -96,7 +141,7 @@ class Caption {
     }
   }
 
-  std::string name_;
+  std::string name_, line_;
   std::vector<int> codes_, last_;
   int first_ = 0;  // where the first one stays in the game
   uint32_t color_ = 0, drawnColor_ = 0;

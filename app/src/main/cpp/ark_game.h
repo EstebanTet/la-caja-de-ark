@@ -27,8 +27,17 @@ class Game {
   int map() const { return word(0x47E); }
   /// A game is going on: not the title nor the saved games.
   bool playing() const { return rom_.ok() && level() >= 1 && level() <= 60 && maxLife() > 0 && map() > 1 && map() != 4 && player() != 0; }
+  /// What the game shows by itself before it begins: its names, the story, the title and the walk with those who made it.
+  bool show() const { return map() <= 1 || map() == 4 || (map() >= 0x22 && map() <= 0x25); }
+  /// The card of a chapter, which also comes in the middle of a game.
+  bool card() const { return map() == 0x129; }
   /// The player has the control: no scene, no conversation.
   bool free() const { return !word(0x45E) && !word(0xDC2); }
+  /// Stopped with START: the game waits in a small loop, and where it comes back to is in its stack. In all versions the same.
+  bool halted() const {
+    for (int a = 0x1EC; a < 0x1FD; ++a) if (w_[a] == 0x61 && w_[a + 1] == 0x82 && w_[a + 2] == 0x80) return true;
+    return false;
+  }
   bool world() const { return byte(0x48B) & 0x40; }
   bool under() const { return byte(0x884) == 0xD8; }
 
@@ -135,7 +144,7 @@ class Game {
     for (int i = 0; i < 128; ++i) colors[i] = Rom::rgb(word(0x10600 + 2 * i));
     const int w2 = word(0x828) / 16, h2 = word(0x82C) / 16;
     const bool two = w2 > 0 && h2 > 0 && w2 * h2 * 2 <= 0x2000;
-    return drawLayers({vram, {w_ + 0x2000, w_ + 0x3000}, {w_ + 0xA000, w_ + 0xE000}, w, h, two ? w2 : 0, two ? h2 : 0, colors.data(), (w_[0x468] & 3) == 3}, 0, 0, w, h, scale());
+    return drawLayers({vram, {w_ + 0x2000, w_ + 0x3000}, {w_ + 0xA000, w_ + 0xE000}, w, h, two ? w2 : 0, two ? h2 : 0, colors.data(), (w_[0x468] & 3) == 3, rom_.swapped(map())}, 0, 0, w, h, scale());
   }
   /// Points of the picture for each block of 16.
   int scale() const { return width() * height() > 80 * 80 ? 4 : 8; }

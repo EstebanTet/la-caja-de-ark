@@ -184,6 +184,7 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The border goes away with the scenes that fill the screen. */
     private fun seeShape() {
         border.wide = playing && !choosing && Core.wide()
+        border.off = playing && !choosing && Core.signs() and BEGUN == 0
     }
 
     /** The border is being chosen: it is to be seen. */
@@ -1106,7 +1107,7 @@ class GameActivity : Activity(), PanelView.Actions {
             over.visibility = behind
             menu.drop()
         }
-        menu.open(MenuView.Page(Texts(Say.BORDER), Texts(Say.BORDER_HOW), leave = leave, clear = true, onRow = { border.border = Border.entries[it] }) {
+        menu.open(MenuView.Page(Texts(Say.BORDER), leave = leave, clear = true, onRow = { border.border = Border.entries[it] }) {
             Border.entries.map { b ->
                 MenuView.Row(Texts(b.title), if (b == side) Texts(Say.WORN) else if (b.drawn == null) Texts(Say.SIMPLE) else null) {
                     side = b
@@ -1792,6 +1793,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val HAS_BOX = 2
         const val IN_OLD_BOX = 4
         const val IN_VAIN = 8
+        const val BEGUN = 16
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
         val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Grenze, Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")

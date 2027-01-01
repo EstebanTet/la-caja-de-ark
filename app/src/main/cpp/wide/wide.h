@@ -72,6 +72,7 @@ struct Letters {
   static constexpr int kW = 240, kH = 224;
   bool on = false;       // there is one, and it is kept here and not in the picture
   bool plain = false;    // without a frame: only letters
+  bool crumbs = false;   // and the game has left pieces of some other letter out of its place: they are not seen
   bool menu = false;     // the screen of what is saved
   int column = 0, row = 0, columns = 0, rows = 0;  // on the map of the third background, in tiles of 8, with the frame
   int left = 0, top = 0; // where the console shows it, in points
@@ -84,7 +85,7 @@ bool letter(unsigned tile);
 /// A number or a small word over the scene, that is not in the picture: somebody else draws it (ark_count.h).
 struct Mark {
   static constexpr int kWords = 4;
-  int what = 0;             // 0-9; 10, the bar between two; from 11 on, a word: life, level, thing, time; 15, the two points of the time
+  int what = 0;             // 0-9; 10, the bar between two; from 11 on, a word: life, level, thing, time; 15, the two points of the time; 16, the bag of the gems
   int x = 0, y = 0;         // where the console has it, in points
   uint32_t color[4] = {};   // from above to below, R in the low byte
 };
@@ -139,20 +140,37 @@ struct Falls {
 extern Falls falls;
 /// In the screen of what is saved: its title, letter by letter, and the feather that chooses, that are sprites.
 struct Heading {
-  static constexpr int kMost = 12;
+  static constexpr int kMost = 20;
   using Reads = bool (*)(const uint16_t rows[][16], int count);  // whether somebody can write that
   int count = 0;                  // letters that are not drawn; 0, it is left as it is
   uint16_t letter[kMost][16];     // what is written of each one, the first point in the lowest bit
+  int cell[kMost] = {};           // and how many cells it is from the first one
   int x = 0, y = 0;               // of the first one, in points of the console
   uint32_t color = 0;             // R in the low byte
   bool quill = false;             // it is not drawn either
   int quillX = 0, quillY = 0;
   float bright = 1;               // of the screen, 0-1
   bool alone = false;             // there is nothing in the parchment that somebody else does not draw: it can be another
+  bool naming = false;            // it asks for his name, with all the letters to choose from (Loose)
   bool any = false, sprite[128] = {};
 };
 extern Heading heading;
 void headings(Heading::Reads reads);
+/// The letters that are neither in a window nor one of the above, one by one: those that fly over a scene, the name that is
+/// being written and those to choose it from.
+struct Loose {
+  static constexpr int kMost = 160;
+  enum { kFlies, kName, kKey, kOdd };  // the last: one to choose that is not a letter
+  int count = 0;
+  struct Letter {
+    uint16_t is[16];
+    int kind = kFlies, x = 0, y = 0;  // its corner, in points of the console
+    int vx = 0, vy = 0, wx = 0, wy = 0;
+    uint32_t color = 0;               // R in the low byte
+  } all[kMost];
+  bool any = false, sprite[128] = {};
+};
+extern Loose loose;
 /// The introduction: which of its scenes is this, and what goes over it, that somebody else draws (ark_reel.h).
 struct Film {
   enum Scene { kNone, kPlanet, kLand, kCave, kShip, kPlane, kFire, kEarth, kCover };
@@ -162,6 +180,9 @@ struct Film {
   int count = 0;
   Letter letters[kMost];
   uint32_t color = 0;                 // of them, R in the low byte
+  struct Line { char is[40]; float x; int y; };  // what is written below the title: its middle and the row where it begins
+  int lines = 0;
+  Line line[4];
   bool clock = false, thirteen = false;  // and with how many hours
   int clockX = 0, clockY = 0;         // its first sprite
   struct Hand { bool there = false; float x = 0, y = 0, turn = 0; } hands[3];  // hours, minutes and seconds: its pivot, and degrees from above

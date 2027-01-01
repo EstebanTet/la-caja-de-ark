@@ -158,6 +158,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         private var worldUnder = false
         private var hero: Bitmap? = null
         private var heroAsIs: Bitmap? = null
+        private var heroDrawn = false
         private var worldAt = 0 to 0
         private var worldOf = ""
         private var chart: Chart? = null
@@ -205,11 +206,17 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             }
             if (a != null && s.world) worldAt = a.x to a.y
             if (a != null && page == Page.MAP && (!over || open) && (s.map != saidOf || SystemClock.uptimeMillis() - saidAt > PLAN_MS) && plan(s)) news = true
-            val now = if (a != null && page == Page.MAP) game.picture("hero") else null
-            if (now != null && !now.sameAs(heroAsIs)) {
+            val now = if (a != null && !Drawn.on && (hero == null || heroDrawn)) game.picture("hero") else null
+            // On the map he is a mark: always the same one, standing, whatever he does.
+            val drawn = Drawn.on
+            if (hero == null || heroDrawn != drawn) {
+                val stands = if (drawn) Drawn.standing(context.assets) else if (now != null && now.sameAs(heroAsIs)) game.large("hero") ?: now else null
                 heroAsIs = now
-                hero = game.large("hero") ?: now
-                news = true
+                if (stands != null) {
+                    hero = stands
+                    heroDrawn = drawn
+                    news = true
+                }
             }
             if (s.playing) game.heard().takeIf { it.isNotEmpty() }?.let {
                 sayings(s.language)?.add(it)
@@ -328,7 +335,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         canvas.clipRect(-side, 0f, w + side, h)
         val s = state
         if (!s.playing) {
-            waiting(canvas, art)
+            canvas.drawColor(Art.rgb(0, 0, 0))  // off until one plays: whatever it showed, it would only distract
         } else {
             when (page) {
                 Page.MAP -> map(canvas, art, s)
@@ -370,18 +377,6 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     }
 
     /** Before the game: the sky of the cover goes on here, with the world below; only the name while there is no globe yet. */
-    private fun waiting(c: Canvas, art: Art) {
-        val ms = SystemClock.uptimeMillis()
-        c.save()
-        c.translate(-side, 0f)
-        val wide = w + 2 * side
-        Cover.sky(c, wide, h, ms)
-        val name = minOf(300f, w * .8f)
-        art.cover?.below(c, wide, h, ms) ?: art.title(c, (wide - name) / 2, h / 2 - name * .174f, name)
-        c.restore()
-        postInvalidateDelayed(33)
-    }
-
     private fun header(c: Canvas, art: Art, s: State) {
         art.planks(c, -side, 0f, w + side, 21f)
         art.fill(c, 0x70180A04, -side, 0f, w + side, 21f)
@@ -690,7 +685,12 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
 
     private fun hero(c: Canvas, art: Art, x: Float, y: Float, size: Float) {
         val picture = pictures.hero ?: return
-        art.picture(c, picture, null, x - 16 * size, y - 36 * size, x + 16 * size, y + 4 * size, soft = picture.width > 32)
+        // That of the game comes with room around him.
+        val redrawn = picture.width * 5 != picture.height * 4
+        val tall = (if (redrawn) 34 else 40) * size
+        val half = tall * picture.width / picture.height / 2
+        val end = y + (if (redrawn) 2 else 4) * size
+        art.picture(c, picture, null, x - half, end - tall, x + half, end, soft = picture.width > 32)
     }
 
     /** [points]: pixels of the game in each one of the picture. [room]: what is shown of it. [least]: points of the panel for each pixel of the game. */

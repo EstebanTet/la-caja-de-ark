@@ -83,6 +83,7 @@ struct Plate {
   float part[4] = {0, 0, 1, 1};             // which part of it: left, top, how much across and down, 0-1
   float about[2] = {}, turn = 0;            // it is turned round that point, in degrees
   float gain[3] = {1, 1, 1}, less[3] = {};  // how bright each colour is, and what is taken away from it
+  bool round = false;                       // the screen stretches the points of the console, and not this: it keeps its shape round [about]
   float much = 1;                           // how much of it there is
   float adds = 0;                           // 1: what is below goes on being seen, as with a light
   bool grid = false, wave = false;          // it is lit as [Reel::grid] says; its lines go as [Reel::wave] says

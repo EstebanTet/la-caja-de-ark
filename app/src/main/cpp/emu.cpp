@@ -45,6 +45,7 @@
 #include "ark_balance.h"
 #include "ark_lamps.h"
 #include "ark_panel.h"
+#include "ark_pause.h"
 #include "light/enlarge.h"
 #include "ark_song.h"
 #include "ark_talk.h"
@@ -52,6 +53,7 @@
 #include "ark_tell.h"
 #include "ark_type.h"
 #include "ark_caption.h"
+#include "ark_badge.h"
 #include "ark_reel.h"
 #include "ark_count.h"
 #include "ark_quill.h"
@@ -107,6 +109,7 @@ std::atomic<bool> g_paused{false};
 bool g_theme = false;       // set before the thread starts
 std::string g_themePath;    // where the moment it begins is kept
 uint32_t g_themeButtons = 0;  // emulation thread only
+bool g_halted = false;        // emulation thread only: the player has stopped the game with START
 int g_themeLoud = 0;          // emulation thread only
 int g_songVolume = 100;       // emulation thread only
 std::thread g_thread;
@@ -238,7 +241,7 @@ void autosave() {
   ++ticks;
   if (!g_autosave || g_autosavePrefix.empty() || ticks % 10 || ticks < kMinute) return;
   const ark::Game game(g_rom, dsnes_wram());
-  if (!game.playing() || dsnes_screen_light() < 15 || !game.free() || handsBusy()) return;
+  if (!game.playing() || game.show() || dsnes_screen_light() < 15 || !game.free() || handsBusy()) return;
   if (game.map() == saved && ticks < 4 * kMinute) return;
   std::string path;
   time_t oldest = 0;
@@ -307,6 +310,14 @@ std::atomic<int> g_tellAsked{0};  // ark::Tell::Speed, and 8 without the sound o
 ark::Type g_type;
 std::atomic<int> g_climb{0};
 std::atomic<int> g_ease{0};  // bits of ark::Ease
+// Whoever is hit is drawn every other frame. A screen that shows one of every two would not show them at all: two and two.
+void steadyBlows() {
+  static const uint8_t was[] = {0xAD, 0x42, 0x00, 0x4A, 0x90, 0x03, 0x4C, 0xA7, 0xEB, 0x80, 0x0C};
+  static const uint8_t is[] = {0xAD, 0x42, 0x00, 0x4A, 0x4A, 0x90, 0x10, 0x4C, 0xA7, 0xEB, 0x0C};
+  constexpr size_t at = 0xEB1D;
+  uint8_t* rom = dsnes_rom_mut();
+  if (rom && dsnes_rom_size() > at + sizeof was && std::equal(was, was + sizeof was, rom + at)) std::copy(is, is + sizeof is, rom + at);
+}
 void settleWords() { g_words.settle(dsnes_rom_mut(), dsnes_wram_mut()); }
 // Emulation thread only. The game and the copy that the panel reads say the same.
 void changeLook() {
@@ -578,10 +589,13 @@ void minePicture() {
 
 // What the buttons of the app need to know, at every frame.
 std::atomic<int> g_signs{0};
+std::atomic<bool> g_begun{false};  // the player is in it: not before, when the game goes on by itself
 void tellSigns() {
   const ark::Game game(g_rom, dsnes_wram());
+  if (!game.playing() || game.show()) g_begun = false;
+  else if (!game.card() && !(ark_wide::heading.any && !g_begun)) g_begun = true;
   const bool playing = game.playing();
-  g_signs = playing | (playing && game.flag(0xFE)) << 1 | (playing && game.word(0x97C) & 0x800 ? 4 : 0) | (playing && g_hands.vain() ? 8 : 0);
+  g_signs = playing | (playing && game.flag(0xFE)) << 1 | (playing && game.word(0x97C) & 0x800 ? 4 : 0) | (playing && g_hands.vain() ? 8 : 0) | (g_begun ? 16 : 0);
 }
 
 bool environment(unsigned cmd, void* data) {
@@ -1013,6 +1027,7 @@ bool readsTitle(const uint16_t rows[][16], int count) {
   return true;
 }
 
+constexpr int kKeysDown = 4;  // the first line of the letters to choose from is below the roll of the parchment
 /// The title and the feather of the screen of what is saved. [side]: where the 256 columns of the console begin.
 void heading(ark_light::Moment& m, const ark_wide::Heading& h, int side) {
   static std::shared_ptr<const ark_light::Over> title, feather;
@@ -1023,7 +1038,37 @@ void heading(ark_light::Moment& m, const ark_wide::Heading& h, int side) {
   if (h.count && g_face) {
     std::vector<int> codes;
     for (int i = 0; i < h.count; ++i) codes.push_back(g_type.code(h.letter[i]));
-    if (!title || codes != last || color != h.color || face != g_face || title->x != side || title->y != h.y - 4) {
+    const auto light = [](uint32_t c) { return (c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff); };
+    if (h.naming) {
+      const auto& l = ark_wide::loose;
+      std::vector<ark::Type::Put> all{{ark::Type::spell(g_rom.language() == ark::Language::kSpanish ? "Escribe tu nombre" : "Write your name"), 128, h.y, light(h.color)}};
+      ark::Type::Put name{{}, 128, 32, 0xFFFFFF};
+      std::vector<std::pair<int, int>> his;  // the last one is the first sprite
+      int odd = 0, row = -999;
+      for (int i = 0; i < l.count; ++i) {
+        const auto& a = l.all[i];
+        if (a.kind == ark_wide::Loose::kName) his.emplace_back(a.x, g_type.code(a.is)), name.color = light(a.color);
+        if (a.kind < ark_wide::Loose::kKey || a.y < 74 || a.y > 190) continue;
+        if (a.y != row) odd = 0, row = a.y;
+        const int key = a.kind == ark_wide::Loose::kKey ? g_type.code(a.is) : -1;  // the game has two more, for taking one out and for the end
+        all.push_back({{key > 0x20 ? key : odd++ ? ark::Type::kDone : ark::Type::kBack}, a.x + 7.f, a.y + kKeysDown, light(a.color)});
+      }
+      std::sort(his.begin(), his.end());
+      for (size_t i = 0; i < his.size(); ++i) {
+        if (i && his[i].first - his[i - 1].first > 16) name.codes.push_back(0x20);
+        name.codes.push_back(his[i].second);
+      }
+      all.push_back(name);
+      static std::vector<ark::Type::Put> was;
+      const auto same = [](const ark::Type::Put& a, const ark::Type::Put& b) { return a.codes == b.codes && a.x == b.x && a.y == b.y && a.color == b.color; };
+      if (!title || title->h != 224 || title->x != side || face != g_face || was.size() != all.size() || !std::equal(all.begin(), all.end(), was.begin(), same)) {
+        auto o = std::make_shared<ark_light::Over>();
+        o->x = side, o->w = 256, o->h = 224;
+        o->points = *ark::Type::screen(all, *g_face, 224);
+        title = o, was = all, face = g_face;
+        last.clear();
+      }
+    } else if (!title || codes != last || color != h.color || face != g_face || title->x != side || title->y != h.y - 4) {
       auto o = std::make_shared<ark_light::Over>();
       o->x = side, o->y = h.y - 4, o->w = 256, o->h = 24;
       o->points = *ark::Type::title(codes, (h.color & 0xff) << 16 | (h.color & 0xff00) | (h.color >> 16 & 0xff), *g_face, g_rom.language() == ark::Language::kSpanish);
@@ -1046,9 +1091,10 @@ void heading(ark_light::Moment& m, const ark_wide::Heading& h, int side) {
     }
   }
   if (h.quill) {
-    if (!feather || bright != h.bright || feather->x != h.quillX + side - 5 || feather->y != h.quillY) {
+    const int over = h.naming ? 9 : 5, down = h.naming ? kKeysDown : 0;  // a whole letter would be below it
+    if (!feather || bright != h.bright || feather->x != h.quillX + side - over || feather->y != h.quillY + down) {
       auto o = std::make_shared<ark_light::Over>();
-      o->x = h.quillX + side - 5, o->y = h.quillY, o->w = o->h = 16;
+      o->x = h.quillX + side - over, o->y = h.quillY + down, o->w = o->h = 16;
       o->points = ark::quill(h.bright);
       feather = o, bright = h.bright;
     }
@@ -1156,6 +1202,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
   for (unsigned y = 0; y < height; ++y) {
     convertRow(static_cast<const uint8_t*>(data) + y * pitch, picture.data() + (size_t)y * line + side, width, tags);
   }
+  g_halted = !g_theme && ark::Game(g_rom, dsnes_wram()).playing() && ark::Game(g_rom, dsnes_wram()).halted();
   ark_wide::Letters& said = ark_wide::letters;
 #ifdef DSNES_SHADERS
   g_over = nullptr;
@@ -1181,7 +1228,12 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       g_cinema.wants(tags && g_painted && m.flat ? ark_wide::film.scene : -1);
       if (tags && times == 1 && m.flat && g_cinema.there && g_painted) {
         m.reel = g_cinema.now.make(ark_wide::film, picture.data(), (int)line, (int)side);
-        if (ark_wide::film.count) m.title = g_cinema.now.words(ark_wide::film, (int)side, g_type, g_face);
+        if (ark_wide::film.count || ark_wide::film.lines) m.title = g_cinema.now.words(ark_wide::film, (int)side, g_type, g_face);
+      }
+      // Who made it, before it begins.
+      if (tags && times == 1 && m.flat && g_painted && ark_wide::film.scene == ark_wide::Film::kNone && ark::Game(g_rom, dsnes_wram()).map() <= 1) {
+        static ark::Badge badge;
+        m.title = badge.take(picture.data(), (int)line, (int)side, 0, 0, 256, 224, .62f, g_face.get());
       }
       if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
       else if (said.on) putBack(picture.data(), line, side, times);
@@ -1210,6 +1262,15 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         }
       }
       if (const auto& h = ark_wide::heading; h.count || h.quill) heading(m, h, (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0));
+      if (g_halted && tags && g_face) {
+        static std::shared_ptr<ark_light::Over> sign;
+        static std::shared_ptr<const ark::Face> with;
+        static ark::Language in;
+        if (!sign || with != g_face || in != g_rom.language()) sign = std::make_shared<ark_light::Over>(*ark::pauseSign(*g_face, g_rom.language() == ark::Language::kSpanish)), with = g_face, in = g_rom.language();
+        const int x = ((int)(line / times) - sign->w) / 2, y = ((int)(height / times) - sign->h) / 2;
+        if (sign->x != x || sign->y != y) sign = std::make_shared<ark_light::Over>(*sign), sign->x = x, sign->y = y;
+        m.title = sign;
+      }
       for (int i = 0; i < ark_wide::falls.count; ++i) {
         const auto& f = ark_wide::falls.all[i];
         const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
@@ -1239,6 +1300,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         static ark::Caption caption;
         const ark::Game game(g_rom, dsnes_wram());
         caption.draw(m.hits, ark_wide::caption, game.cutPlace(), game.place(), (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
+        caption.flying(m.hits, ark_wide::loose, (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
       }
       if (ark_wide::marks.on && tags) {
         static ark::Count count;
@@ -1286,7 +1348,7 @@ size_t audioSampleBatch(const int16_t* data, size_t frames) {
   if (!g_audioOk || g_skipOutput || g_mute) return frames;
   // Fast-forward: the game's sound speeds up with it, so it can be made
   // quieter or silent. Silence is still written, it paces the frames.
-  const int vol = g_theme ? g_songVolume : g_speed > 1 ? g_fastVolume.load(std::memory_order_relaxed) : 100;
+  const int vol = g_theme ? g_songVolume : g_halted ? 0 : g_speed > 1 ? g_fastVolume.load(std::memory_order_relaxed) : 100;
   g_sound.write(data, (uint32_t)frames, vol);
   return frames;
 }
@@ -1536,6 +1598,7 @@ void emuThread(std::string romPath) {
     g_fineNow = 1;
     g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
     g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
+    steadyBlows();
     playTheme(fps);
     retro_unload_game();
     retro_deinit();
@@ -1559,12 +1622,14 @@ void emuThread(std::string romPath) {
   forgetGame();
   g_fineNow = 1;
   g_newVariables = false;
+  g_begun = false;
   g_signs = 0;
   g_romPatches.forget();
   g_wordsNow = g_wordsAsked;
   if (g_wordsNow) g_words.put(dsnes_rom_mut(), dsnes_rom_size(), true);
   g_romCopy.assign(dsnes_rom_mut(), dsnes_rom_mut() + dsnes_rom_size());
   g_rom = ark::Rom(g_romCopy.data(), g_romCopy.size());
+  steadyBlows();
   g_boxes.forget();
   g_tell.forget();
   g_type.learn(g_rom);
@@ -2123,7 +2188,7 @@ Java_com_lacajadeark_Core_game(JNIEnv* env, jclass) {
   std::string out;
   if (g_state.load() == 1) {
     std::lock_guard<std::mutex> lock(g_shotMutex);
-    if (!g_shotRam.empty()) out = ark::panelText(g_rom, g_shotRam.data(), g_shotVram.data(), g_shotLight);
+    if (!g_shotRam.empty()) out = ark::panelText(g_rom, g_shotRam.data(), g_shotVram.data(), g_shotLight, g_begun);
   }
   return env->NewStringUTF(out.c_str());
 }

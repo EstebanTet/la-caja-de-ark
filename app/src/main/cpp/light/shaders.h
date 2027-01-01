@@ -439,6 +439,7 @@ inline const char* const kPlate = R"(
 uniform sampler2D art, grid, wave;
 uniform vec4 box, part;  // where, of 256 x 224, and which part
 uniform vec3 about;      // and turned
+uniform float squeeze;   // how much wider than high is a point, for what has to be round
 uniform vec3 gain, less;
 uniform vec2 how;        // whether there is a grid, and a wave
 uniform float much, adds;
@@ -446,6 +447,7 @@ out vec4 to;
 void main() {
   vec2 p = at * vec2(256., 224.), q = p - about.xy;
   float c = cos(about.z), s = sin(about.z);
+  q.x *= squeeze;
   p = about.xy + vec2(c * q.x + s * q.y, c * q.y - s * q.x);
   vec2 u = (p - box.xy) / box.zw, d = fwidth(u), e = smoothstep(vec2(0.), d, u) * smoothstep(vec2(0.), d, 1. - u);
   vec2 g = clamp(u, 0., 1.);

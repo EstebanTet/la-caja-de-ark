@@ -49,16 +49,21 @@ class Light {
       pass(drawn_, kAsItIsAt, {&source_});
     }
     take(m.words);
+    people_.clear();
     if (!m.guises.empty() && t == 1) {  // they are there, although not in the picture
+      whose_.assign((size_t)w * h, 0);
       withHim_.assign(picture, picture + (size_t)w * h);
       for (const auto& one : m.guises) {
         const Guise& g = *one;
         for (int y = 0; y < g.rows; ++y) {
           for (int x = 0; x < g.columns; ++x) {
             uint32_t& p = withHim_[(size_t)(g.top + y) * w + g.left + x];
-            if (g.covers[(size_t)y * g.columns + x]) p = (p & 0xffffff) | 5u << 24;
+            if (!g.covers[(size_t)y * g.columns + x]) continue;
+            p = (p & 0xffffff) | 5u << 24;
+            whose_[(size_t)(g.top + y) * w + g.left + x] = (uint8_t)(people_.size() + 1);
           }
         }
+        people_.push_back({g.left, g.top, g.left + g.columns, g.top + g.rows});
       }
       picture = withHim_.data();
     }
@@ -73,7 +78,7 @@ class Light {
         c = to;
       }
     }
-    scene_.look(picture, w, h, t, m.cut, m.glows, m.falls);
+    scene_.look(picture, w, h, t, m.cut, m.glows, m.falls, people_.empty() ? nullptr : whose_.data(), people_);
     if (!light || m.flat) return;
     load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
     softly(mask_, shade_, shadeB_, .55f);
@@ -424,6 +429,8 @@ class Light {
         for (int k = 0; k < 4; ++k) most = std::max(most, std::hypot((k & 1 ? x1 : x0) - a.about[0], (k & 2 ? y1 : y0) - a.about[1]));
         x0 = a.about[0] - most, x1 = a.about[0] + most, y0 = a.about[1] - most, y1 = a.about[1] + most;
       }
+      const float squeeze = a.round ? kx / ky : 1;
+      if (a.round) x0 = a.about[0] + (x0 - a.about[0]) / squeeze, x1 = a.about[0] + (x1 - a.about[0]) / squeeze;
       const GLint l = std::max((GLint)std::floor(x0 * kx), 0), t = std::max((GLint)std::floor(y0 * ky), 0), rr = std::min((GLint)std::ceil(x1 * kx), wide), b = std::min((GLint)std::ceil(y1 * ky), high);
       if (l >= rr || t >= b) continue;
       glEnable(GL_SCISSOR_TEST);
@@ -435,6 +442,7 @@ class Light {
       glUniform4f(where(p, "box"), a.x, a.y, a.w, a.h);
       glUniform4f(where(p, "part"), a.part[0], a.part[1], a.part[2], a.part[3]);
       glUniform3f(where(p, "about"), a.about[0], a.about[1], a.turn * 3.14159265f / 180);
+      glUniform1f(where(p, "squeeze"), squeeze);
       glUniform3f(where(p, "gain"), a.gain[0], a.gain[1], a.gain[2]);
       glUniform3f(where(p, "less"), a.less[0], a.less[1], a.less[2]);
       glUniform2f(where(p, "how"), a.grid && grid_.fbo ? 1 : 0, a.wave && wave_.fbo ? 1 : 0);
@@ -831,6 +839,8 @@ class Light {
   int sheetIs_ = 0;
   bool guiseIs_[kGuises] = {};
   std::vector<uint32_t> withHim_;
+  std::vector<uint8_t> whose_;  // for each point, 1 + which of [people_] is there
+  std::vector<Scene::Box> people_;
   Sheets sheetsFrom_, guisesFrom_;
   Arts artsFrom_;
   static constexpr int kArts = 16;

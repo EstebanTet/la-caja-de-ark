@@ -71,6 +71,7 @@ class Figures {
           q.y = (int16_t)(rom.at(p + 3) - rom.at(at + 2));
           q.hflip = (look >> 14 & 1) ^ flip;
           q.vflip = look >> 15 & 1;
+          q.palette = look >> 9 & 7;
           for (int b = 0; b < 32; ++b) q.tile[b] = rom.at(tiles + (look & 0x1FF) * 32 + b);
           l.parts.push_back(q);
           l.left = i ? std::min<int>(l.left, q.x) : q.x;
@@ -108,6 +109,8 @@ class Figures {
           out.from = from;
           out.to = from + count;
           out.figure = s.figure;
+          out.palette = a.palette;
+          for (int i = count - 1; i >= 0; --i) if (!l.parts[i].palette) out.palette = sprites[from + i].palette;  // what he has in his hands has others
           out.standsX = signedX(a.x) - l.parts[0].x;
           out.standsY = signedY(a.y) - l.parts[0].y;
           out.mirrored = s.mirrored ^ l.flip;
@@ -130,7 +133,7 @@ class Figures {
   };
   struct Part {
     int16_t x = 0, y = 0;
-    uint8_t big = 0, hflip = 0, vflip = 0, tile[32];
+    uint8_t big = 0, hflip = 0, vflip = 0, palette = 0, tile[32];
   };
   struct Look {
     int step = 0, flip = 0, left = 0, top = 0;
@@ -141,11 +144,12 @@ class Figures {
   static int signedX(int x) { return x >= 352 ? x - 512 : x; }
   static int signedY(int y) { return (y > 224 ? y - 256 : y) - 1; }  // the first line of the picture is the 1
 
+  // The colours do not count: what he has in his hands comes with its own.
   static bool same(const Look& l, const ark_wide::Sprite* s, const uint16_t* video, unsigned base, unsigned base2) {
     const int n = (int)l.parts.size(), dx = s[0].x - l.parts[0].x, dy = s[0].y - l.parts[0].y;
     for (int i = 0; i < n; ++i) {
       const auto& p = l.parts[i];
-      if (s[i].big != p.big || s[i].hflip != p.hflip || s[i].vflip != p.vflip || s[i].palette != s[0].palette || ((s[i].x - p.x - dx) & 511) || ((s[i].y - p.y - dy) & 255)) return false;
+      if (s[i].big != p.big || s[i].hflip != p.hflip || s[i].vflip != p.vflip || ((s[i].x - p.x - dx) & 511) || ((s[i].y - p.y - dy) & 255)) return false;
     }
     for (int i = 0; i < n; ++i) {
       const unsigned at = (s[i].look >> 8 ? base2 : base) + (s[i].look & 255) * 16;

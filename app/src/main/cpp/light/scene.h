@@ -36,8 +36,9 @@ class Scene {
   std::vector<Window> windows;
   static constexpr size_t kLamps = 10, kWindows = 4;
 
-  /// [picture]: R, G, B and the tag. [times]: points of it for each one of the console. [cut]: nothing of before counts.
-  void look(const uint32_t* picture, int w, int h, int times, bool cut, const std::vector<Glow>& glows = {}, const std::vector<Fall>& falls = {}) {
+  struct Box { int left, top, right, bottom; };
+  /// [picture]: R, G, B and the tag. [whose], if it is known: for each point, 1 + which of [people] is there, or 0. [times]: points of it for each one of the console. [cut]: nothing of before counts.
+  void look(const uint32_t* picture, int w, int h, int times, bool cut, const std::vector<Glow>& glows = {}, const std::vector<Fall>& falls = {}, const uint8_t* whose = nullptr, const std::vector<Box>& people = {}) {
     width = std::min(w / times, kMostW);
     height = std::min(h / times, kMostH);
     const size_t n = (size_t)width * height;
@@ -61,7 +62,7 @@ class Scene {
         pale += r > 150 && g > 160 && b > 170;
       }
     }
-    shadows(falls);
+    shadows(falls, times == 1 && w == width ? whose : nullptr, people);
     lights(picture, w, times, cut, glows);
     if (seen * 5 < (long)n) return;  // a text or a black screen says nothing of the place
     const float l = light / (float)seen / 255;
@@ -167,11 +168,14 @@ class Scene {
   }
 
   // Everyone's shadow goes to the left and towards us, from the feet: the sun of the game comes from behind, at the right.
-  void shadows(const std::vector<Fall>& falls) {
+  // Two who touch have each their own: what is of nobody, as what is held, goes with the one it is over.
+  void shadows(const std::vector<Fall>& falls, const uint8_t* whose, const std::vector<Box>& people) {
     bodies_.clear();
-    for (int y0 = 0; y0 < height; ++y0) {
+    for (int known = whose ? 1 : 0; known >= 0; --known) for (int y0 = 0; y0 < height; ++y0) {
       for (int x0 = 0; x0 < width; ++x0) {
         if (actor_[(size_t)y0 * width + x0] != 1) continue;
+        const int who = whose ? whose[(size_t)y0 * width + x0] : 0;
+        if (known && !who) continue;
         body_.clear();
         body_.push_back({(int16_t)x0, (int16_t)y0});
         actor_[(size_t)y0 * width + x0] = 2;
@@ -183,12 +187,20 @@ class Scene {
             for (int dx = -1; dx <= 1; ++dx) {
               const int x = p.x + dx, y = p.y + dy;
               if (x < 0 || y < 0 || x >= width || y >= height || actor_[(size_t)y * width + x] != 1) continue;
+              if (who && !mine(whose[(size_t)y * width + x], who, x, y, people)) continue;
               actor_[(size_t)y * width + x] = 2;
               body_.push_back({(int16_t)x, (int16_t)y});
             }
           }
         }
         if (body_.size() < 70 || right - left > 130) continue;  // sparks and numbers; and what fills the picture
+        if (who && who <= (int)people.size()) {  // somebody before him hides his feet
+          const Box& b = people[who - 1];
+          const int last = std::min(b.bottom, height) - 1;
+          if (last > bottom && last - bottom < 16) {
+            for (int x = std::max(b.left, 0); x < std::min(b.right, width); ++x) if (const int o = whose[(size_t)last * width + x]; o && o != who) { bottom = last; break; }
+          }
+        }
         bodies_.push_back({left, right, bottom, body_});
       }
     }
@@ -229,6 +241,12 @@ class Scene {
         }
       }
     }
+  }
+
+  static bool mine(int other, int who, int x, int y, const std::vector<Box>& people) {
+    if (other) return other == who;
+    const Box& b = people[who - 1];
+    return x >= b.left - 6 && x < b.right + 6 && y >= b.top - 32 && y < b.bottom + 2;
   }
 
   void dark(int x, int y, int how) {

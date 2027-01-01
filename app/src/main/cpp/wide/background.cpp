@@ -99,6 +99,9 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       const int c = (int)(hoffset >> 3 & 31) - said->column, r = (int)(voffset >> 3 & 31) - said->row;
       if(c >= 0 && r >= 0 && c < said->columns && r < said->rows && (!said->plain || ark_wide::letter(tileNumber))) {
         apart = said->point + (r * 8 + (voffset & 7)) * ark_wide::Letters::kW + c * 8;
+      } else if(said->crumbs && ark_wide::letter(tileNumber)) {
+        x += 8;
+        continue;
       }
     }
     uint mirrorY = tileNumber & 0x8000 ? 7 : 0;

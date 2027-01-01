@@ -71,7 +71,7 @@ CORE(void, setMended)(JNIEnv*, jclass, jboolean on) { note(on ? "mended" : "not 
 CORE(void, setWindows)(JNIEnv*, jclass, jint kind, jint, jint, jint, jint, jint ink) { note("windows " + std::to_string(kind) + " " + std::to_string(ink)); }
 CORE(void, setFace)(JNIEnv* e, jclass, jbyteArray much, jintArray) { note("face " + std::to_string(e->GetArrayLength(much) > 0)); }
 CORE(void, setBoard)(JNIEnv* e, jclass, jintArray p) { note("board " + std::to_string(e->GetArrayLength(p))); }
-CORE(jint, signs)(JNIEnv*, jclass) { return g_state ? std::atoi(std::getenv("ARK_FAKE_SIGNS") ? std::getenv("ARK_FAKE_SIGNS") : "3") : 0; }
+CORE(jint, signs)(JNIEnv*, jclass) { return g_state ? std::atoi(std::getenv("ARK_FAKE_SIGNS") ? std::getenv("ARK_FAKE_SIGNS") : "19") : 0; }
 CORE(void, setWide)(JNIEnv*, jclass, jboolean on) { note(on ? "wide" : "narrow"); }
 CORE(jboolean, wide)(JNIEnv*, jclass) { return JNI_FALSE; }
 CORE(void, setFine)(JNIEnv*, jclass, jint n) { note("fine " + std::to_string(n)); }

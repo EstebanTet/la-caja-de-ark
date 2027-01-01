@@ -82,6 +82,14 @@ class BorderView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Before the game begins there is none. */
+    var off = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     private var scene: Pair<Border, Bitmap>? = null
 
     /** The game takes a moment to be read. */
@@ -116,7 +124,7 @@ class BorderView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, side * scale, height.toFloat(), shade)
         canvas.drawRect(width - side * scale, 0f, width.toFloat(), height.toFloat(), shade)
         val art = art
-        if (side < 8 || border == Border.BLACK) return
+        if (off || side < 8 || border == Border.BLACK) return
         val sides = border.file(side / MenuView.H > 0.32f)?.let(::read)
         canvas.scale(scale, scale)
         if (sides != null) {

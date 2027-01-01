@@ -3,6 +3,8 @@ package com.lacajadeark
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.util.LruCache
 
 /** Characters and monsters drawn by hand, in assets/drawn, by the number of their movements in the game. */
@@ -43,6 +45,15 @@ object Drawn {
             assets.open(file).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = part }) }
         }.getOrNull()?.also { kept.put("$part$file", it) }
     }
+
+    /** Ark standing, as he goes about: a piece of the sheet of his movements. */
+    fun standing(assets: AssetManager): Bitmap? = kept["standing"] ?: runCatching {
+        val (sheet, at) = "heroe/ark-1.webp" to Rect(1832, 127, 1832 + 65, 127 + 123)
+        @Suppress("DEPRECATION")
+        runCatching { assets.open(sheet).use { BitmapRegionDecoder.newInstance(it, false) }!!.run { decodeRegion(at, null).also { recycle() } } }.getOrNull()
+            // The whole sheet, where a piece of it cannot be read alone.
+            ?: assets.open(sheet).use(BitmapFactory::decodeStream)!!.let { all -> Bitmap.createBitmap(all, at.left, at.top, at.width(), at.height()).also { all.recycle() } }
+    }.getOrNull()?.also { it.setHasMipMap(true); kept.put("standing", it) }
 
     /** How much of the drawing is seen, 0 to 1, [ms] after it came: a while itself, and a while the game's own. */
     fun seen(ms: Long): Float {
