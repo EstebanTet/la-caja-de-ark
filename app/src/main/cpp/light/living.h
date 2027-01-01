@@ -1,5 +1,6 @@
 // What moves in a place without anybody walking: a weathercock, a mill, a river. The console does it in two ways: it
-// changes the drawing of some tiles, or it makes some colours go round. Here the place as it is in the cartridge
+// changes the drawing of some tiles, or it makes some colours go round. And some blocks are changed for others: a chest that
+// is opened, a wall that falls. Here the place as it is in the cartridge
 // (redrawn.h) follows what the console has now, so that each drawing finds its own and the water runs.
 #pragma once
 
@@ -7,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
 
 #include "redrawn.h"
 
@@ -18,8 +20,9 @@ class Living {
   static constexpr int kHalfWay = 4;   // pictures
   static constexpr float kRun = .19f;  // points of a river for each picture
 
-  /// The place as it is at this picture. [vram]: 32 KB at least; [colors]: the first 128.
-  std::shared_ptr<const Redrawn::Place> at(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors) {
+  /// The place as it is at this picture. [vram]: 32 KB at least; [colors]: the first 128; [ram]: 128 KB, where the game has
+  /// which block there is in each spot, or nothing.
+  std::shared_ptr<const Redrawn::Place> at(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors, const uint8_t* ram = nullptr) {
     if (!place || !place->any()) return now_ = nullptr, place;
     if (place != from_ || !now_) begin(place, colors);
     turn(colors);
@@ -34,6 +37,10 @@ class Living {
       std::memcpy(&now_->from.vram[t * 32], vram + t * 32, 32);
       for (int both = 0; both < 2; ++both) blocks[both].insert(blocks[both].end(), users_[both][t].begin(), users_[both][t].end());
     }
+    const size_t before[2] = {blocks[0].size(), blocks[1].size()};
+    if (ram) for (int l = 0; l < 2; ++l) others(l, ram + kWords[l], blocks);
+    std::set<int> swapped[2];  // these start again, whatever they were
+    if (ram) for (int both = 0; both < 2; ++both) swapped[both].insert(blocks[both].begin() + before[both], blocks[both].end());
     for (int both = 0; both < 2; ++both) {
       auto& b = blocks[both];
       std::sort(b.begin(), b.end());
@@ -44,12 +51,12 @@ class Living {
         const auto p = ark::drawLayers(m, i % m.w, i / m.w, 1, 1).rgba;
         for (int y = 0; y < 16; ++y) std::copy(&p[y * 16], &p[y * 16] + 16, &look.was[((size_t)(i / m.w) * 16 + y) * m.w * 16 + i % m.w * 16]);
         if (!look.colors.empty()) number(both, i);
-        if (look.cells[i] == Redrawn::kNowhere) continue;
+        if (look.cells[i] == Redrawn::kNowhere && !swapped[both].count(i)) continue;
         // The console may be half way from one drawing to the next: meanwhile, the one before. If it stays with one that
         // nobody has painted, it is the console's from then on, not now one way and now the other.
         const uint16_t cell = now_->cell(Redrawn::keys(p, 1, 1)[0]);
         if (cell != Redrawn::kNowhere) look.cells[i] = cell, unknown_[both].erase(i);
-        else unknown_[both].emplace(i, kHalfWay);
+        else if (look.cells[i] != Redrawn::kNowhere) unknown_[both].emplace(i, kHalfWay);
       }
       for (auto u = unknown_[both].begin(); u != unknown_[both].end();) {
         if (--u->second > 0) { ++u; continue; }
@@ -61,6 +68,43 @@ class Living {
   }
 
  private:
+  static constexpr int kWords[2] = {0xA000, 0xE000};
+
+  // The spots of a layer that have another block now: nine bits of each word, the others are the game's for who walks there. If they are many it is not this place.
+  void others(int layer, const uint8_t* words, std::vector<int> (&blocks)[2]) {
+    auto& mine = now_->from.words[layer];
+    const int w = now_->from.w[layer], h = now_->from.h[layer];
+    const size_t n = (size_t)w * h * 2;
+    if (!n || n > (layer ? 0x2000u : 0x4000u) || mine.size() < n) return;
+    std::vector<int> spots;
+    for (size_t i = 0; i < n; i += 2) if (mine[i] != words[i] || (mine[i + 1] ^ words[i + 1]) & 1) spots.push_back((int)(i / 2));
+    if (spots.size() * 16 > n) return;
+    for (const int i : spots) {
+      mine[i * 2] = words[i * 2], mine[i * 2 + 1] = words[i * 2 + 1];
+      const int x = i % w, y = i / w;
+      for (int both = layer; both < 2; ++both) {
+        if (x >= now_->w || y >= now_->h || now_->looks[both].cells.empty()) continue;
+        blocks[both].push_back(y * now_->w + x);
+        uses(both, y * now_->w + x);
+      }
+    }
+  }
+
+  // Which tiles a block has.
+  void uses(int both, int i) {
+    const auto m = Redrawn::layers(now_->from, both, now_->from.colors.data());
+    for (int l = 0; l <= both; ++l) {
+      const int w = l ? m.w2 : m.w, h = l ? m.h2 : m.h, x = i % m.w, y = i / m.w;
+      if (x >= w || y >= h || !m.words[l]) continue;
+      const uint8_t* at = m.words[l] + 2 * (y * w + x);
+      const uint8_t* four = m.blocks[l] + 8 * ((at[0] | at[1] << 8) & 0x1FF);
+      for (int q = 0; q < 4; ++q) {
+        auto& u = users_[both][(four[2 * q] | four[2 * q + 1] << 8) & 0x3FF];
+        if (u.empty() || u.back() != i) u.push_back(i);
+      }
+    }
+  }
+
   void begin(const std::shared_ptr<const Redrawn::Place>& place, const uint16_t* colors) {
     from_ = place;
     now_ = std::make_shared<Redrawn::Place>(*place);
@@ -72,19 +116,7 @@ class Living {
     for (int both = 0; both < 2; ++both) {
       for (auto& u : users_[both]) u.clear();
       unknown_[both].clear();
-      const auto m = Redrawn::layers(now_->from, both, now_->from.colors.data());
-      for (int i = 0; i < m.w * m.h; ++i) {
-        for (int l = 0; l <= both; ++l) {
-          const int w = l ? m.w2 : m.w, h = l ? m.h2 : m.h, x = i % m.w, y = i / m.w;
-          if (x >= w || y >= h || !m.words[l]) continue;
-          const uint8_t* at = m.words[l] + 2 * (y * w + x);
-          const uint8_t* four = m.blocks[l] + 8 * ((at[0] | at[1] << 8) & 0x1FF);
-          for (int q = 0; q < 4; ++q) {
-            auto& u = users_[both][(four[2 * q] | four[2 * q + 1] << 8) & 0x3FF];
-            if (u.empty() || u.back() != i) u.push_back(i);
-          }
-        }
-      }
+      for (int i = 0; i < now_->w * now_->h; ++i) uses(both, i);
     }
   }
 

@@ -52,8 +52,8 @@ class Painter {
   }
 
   /// Emulation thread, at every picture: the same place, with what moves in it as it is now.
-  std::shared_ptr<const Redrawn::Place> living(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors) {
-    return living_.at(place, vram, colors);
+  std::shared_ptr<const Redrawn::Place> living(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors, const uint8_t* ram = nullptr) {
+    return living_.at(place, vram, colors, ram);
   }
 
   /// Any thread. The blocks of a place (Redrawn::Place::sheet), 2048 x 2048.

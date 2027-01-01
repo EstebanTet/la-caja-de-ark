@@ -191,7 +191,7 @@ int main(int n, char** v) {
       auto at = painter.at(map, false, nothing.data());
       for (; !at; at = painter.at(map, false, nothing.data())) std::this_thread::sleep_for(std::chrono::milliseconds(2));
       // Lo que se mueve en el sitio: los 64 KB de los dibujos y los 128 primeros colores de la consola.
-      if (const std::string now = file(std::string(v[i]) + ".vivo"); now.size() >= 65792) at = painter.living(at, (const uint8_t*)now.data(), (const uint16_t*)&now[65536]);
+      if (const std::string now = file(std::string(v[i]) + ".vivo"); now.size() >= 65792) at = painter.living(at, (const uint8_t*)now.data(), (const uint16_t*)&now[65536], now.size() >= 65792 + 0x20000 ? (const uint8_t*)&now[65792] : nullptr);  // y los 128 KB de la memoria
       m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}, {left, top - 1}, {left, top + 1}}, last.get());
       last = m.dress;
       std::printf("mapa %x: %zu bloques, %s\n", map, at->blocks.size(), m.dress ? "se cambia" : "se queda");

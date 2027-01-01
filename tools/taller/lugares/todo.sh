@@ -9,5 +9,7 @@ python3 fondo.py todo fondo
 python3 cose.py fondo cosido
 python3 negro.py cosido final
 python3 peces.py final fin peceras.bin
-python3 empaca.py fin paq 82
+./cofres ../real/es.sfc > cofres.txt
+python3 cofre_abierto.py fin todos
+python3 empaca.py todos paq 82
 python3 crudo.py paq

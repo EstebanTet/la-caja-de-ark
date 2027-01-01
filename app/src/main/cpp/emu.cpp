@@ -1257,7 +1257,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       }
       if (ark_wide::veil.on && tags && times == 1 && !m.flat) m.haze = haze(picture.data(), line, height, side);
       if (g_painted && tags && times == 1 && !m.flat) {
-        const auto place = g_painter.living(g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram()), dsnes_vram(), dsnes_cgram());
+        const auto place = g_painter.living(g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram()), dsnes_vram(), dsnes_cgram(), dsnes_wram());
         // While the camera moves, the picture is of where it was. The console begins at its second line.
         static ark_light::Redrawn::From before{0, 0};
         const ark_light::Redrawn::From now{(int16_t)ark::Game(g_rom, dsnes_wram()).word(0x81E), (int)m.scrollY + 1};

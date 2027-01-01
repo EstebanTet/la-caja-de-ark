@@ -569,6 +569,22 @@ static void living(const char* file) {
   if (!same(*live.at(p, l.vram.data(), colors))) std::puts("living: it changes alone"), std::exit(1);
   if (live.at(p, vram.data(), colors)->looks[0].cells[block] != p->cell(its) || p->cell(its) == Redrawn::kNowhere) std::puts("living: the other drawing is not found"), std::exit(1);
   if (live.at(p, l.vram.data(), colors)->looks[0].was != p->looks[0].was) std::puts("living: it does not come back"), std::exit(1);
+  // A chest is opened: the game puts another block there. And with the blocks of another place, nothing is done.
+  std::vector<uint8_t> ram(0x20000);
+  std::copy(l.words[0].begin(), l.words[0].begin() + l.w[0] * l.h[0] * 2, &ram[0xA000]);
+  std::copy(l.words[1].begin(), l.words[1].begin() + std::min<size_t>(l.words[1].size(), (size_t)l.w[1] * l.h[1] * 2), &ram[0xE000]);
+  for (int i = 0; i < l.w[0] * l.h[0]; ++i) ram[0xA001 + i * 2] ^= 0x98;  // for who walks there
+  if (!same(*live.at(p, l.vram.data(), colors, ram.data()))) std::puts("living: the blocks are not where they are"), std::exit(1);
+  int spot = -1;
+  for (int i = 0; i < 32 * 32 && spot < 0; ++i) if (p->looks[0].cells[i] != Redrawn::kNowhere && k[i] != k[block]) spot = i;
+  ram[0xA000 + spot * 2] = l.words[0][block * 2], ram[0xA000 + spot * 2 + 1] = l.words[0][block * 2 + 1];
+  const auto shut = p->looks[0].cells[spot];
+  if (live.at(p, l.vram.data(), colors, ram.data())->looks[0].cells[spot] != p->cell(k[block]) || p->cell(k[block]) == shut) std::puts("living: the chest stays shut"), std::exit(1);
+  auto away = ram;
+  for (int i = 0; i < l.w[0] * l.h[0]; ++i) away[0xA000 + i * 2] ^= 1;
+  if (live.at(p, l.vram.data(), colors, away.data())->looks[0].cells[spot] != p->cell(k[block])) std::puts("living: it takes another place"), std::exit(1);
+  std::copy(l.words[0].begin(), l.words[0].begin() + l.w[0] * l.h[0] * 2, &ram[0xA000]);
+  if (!same(*live.at(p, l.vram.data(), colors, ram.data()))) std::puts("living: the chest does not shut"), std::exit(1);
   // Seven colours go round, another one flickers.
   for (int n = 0; n < 4; ++n) {
     std::rotate(colors + 49, colors + 55, colors + 56);

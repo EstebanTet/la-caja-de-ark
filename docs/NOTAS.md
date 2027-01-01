@@ -80,6 +80,9 @@ se mira si los dos dibujos suben y bajan a la vez (`misty`), y bloque a bloque s
 El juego dibuja con las paletas de los hechizos a mucha gente. `wide/line.cpp` solo marca como hechizo (y por tanto brilla) lo que se mezcla de
 verdad con lo de detrás; y a quien se ve a través de la arena, como gente.
 
+Qué bloque hay en cada sitio lo dice la memoria del juego (`$A000` y `$E000`, nueve bits de cada palabra): `light/living.h` lo sigue, y así un cofre
+que se abre (el bloque F0 pasa a F1, o a F9 si era otra cosa) cambia también. El abierto lo hace `cofre_abierto.py` con las piezas del cerrado.
+
 Los bloques se hacen en `tools/taller/lugares/` a partir de las láminas pintadas: cada lugar se cubre por baldosas de 8x8 con los
 trozos pintados más grandes que casen, girados o en otros colores (`mosaic.h`, `tint.h`, `hornea.cpp`); lo que nadie pintó se hace
 con pinceladas de lo que se le parece (`pinta.py`, `remata.py`); detrás de cada objeto va el mismo suelo que al lado

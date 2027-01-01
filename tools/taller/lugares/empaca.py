@@ -20,6 +20,7 @@ if __name__=='__main__':
     ex={}
     for k in range(4):
         for l in open('h/%d.mapas'%k): p=l.split();ex[int(p[0],16)]=[int(x) for x in p[1:] if int(x) in I]
+    for l in open('h/cofres.mapas'): p=l.split();m=int(p[0],16);ex[m]=list(dict.fromkeys(ex.get(m,[])+[int(x) for x in p[1:]]))
     with Pool(4) as p:
         U={m:(l,s) for m,l,s in p.map(usa,sorted(C),8)}
         S={m:set(U[m][1])|set(ex.get(m,[])) for m in U};order=[];done=set();left=set(S);cur=max(S,key=lambda m:len(S[m]))
