@@ -2,7 +2,7 @@ import json,struct,sys,os,numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 from concurrent.futures import ProcessPoolExecutor
-D='/home/user/la-caja-de-ark/app/src/main/assets/gente/'
+D='/home/user/la-caja-de-ark/privado/assets/gente/'
 M=3
 def limpia(r):
     m=np.minimum(r[...,0],r[...,2])-r[...,1]

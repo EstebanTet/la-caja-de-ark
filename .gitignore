@@ -21,3 +21,6 @@ local.properties
 # librashader, compilada con tools/build_librashader.sh
 app/src/main/jniLibs/
 __pycache__/
+
+# Lo que no es de esta aplicación y se queda en casa.
+/privado/

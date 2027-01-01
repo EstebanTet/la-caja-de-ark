@@ -25,7 +25,7 @@ def hace(t):
 if __name__=='__main__':
     os.makedirs('f',exist_ok=True);R=json.load(open('trozos.json'));L=[]
     for n,l in enumerate(open(os.environ['ARK']+'/tools/taller/laminas.txt')):
-        m,x,y,c=l.split();a=np.asarray(Image.open('/home/user/la-caja-de-ark/app/src/main/assets/mundo/%02d.webp'%(n+1)).convert('RGBA'));a.tofile('f/%03d-00.rgba'%(n+1));L.append('%s %s %s 32 32 %s f/%03d-00.rgba %s\n'%(m,x,y,c,n+1,'0'*1024))
+        m,x,y,c=l.split();a=np.asarray(Image.open('/home/user/la-caja-de-ark/privado/assets/mundo/%02d.webp'%(n+1)).convert('RGBA'));a.tofile('f/%03d-00.rgba'%(n+1));L.append('%s %s %s 32 32 %s f/%03d-00.rgba %s\n'%(m,x,y,c,n+1,'0'*1024))
     with ProcessPoolExecutor(4) as E: S=list(E.map(hace,R,chunksize=8))
     # las del mundo, de una pieza
     for n in range(9,20):

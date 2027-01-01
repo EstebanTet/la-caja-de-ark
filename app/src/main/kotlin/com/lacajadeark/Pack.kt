@@ -9,7 +9,7 @@ import java.util.zip.ZipInputStream
 
 /**
  * The drawings made again. They come inside of the app or, in the clean one, in a zip apart that the player brings
- * (tools/pack.py), which stays in [home]. Without them everything is as in the game.
+ * (see MARK and NAME), which stays in [home]. Without them everything is as in the game.
  */
 object Pack {
     private const val MARK = "la-caja-de-ark.txt"

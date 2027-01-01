@@ -1,4 +1,4 @@
-# De las láminas repintadas a app/src/main/assets/mundo: $TALLER es la carpeta de trabajo (con real/es.sfc y una copia de estos
+# De las láminas repintadas a privado/assets/mundo: $TALLER es la carpeta de trabajo (con real/es.sfc y una copia de estos
 # guiones en lugares/) y $ARK la del repositorio. Antes, una vez: prepara.py, limpia.py, mueve.py, largo.py, otra.py, dosvistas, decide.py y giros.py.
 set -e
 : "${TALLER:?carpeta de trabajo, fuera del repositorio}"; cd "$TALLER/lugares"

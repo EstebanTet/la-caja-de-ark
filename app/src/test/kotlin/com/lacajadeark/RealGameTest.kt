@@ -45,7 +45,7 @@ class RealGameTest {
 
     /** Every piece of the museum has its picture and its movements, and what is told of it fits, in both languages and all shapes. */
     private fun Art.dress() {
-        fun drawing(name: String) = android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name")
+        fun drawing(name: String) = listOf("src/main", "../privado").firstNotNullOfOrNull { android.graphics.BitmapFactory.decodeFile("$it/assets/ark/$name") }
         dress(Lettering.KRISTA, org.robolectric.RuntimeEnvironment.getApplication().assets)
         title = drawing("titulo.webp")
         studio = drawing("quintet.webp")

@@ -603,7 +603,7 @@ static void living(const char* file) {
 // Ark among the sprites: each of his drawings as the game would put it, both ways, with somebody before him in the list.
 static void finding(const char* file) {
   using ark_light::Figures;
-  std::ifstream f(file, std::ios::binary), l("../../assets/heroe/ark.bin", std::ios::binary), m("app/src/main/assets/heroe/ark.bin", std::ios::binary), n("../assets/heroe/ark.bin", std::ios::binary);
+  std::ifstream f(file, std::ios::binary), l("../../../../../privado/assets/heroe/ark.bin", std::ios::binary), m("privado/assets/heroe/ark.bin", std::ios::binary), n("../assets/heroe/ark.bin", std::ios::binary);
   const ark::Bytes data((std::istreambuf_iterator<char>(f)), {});
   std::istream& from = l ? (std::istream&)l : m ? (std::istream&)m : (std::istream&)n;
   const std::vector<uint8_t> list((std::istreambuf_iterator<char>(from)), {});
@@ -645,7 +645,7 @@ static void finding(const char* file) {
 
 // The others: each drawing as the game would put it, both ways, whole and with a part out of the picture, behind somebody else.
 static void crowding(const char* file) {
-  std::ifstream f(file, std::ios::binary), l("../../assets/gente/gente.bin", std::ios::binary), m("app/src/main/assets/gente/gente.bin", std::ios::binary), n("../assets/gente/gente.bin", std::ios::binary);
+  std::ifstream f(file, std::ios::binary), l("../../../../../privado/assets/gente/gente.bin", std::ios::binary), m("privado/assets/gente/gente.bin", std::ios::binary), n("../assets/gente/gente.bin", std::ios::binary);
   const ark::Bytes data((std::istreambuf_iterator<char>(f)), {});
   std::istream& from = l ? (std::istream&)l : m ? (std::istream&)m : (std::istream&)n;
   const std::vector<uint8_t> list((std::istreambuf_iterator<char>(from)), {});

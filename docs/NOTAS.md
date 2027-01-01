@@ -104,11 +104,9 @@ Los pasos de cada personaje siguen siendo los del juego: lo que gana suavidad es
 El juego corre a 1, 2, 1, 2 puntos por imagen, y cuando es todo el lugar lo que se mueve, tiembla. Por eso cada cosa se dibuja en la media de sus dos últimas posiciones (`Light::back`, con lo que anduvo en la imagen anterior: `groundWas`, `wx`, `wy`): sale 1,5 constante a cambio de 10 ms.
 Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire libre suele ser el segundo, y el primero, nubes o burbujas que van a su aire.
 
-## El pack gráfico
+## Dibujos aparte
 
-Lo redibujado sobre el juego puede ir aparte. `tools/pack.txt` dice qué es; `tools/pack.py <zip>` lo empaqueta y `tools/apk.sh <apk> -Plimpio` hace la aplicación sin ello y con otro icono (`app/src/limpio`).
-La limpia lo carga en «Opciones», «Pack gráfico» (`Pack.kt`): queda en `no_backup/pack`, entero o nada, y solo entra lo que tiene nombre conocido. Si lo que hay en los archivos cambia de forma, sube `Pack.FORMAT` y el número de `pack.py`.
-`RealGameTest.drawingsApart`, con `-Plimpio` y `ARK_PACK=<zip>`, prueba la limpia sin el pack y con él.
+Los dibujos de `heroe/`, `gente/`, `mundo/`, `intro/`, `drawn/` e `icons/` no están en este repositorio: sin ellos la aplicación enseña los del juego, aumentados. Quien tenga un pack gráfico puede cargarlo (`Pack.kt`).
 
 ## Pantalla ancha
 

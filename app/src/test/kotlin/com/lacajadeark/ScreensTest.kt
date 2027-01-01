@@ -71,7 +71,7 @@ class ScreensTest {
 
     /** What is ours, as GameActivity gives it. */
     private fun Art.dress() {
-        fun drawing(name: String) = ours.getOrPut(name) { android.graphics.BitmapFactory.decodeFile("src/main/assets/ark/$name") }
+        fun drawing(name: String) = ours.getOrPut(name) { listOf("src/main", "../privado").firstNotNullOfOrNull { android.graphics.BitmapFactory.decodeFile("$it/assets/ark/$name") } }
         title = drawing("titulo.webp")
         studio = drawing("quintet.webp")
         backdrop = drawing("fondo.webp")
