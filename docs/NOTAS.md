@@ -250,3 +250,7 @@ La luz de las ventanas es lo que la imagen tiene de más sobre el suelo redibuja
 `gente.bin` lleva al final, tras `SUE1`, los que no son de ningún personaje: monedas, cristales, explosiones, el libro de la mesa de Ark. La consola los tiene siempre cargados, así que no se sacan del cartucho: cada pieza va con la huella de su dibujo (`Crowd::mix`), y la paleta, con su sitio en cada cartucho. Cuentan como el actor `Actors::kSets`.
 
 El sedal del pescador (255) es un trazo aparte sobre el mismo cuerpo en todas las posturas.
+
+## La pecera
+
+Lo que hay en las mesas de muchas casas no es una bola de cristal: es una pecera con dos peces, y el juego tiene once dibujos con ellos dando vueltas. Cada uno tiene su hueco en la lámina 01 y `tools/taller/pecera.py` pinta en él el agua y los dos peces, donde y como los tiene el juego. Los cambia `light/living.h`.
