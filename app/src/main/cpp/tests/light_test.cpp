@@ -29,6 +29,16 @@ static void shadows() {
   assert(!at(35, 29, 1) && !at(35, 29, 3) && at(35, 42, 3) == 255 && at(29, 44, 1) > 100);
   s.look(p.data(), w, h, 1, true, {}, {{5, 41, 8, 0, 0}});  // it is of somebody else
   assert(at(35, 29, 3) == 255);
+  // Somebody goes by below somebody else, and what falls is of the one below: the other keeps its shadow.
+  {
+    auto two = std::vector<uint32_t>((size_t)w * h, dot(120, 160, 70, kGround));
+    for (int y = 4; y < 20; ++y) for (int x = 30; x < 40; ++x) two[(size_t)y * w + x] = dot(200, 40, 40, kActor);
+    for (int y = 24; y < 40; ++y) for (int x = 30; x < 40; ++x) two[(size_t)y * w + x] = dot(40, 40, 200, kActor);
+    Scene t;
+    t.look(two.data(), w, h, 1, true, {}, {{35, 40, 8, 0, 0}});
+    const auto foot = [&](int x, int y) { return (int)t.mask[((size_t)y * w + x) * 4 + 3]; };
+    assert(foot(35, 19) == 255);
+  }
   // Without a cut the light changes little by little; a black room is not the open air.
   for (auto& c : p) if ((c >> 24) == kGround) c = dot(8, 8, 16, kGround);
   const float day = s.day;

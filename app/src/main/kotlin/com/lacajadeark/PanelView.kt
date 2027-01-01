@@ -369,12 +369,17 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         spots += Spot(RectF(x0, y0, x1, y1), act = act)
     }
 
+    /** Before the game: the sky of the cover goes on here, with the world below; only the name while there is no globe yet. */
     private fun waiting(c: Canvas, art: Art) {
-        hall(c, art)
-        val top = Math.round(h / 2 - 65).toFloat()
-        art.parchment(c, w / 2 - 130, top, w / 2 + 130, top + 130)
-        art.centred(c, TITLE, w / 2, top + 28, Art.Ink.BROWN)
-        art.lines(Texts(Say.WAITING), 200f).forEachIndexed { i, line -> art.centred(c, line, w / 2, top + 52 + 18 * i, Art.Ink.BROWN) }
+        val ms = SystemClock.uptimeMillis()
+        c.save()
+        c.translate(-side, 0f)
+        val wide = w + 2 * side
+        Cover.sky(c, wide, h, ms)
+        val name = minOf(300f, w * .8f)
+        art.cover?.below(c, wide, h, ms) ?: art.title(c, (wide - name) / 2, h / 2 - name * .174f, name)
+        c.restore()
+        postInvalidateDelayed(33)
     }
 
     private fun header(c: Canvas, art: Art, s: State) {

@@ -43,6 +43,7 @@ class Light {
     if (t == 1) {
       enlarge(source_, twice_, layer_, drawn_);
       if (m.dress) dress(*m.dress);
+      if (m.haze && m.haze->points.size() == (size_t)w * h) load(haze_, w, h, m.haze->points.data());
       guises(m.guises);
     } else {
       pass(drawn_, kAsItIsAt, {&source_});
@@ -60,6 +61,17 @@ class Light {
         }
       }
       picture = withHim_.data();
+    }
+    if (m.haze && t == 1 && m.haze->points.size() == (size_t)w * h) {  // and so is what is seen through
+      if (picture != withHim_.data()) withHim_.assign(picture, picture + (size_t)w * h), picture = withHim_.data();
+      for (size_t i = 0; i < withHim_.size(); ++i) {
+        uint32_t& c = withHim_[i];
+        const uint32_t a = m.haze->points[i], tag = c >> 24 & 15;
+        if (!(a & 0xffffff) || (tag != 1 && tag != 2 && tag != 7)) continue;
+        uint32_t to = c & 0xff000000;
+        for (int k = 0; k < 24; k += 8) to |= (uint32_t)std::min(std::max((int)(c >> k & 255) * (int)(a >> 24) / 255 + (m.haze->less ? -1 : 1) * (int)(a >> k & 255), 0), 255) << k;
+        c = to;
+      }
     }
     scene_.look(picture, w, h, t, m.cut, m.glows, m.falls);
     if (!light || m.flat) return;
@@ -159,14 +171,19 @@ class Light {
     const Target* see = &drawn_;
     float gone[2][2];
     for (int b = 0; b < 2; ++b) for (int c = 0; c < 2; ++c) gone[b][c] = back(m.ground[b][c], m.groundWas[b][c]);
-    const bool between = left_ > 0 || even_;
-    way(between);
+    const Haze* const veil = m.haze && times_ == 1 && m.haze->points.size() == (size_t)w_ * h_ ? m.haze.get() : nullptr;
+    const bool goes = left_ > 0 || even_, between = goes || veil;
+    way(goes);
     if (between) {
       const GLuint p = program_[kBetweenAt];
       use(p, between_);
       bind(0, drawn_.tex[0], p, "now");
       bind(1, before_.tex[0], p, "before");
       bind(2, flow_.tex[0], p, "flow");
+      bind(3, haze_.tex[0], p, "haze");
+      glUniform1i(where(p, "walked"), m.floor);
+      if (veil) glUniform3f(where(p, "veil"), veil->off[0] - back(veil->v[0], veil->w0[0]) - gone[m.floor][0], veil->off[1] - back(veil->v[1], veil->w0[1]) - gone[m.floor][1], veil->less ? -1.f : 1.f);
+      else glUniform3f(where(p, "veil"), 0, 0, 0);
       glUniform4f(where(p, "ground"), gone[0][0] * 4, gone[0][1] * 4, gone[1][0] * 4, gone[1][1] * 4);
       glUniform4f(where(p, "rest"), (m.ground[0][0] - gone[0][0]) * 4, (m.ground[0][1] - gone[0][1]) * 4, (m.ground[1][0] - gone[1][0]) * 4, (m.ground[1][1] - gone[1][1]) * 4);
       triangle();
@@ -282,7 +299,7 @@ class Light {
     std::vector<Target*> most = {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
-            &dressed_, &cells_, &more_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
+            &dressed_, &cells_, &more_, &haze_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
             &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1]};
     for (Target& t : guise_) most.push_back(&t);
     for (Target& t : seen_) most.push_back(&t);
@@ -333,6 +350,7 @@ class Light {
     static const char* const kNames[4] = {"s0", "s1", "s2", "s3"};
     for (int i = 0; i < 4; ++i) bind(4 + i, slot[i] < 0 ? 0 : sheet_[slot[i]].tex[0], p, kNames[i]);
     glUniform3f(where(p, "gain"), d.gain[0], d.gain[1], d.gain[2]);
+    glUniform1f(where(p, "ran"), d.ran);
     triangle();
     std::swap(drawn_, dressed_);
   }
@@ -498,6 +516,7 @@ class Light {
       make(dressed_, w * 4, h * 4, false, true);
       make(cells_, w, h, false, false);
       make(more_, w, h, false, true);
+      make(haze_, w, h, false, true);
     }
     make(drawn_, w * k, h * k, false, true);
     make(before_, w * k, h * k, false, true);
@@ -732,7 +751,7 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target dressed_, cells_, more_, sheet_[4], marks_[4], hits_[2];
+  Target dressed_, cells_, more_, haze_, sheet_[4], marks_[4], hits_[2];
   static constexpr int kGuises = 12, kDressers = 24;  // sheets, and who can be seen at once
   Target guise_[kGuises], seen_[kDressers], how_[kDressers];
   std::shared_ptr<const Over> hitsAre_[2];

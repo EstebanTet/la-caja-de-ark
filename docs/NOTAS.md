@@ -237,3 +237,10 @@ La luz de las ventanas es lo que la imagen tiene de más sobre el suelo redibuja
 ## Nombres enteros y láminas repetidas (0.22.3)
 - El juego guarda los nombres de los sitios en ocho letras, y corta algunos. `Rom::whole` los da enteros (`wholeNames`, con el texto corregido); `cutPlace()` es el del juego, que es el que se busca en los sprites. En el rótulo cada letra sigue el camino de la primera con cuatro imágenes de retraso, así que las que el juego no tiene se colocan con su rastro (`Caption::ago`).
 - Las quince figuras repetidas vienen a once puntos por cada uno del juego y con solo dos de separación: el margen al recortar es de uno.
+
+## Lo que se mueve en el suelo, y a qué ritmo (0.22.4)
+- `light/living.h` sigue la memoria de vídeo de la consola: cuando el juego cambia las baldosas de un sitio (la veleta, el molino, la bola de cristal) busca el bloque redibujado que toca; si lo que hay no está dibujado espera cuatro imágenes, porque puede estar a medio copiar. Los colores que giran (el agua) los aprende solo y los recuerda por mapa: el agua redibujada corre, no parpadea.
+- El fondo que se ve a través del suelo (burbujas, sombra de las casas) va a su paso. `ark_wide::Veil` da aparte el suelo sin él y lo que añade, y `kBetween` los mueve por separado. Antes iban pegados y temblaban.
+- Cerca de los bordes la cámara ancha se para antes que la del juego: lo que se mueve el suelo se cuenta con ese margen (`pan` en `wide.cpp`).
+- `light/pace.h`: `Clock` reparte las imágenes a la misma distancia, lleguen cuando lleguen; `Beats` dice en qué latidos de la pantalla se dibuja (todos, o uno de cada dos si no da tiempo). `shader_output.cpp` los pide a `AChoreographer` y guarda hasta tres imágenes en fila.
+- Hay quien lleva las manos con otra paleta que el cuerpo (255, 256, 302, 303, 323, 324, 428, 429): en `crowd.h` se compara la paleta de cada pieza con la de las demás, no que sean todas iguales; `Found.palette` es la del cuerpo.

@@ -399,6 +399,8 @@ void alone() {
   }
 }
 
+bool veiled = false;
+int apartFor = 0;  // pictures still to come in which the veil is apart
 bool shaded = false;
 
 // They are the first sprites, one after another, and they come down from the right until each one is in its place.
@@ -486,12 +488,16 @@ void hit(bool big) {
 
 void counts(bool apart) { counted = apart; }
 void shades(bool apart) { shaded = quills = apart; }
+void veils(bool apart) { veiled = apart; }
 void headings(Heading::Reads r) { reads = r; }
 
 bool letter(unsigned tile) {
   tile &= 0x3FF;
   return (tile >= 0x60 && tile <= 0x1C7) || tile == 0x2B || tile == 0x2C || tile == 0x3B || tile == 0x3C;
 }
+
+Veil veil;
+int over = -1;
 
 Hero heroes[kHeroes];
 Hero& hero = heroes[0];
@@ -569,10 +575,10 @@ void begin(bool big) {
   hit(big);
   name();
   look(big);
+  over = veiled && apartFor && !big && SuperFamicom::ppufast.io.bgMode == 1 ? !(SuperFamicom::cpu.wram[0x86A] >> 7) : -1;
 }
 
 Motion motion;
-
 namespace {
 
 struct Piece {
@@ -607,6 +613,41 @@ bool solid(const Piece& q, int x, int y) {
 
 int clear(int v) { return v < 0 ? -v : v; }
 
+/// How far the veil has gone over the ground. The bubbles go one point every three pictures: they are seen to glide, always
+/// near where they are. What goes faster, or is still on the screen while the ground goes, is where it is.
+void drift(const Motion& m) {
+  static float speed[2];
+  static int fast = 0;
+  Veil& v = veil;
+  v.on = false;
+  if (!m.known) {
+    apartFor = fast = 0;
+    for (int c = 0; c < 2; ++c) speed[c] = v.off[c] = v.v[c] = v.w[c] = 0;
+    return;
+  }
+  const int gone[2] = {m.ground[!m.floor][0] - m.ground[m.floor][0], m.ground[!m.floor][1] - m.ground[m.floor][1]};
+  if (gone[0] || gone[1]) apartFor = 250;
+  else if (apartFor) --apartFor;
+  if (clear(gone[0]) > 1 || clear(gone[1]) > 1) fast = 50;
+  else if (fast) --fast;
+  for (int c = 0; c < 2; ++c) {
+    const float was = v.off[c];
+    v.off[c] -= gone[c];
+    speed[c] += (gone[c] - speed[c]) * .08f;
+    v.off[c] = fast ? v.off[c] * .8f : v.off[c] + speed[c] - (v.off[c] + speed[c]) * .06f;
+    if (clear((int)v.off[c]) > 4) v.off[c] = 0;
+    if (std::abs(v.off[c]) < .001f) v.off[c] = 0;
+    v.w[c] = v.v[c];
+    v.v[c] = v.off[c] - was + gone[c];
+  }
+  if (over < 0) return;
+  v.less = SuperFamicom::ppufast.lines[112].io.col.mathMode;
+  for (int y = 0; y < 224 && !v.on; ++y) {
+    if (!v.row[y]) continue;
+    for (int x = 0; x < kView; ++x) if (v.bare[y][x] >> 24) { v.on = true; break; }
+  }
+}
+
 }  // namespace
 
 void follow() {
@@ -620,7 +661,11 @@ void follow() {
   Motion& m = motion;
   m.width = now.margin ? kView : 256;
   const bool flat = io.bgMode != 7 && !io.displayDisable;
+  // Where the wide picture begins, from the 256 columns: it stops at the edge of the place before the game does, and from
+  // there on it is this that moves. All is followed as it is seen.
+  const int pan = now.crop - now.margin;
   int next[2][2] = {{(int)io.bg1.hoffset, (int)io.bg1.voffset}, {(int)io.bg2.hoffset, (int)io.bg2.voffset}};
+  next[0][0] += pan, next[1][0] += pan;
   m.floor = SuperFamicom::cpu.wram[0x86A] >> 7;
   ++turn;
   const bool knew = m.known;
@@ -633,6 +678,7 @@ void follow() {
       if (clear(m.ground[b][c]) > 24) b != m.floor ? m.ground[b][c] = 0 : m.known = false;
     }
   }
+  drift(m);
   const int *floor = m.ground[m.floor], *floorWas = m.groundWas[m.floor];
   placeBefore = flat ? place : -1;
   hdBefore = wide;
@@ -640,7 +686,7 @@ void follow() {
   static const uint8_t kH[2][8] = {{8, 8, 8, 16, 16, 32, 32, 32}, {16, 32, 64, 32, 64, 64, 64, 32}};
   int group = -1, his = -1;  // the group that is Ark
   Hero& h = hero;
-  const int gonX = h.found.standsX - stoodX, gonY = h.found.standsY - stoodY;
+  const int gonX = h.found.standsX - pan - stoodX, gonY = h.found.standsY - stoodY;
   const bool sure = h.known && stood && clear(gonX) <= kFar && clear(gonY) <= kFar;
   h.moves = sure && m.known;
   h.vx = gonX, h.vy = gonY;
@@ -656,11 +702,11 @@ void follow() {
   h.wx = his0.x, h.wy = his0.y;
   if (h.moves) wentHe = {turn, gonX, gonY};
   stood = h.known;
-  stoodX = h.found.standsX, stoodY = h.found.standsY;
+  stoodX = h.found.standsX - pan, stoodY = h.found.standsY;
   for (int n = now.overlay; n < 128; ++n) {
     const auto& o = p.objects[n];
     Piece q;
-    q.x = o.x >= 352 ? (int)o.x - 512 : (int)o.x;
+    q.x = (o.x >= 352 ? (int)o.x - 512 : (int)o.x) - pan;
     q.y = (o.y > 224 ? (int)o.y - 256 : (int)o.y) - 1;  // the first line of the picture is the 1
     q.w = kW[o.size][io.obj.baseSize];
     q.h = kH[o.size][io.obj.baseSize];
@@ -687,7 +733,7 @@ void follow() {
   // Each group goes where most of its pieces say, if they are drawn as they were. When the actor has changed its posture they
   // say nothing, and it goes as the game says that it has walked. What belongs to nobody, like a spear, goes with who has it
   // beside; and what is new, with the ground.
-  const int scrollX = signed16(0x81E), scrollY = signed16(0x822);
+  const int scrollX = signed16(0x81E) + pan, scrollY = signed16(0x822);
   struct Group {
     int from, to, left, top, right, bottom, vx, vy;
     bool sure;
@@ -759,13 +805,12 @@ void follow() {
   }
   for (int i = 0; i < count && falls.count; ++i) for (int k = 0; k < falls.count; ++k) if (falls.all[k].sprite == pieces[i].number) falls.all[k].vx = moved[i][0], falls.all[k].vy = moved[i][1], falls.all[k].wx = moved[i][2], falls.all[k].wy = moved[i][3];
   for (int i = 0; i < count && hits.count; ++i) for (int k = 0; k < hits.count; ++k) if (hits.all[k].sprite == pieces[i].number) hits.all[k].vx = moved[i][0], hits.all[k].vy = moved[i][1], hits.all[k].wx = moved[i][2], hits.all[k].wy = moved[i][3];
-  const int first = now.margin ? now.margin - now.crop : 0;
   for (int i = count - 1; i >= 0; --i) {
     const Piece& q = pieces[i];
     if (owner[q.number]) continue;  // who draws him says where
     for (int y = std::max(q.y, 0); y < std::min(q.y + q.h, 224); ++y) {
-      for (int x = std::max(q.x + first, 0); x < std::min(q.x + first + q.w, m.width); ++x) {
-        if (!solid(q, x - first - q.x, y - q.y)) continue;
+      for (int x = std::max(q.x, 0); x < std::min(q.x + q.w, m.width); ++x) {
+        if (!solid(q, x - q.x, y - q.y)) continue;
         memcpy(m.actors[y * m.width + x], moved[i], 4);
       }
     }

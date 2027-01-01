@@ -29,11 +29,16 @@ class Redrawn {
   struct Look {
     std::vector<uint32_t> was;    // points
     std::vector<uint16_t> cells;  // sheet of [sheets] << 10 | row << 5 | column, for each block
+    std::vector<uint8_t> colors;  // the number of the colour of each point, once it is known that some turn (living.h)
   };
+  enum Turns : uint8_t { kStill, kTurns, kRuns };  // a colour: always the same, changing, or one of those of the water
   struct Place {
     int map = -1, w = 0, h = 0;  // in blocks
     std::vector<int> sheets;
     Look looks[2];
+    ark::Rom::Loaded from;  // what it is made of
+    Turns turns[128] = {};
+    float ran = 0;          // how far the water has gone, in points
     bool any() const { return !sheets.empty(); }
   };
 
@@ -58,11 +63,15 @@ class Redrawn {
     return out;
   }
 
+  static ark::Layers layers(const ark::Rom::Loaded& l, bool both, const uint32_t* colors) {
+    const bool two = both && l.w[1] && l.words[1].size() >= (size_t)l.w[1] * l.h[1] * 2;
+    return {l.vram.data(), {l.blocks[0].data(), l.blocks[1].data()}, {l.words[0].data(), two ? l.words[1].data() : nullptr},
+            l.w[0], l.h[0], two ? l.w[1] : 0, two ? l.h[1] : 0, colors, true};
+  }
+
   static bool draw(const ark::Rom::Loaded& l, bool both, Place& to) {
     if (!l.w[0] || !l.h[0] || !l.floor.empty() || l.words[0].size() < (size_t)l.w[0] * l.h[0] * 2) return false;
-    const bool two = both && l.w[1] && l.words[1].size() >= (size_t)l.w[1] * l.h[1] * 2;
-    const ark::Layers m{l.vram.data(), {l.blocks[0].data(), l.blocks[1].data()}, {l.words[0].data(), two ? l.words[1].data() : nullptr},
-                        l.w[0], l.h[0], two ? l.w[1] : 0, two ? l.h[1] : 0, l.colors.data(), true};
+    const ark::Layers m = layers(l, both, l.colors.data());
     to.w = m.w;
     to.h = m.h;
     to.looks[both].was = ark::drawLayers(m, 0, 0, m.w, m.h).rgba;
@@ -77,6 +86,13 @@ class Redrawn {
     sheets_.push_back(std::move(k));
   }
   bool empty() const { return sheets_.empty(); }
+
+  /// Where a block is painted, among the sheets of a place; kNowhere: it is not.
+  uint16_t cell(uint32_t key, const std::vector<int>& sheets) const {
+    const auto f = key ? where_.find(key) : where_.end();
+    if (f != where_.end()) for (const int at : f->second) for (size_t s = 0; s < sheets.size(); ++s) if (sheets[s] == at >> 10) return (uint16_t)(s << 10 | (at & 1023));
+    return kNowhere;
+  }
 
   /// Takes some hundredths of a second.
   std::shared_ptr<const Place> place(const ark::Rom& rom, int map, const std::function<bool(int)>& flag) const {
@@ -109,6 +125,7 @@ class Redrawn {
         if (s != p->sheets.end()) cells[i] = (uint16_t)((s - p->sheets.begin()) << 10 | (found[both][i] & 1023));
       }
     }
+    if (p->any()) p->from = l;
     return p;
   }
 
@@ -128,6 +145,7 @@ class Redrawn {
       }
     }
     const int wide = p.w * 16, high = p.h * 16;
+    const auto turns = [&](const Look& l, size_t point) { return l.colors.empty() ? kStill : p.turns[l.colors[point] & 127]; };
     // How bright the game shows the place now, each colour, and with which of its looks.
     float gain[2][3];
     float right[2] = {};
@@ -143,7 +161,7 @@ class Redrawn {
             const uint32_t c = picture[(size_t)y * w + x];
             if (px < 0 || py < 0 || px >= wide || py >= high || !ground(c)) continue;
             const uint32_t o = was[(size_t)py * wide + px];
-            if (!(o & 0xFFFFFF)) continue;
+            if (!(o & 0xFFFFFF) || turns(p.looks[both], (size_t)py * wide + px)) continue;
             ++all;
             const bool like = far(c, o, gain[both]) < 40;
             same += like;
@@ -167,6 +185,7 @@ class Redrawn {
     auto d = std::make_shared<Dress>();
     d->place = p.map;
     d->sheets = p.sheets;
+    d->ran = p.ran;
     std::copy(gain[look], gain[look] + 3, d->gain);
     d->cells.assign((size_t)w * h, 0);
     d->more.assign((size_t)w * h, 0x808080);
@@ -184,6 +203,7 @@ class Redrawn {
             if (!ground(c)) continue;
             ++all;
             const uint32_t o = was[(size_t)(top + y) * wide + left + x];
+            if (turns(p.looks[look], (size_t)(top + y) * wide + left + x)) continue;
             if (far(c, o, d->gain) < 48) continue;
             bool light = true;  // it is lighter all over: something that shines over it
             for (int k = 0; k < 3; ++k) light &= (int)(c >> 8 * k & 255) + 8 >= (o >> 8 * k & 255) * d->gain[k];
@@ -192,13 +212,16 @@ class Redrawn {
         }
         if (other * 8 > all) continue;
         some = true;
+        int runs = 0;
+        if (!p.looks[look].colors.empty()) for (int i = 0; i < 256; ++i) runs += turns(p.looks[look], ((size_t)by * 16 + (i >> 4)) * wide + bx * 16 + (i & 15)) == kRuns;
+        const uint32_t water = runs > 64 ? 128u << 24 : 0;
         for (int y = y0; y < y1; ++y) {
           for (int x = x0; x < x1; ++x) {
             const size_t i = (size_t)y * w + x;
             const int ix = (left + x) & 15, iy = (top + y) & 15;
-            d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | (uint32_t)(1 + (cell >> 10)) << 24;
+            d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | (uint32_t)(1 + (cell >> 10)) << 24 | water;
             const uint32_t c = picture[i], o = was[(size_t)(top + y) * wide + left + x];
-            if (!ground(c) || far(c, o, d->gain) < 24) continue;
+            if (!ground(c) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
             uint32_t more = 0;
             for (int k = 0; k < 3; ++k) more |= (uint32_t)std::min(std::max((int)std::lround((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k]) / 2 + 128, 0), 255) << 8 * k;
             d->more[i] = more;

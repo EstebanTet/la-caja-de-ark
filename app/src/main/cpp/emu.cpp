@@ -71,6 +71,7 @@ extern "C" const unsigned char* dsnes_wram();
 extern "C" unsigned dsnes_wram_size();
 extern "C" unsigned char* dsnes_wram_mut();
 extern "C" const unsigned char* dsnes_vram();
+extern "C" const unsigned short* dsnes_cgram();
 extern "C" int dsnes_screen_light();
 extern "C" unsigned char* dsnes_rom_mut();
 extern "C" unsigned dsnes_rom_size();
@@ -1042,6 +1043,30 @@ ark_light::Words words(unsigned columns, unsigned side) {
 }
 #endif
 
+#ifdef DSNES_SHADERS
+/// What is seen through over the ground, apart; and the ground of the picture, without it.
+std::shared_ptr<const ark_light::Haze> haze(uint32_t* picture, unsigned line, unsigned rows, unsigned side) {
+  const ark_wide::Veil& v = ark_wide::veil;
+  const auto turned = [](uint32_t c) { return (c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff); };
+  auto h = std::make_shared<ark_light::Haze>();
+  h->w = (int)line, h->h = (int)rows, h->less = v.less;
+  for (int c = 0; c < 2; ++c) h->off[c] = v.off[c], h->v[c] = v.v[c], h->w0[c] = v.w[c];
+  h->points.assign((size_t)line * rows, 0xff000000);
+  const unsigned wide = std::min<unsigned>(line - 2 * side, ark_wide::kView);
+  for (unsigned y = 0; y < rows && y < 224; ++y) {
+    if (!v.row[y]) continue;
+    for (unsigned x = 0; x < wide; ++x) {
+      const size_t i = (size_t)y * line + side + x;
+      const uint32_t tag = picture[i] >> 24 & 15;
+      if (v.bare[y][x] >> 24 && (tag == 1 || tag == 2 || tag == 7)) picture[i] = (picture[i] & 0xff000000) | turned(v.bare[y][x]);
+      else if (tag == 1 || tag == 2 || tag == 7) continue;  // the console does not mix it
+      h->points[i] = (v.adds[y][x] & 0xff000000) | turned(v.adds[y][x]);
+    }
+  }
+  return h;
+}
+#endif
+
 void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch) {
   if (g_theme) return;
   if (!data || g_skipOutput) return;  // duplicate or fast-forward frame: keep the last one
@@ -1155,8 +1180,9 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         }
         m.marks = seen ? over : nullptr;
       }
+      if (ark_wide::veil.on && tags && times == 1 && !m.flat) m.haze = haze(picture.data(), line, height, side);
       if (g_painted && tags && times == 1 && !m.flat) {
-        const auto place = g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram());
+        const auto place = g_painter.living(g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram()), dsnes_vram(), dsnes_cgram());
         // While the camera moves, the picture is of where it was. The console begins at its second line.
         static ark_light::Redrawn::From before{0, 0};
         const ark_light::Redrawn::From now{(int16_t)ark::Game(g_rom, dsnes_wram()).word(0x81E), (int)m.scrollY + 1};
@@ -1488,6 +1514,7 @@ void emuThread(std::string romPath) {
     g_dresser.service(g_rom);
     g_village.service(g_rom);
     ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
+    ark_wide::veils(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
 #endif
     serviceStateRequest();

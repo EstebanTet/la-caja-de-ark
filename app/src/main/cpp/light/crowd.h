@@ -72,6 +72,7 @@ class Crowd {
             q.x = (int16_t)(p[1 + flip] - f[at + flip]);
             q.y = (int16_t)(p[3] - f[at + 2]);
             q.big = p[0] != 0;
+            q.palette = look >> 9 & 7;
             q.turned = (uint8_t)(((look >> 14 & 1) ^ flip) | (look >> 15 & 1) << 1);
             q.tiles = kSeed;
             for (int t = 0; t < (q.big ? 4 : 1); ++t) {
@@ -82,6 +83,9 @@ class Crowd {
             l.left = i ? std::min<int>(l.left, q.x) : q.x;
             l.top = i ? std::min<int>(l.top, q.y) : q.y;
           }
+          int much[8] = {};
+          for (const Part& p : l.parts) much[p.palette] += p.big ? 4 : 1;
+          l.palette = (int)(std::max_element(much, much + 8) - much);
           const int n = (int)looks_.size();
           // It may begin by any of them: those before can be out of the picture.
           for (int i = 0; i < count; ++i) first_[key(l.parts[i])].push_back({n, i});
@@ -128,9 +132,9 @@ class Crowd {
       }
       int best = 0;
       const Look* is = nullptr;
+      int wears = 0;
       int dx = 0, dy = 0;
       float off = 0;
-      const uint16_t* const now16 = cgram + 128 + sprites[i].palette * 16;
       if (const auto f = first_.find(key(now[i])); f != first_.end()) {
         for (const auto& [n, part] : f->second) {
           const Look& l = looks_[n];
@@ -138,8 +142,9 @@ class Crowd {
           const int end = i < from ? from : 128, count = same(l, part, x, y, now, sprites, i, end, columns);
           if (!count || count < best) continue;
           // Some are the same but for what they wear, and each one has a drawing.
-          const float other = unlike(colors_[steps_[l.step].set].c, now16);
-          if (count > best || other < off) best = count, is = &l, dx = x, dy = y, off = other;
+          const int dress = (sprites[i].palette - l.parts[part].palette + l.palette) & 7;
+          const float other = unlike(colors_[steps_[l.step].set].c, cgram + 128 + dress * 16);
+          if (count > best || other < off) best = count, is = &l, dx = x, dy = y, off = other, wears = dress;
         }
       }
       if (!is) {
@@ -154,6 +159,7 @@ class Crowd {
       o.to = i + best;
       o.figure = s.figure;
       o.step = is->step;
+      o.palette = wears;
       o.standsX = dx;
       o.standsY = dy;
       o.mirrored = s.mirrored ^ is->flip;
@@ -172,11 +178,12 @@ class Crowd {
   struct Step { int set, at, figure, mirrored, x, y, wide; };
   struct Part {
     int16_t x = 0, y = 0;
-    uint8_t big = 0, turned = 0;
+    uint8_t big = 0, turned = 0, palette = 0;
     uint64_t tiles = 0;
   };
   struct Look {
     int step = 0, flip = 0, left = 0, top = 0;
+    int palette = 0;  // of most of him: somebody's hands are of another
     std::vector<Part> parts;
   };
 
@@ -189,7 +196,7 @@ class Crowd {
     int n = at;
     for (int i = 0; i < (int)l.parts.size(); ++i) {
       const Part& p = l.parts[i];
-      if (i >= part && n < end && now[n].big == p.big && now[n].turned == p.turned && now[n].tiles == p.tiles && now[n].x == p.x + dx && now[n].y == p.y + dy && sprites[n].palette == sprites[at].palette) {
+      if (i >= part && n < end && now[n].big == p.big && now[n].turned == p.turned && now[n].tiles == p.tiles && now[n].x == p.x + dx && now[n].y == p.y + dy && ((sprites[n].palette - p.palette - sprites[at].palette + l.parts[part].palette) & 7) == 0) {
         ++n;
         continue;
       }

@@ -24,6 +24,8 @@ class MenuView(context: Context) : View(context) {
     /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in four lines at most. */
     class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
         var index = 0
+        /** How far down its note is, when it is longer than the parchment. */
+        var down = 0f
     }
 
     var art: Art? = null
@@ -86,15 +88,27 @@ class MenuView(context: Context) : View(context) {
     fun update() {
         val page = pages.lastOrNull()
         rows = page?.rows?.invoke().orEmpty()
+        deepest = 0f  // until it is drawn
         if (page != null) page.index = page.index.coerceIn(0, maxOf(0, rows.size - 1))
         invalidate()
     }
 
     fun move(by: Int) {
         val page = pages.lastOrNull() ?: return
+        // A long note is read first, and then come the rows.
+        if (if (by > 0) page.down < deepest else page.index == 0 && page.down > 0) return read(page, page.down + by * 3 * LINE)
         if (rows.isEmpty()) return
         page.index = (page.index + by + rows.size) % rows.size
         page.onRow?.invoke(page.index)
+        invalidate()
+    }
+
+    /** How far down the note of the page goes. */
+    private var deepest = 0f
+    private var noted = RectF()
+
+    private fun read(page: Page, at: Float) {
+        page.down = at.coerceIn(0f, deepest)
         invalidate()
     }
 
@@ -133,6 +147,8 @@ class MenuView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         places.clear()
+        noted.setEmpty()
+        deepest = 0f
         val art = art ?: return
         scale = height / H
         val w = width / scale
@@ -246,8 +262,10 @@ class MenuView(context: Context) : View(context) {
         val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(5).let { it + List(5 - it.size) { "" } } }
         val note = told ?: if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
         val named = if (page.title.isEmpty()) 0f else 18f
-        val head = 26f + named + note.size * 16 + if (note.isEmpty()) 0 else 4
         val room = if (title) 188f else 232f
+        // The rows have their place always; a note that is too long for the rest is moved with the finger.
+        val lines = minOf(note.size, ((room - 26 - named - 4 - 28 - minOf(rows.size, 3) * ROW) / LINE).toInt())
+        val head = 26f + named + lines * LINE + if (note.isEmpty()) 0 else 4
         most = ((room - head - 26) / ROW).toInt()
         val shown = minOf(rows.size, most)
         val tall = maxOf(head + shown * ROW + 28, if (pictured) 160f else 0f)
@@ -263,7 +281,23 @@ class MenuView(context: Context) : View(context) {
         art.parchment(c, x0, y0, x0 + wide, y0 + tall)
         val listed = if (pictured) wide - 128 else wide
         art.centred(c, page.title, x0 + wide / 2, y0 + 25, Art.Ink.RED)
-        note.forEachIndexed { i, line -> art.centred(c, line, x0 + wide / 2, y0 + 26 + named + 16 * i, Art.Ink.BROWN) }
+        val y1 = y0 + 26 + named
+        if (lines == note.size) {
+            note.forEachIndexed { i, line -> art.centred(c, line, x0 + wide / 2, y1 + LINE * i, Art.Ink.BROWN) }
+        } else {
+            deepest = (note.size - lines) * LINE
+            page.down = page.down.coerceIn(0f, deepest)
+            noted.set(x0, y1, x0 + wide, y1 + lines * LINE)
+            c.save()
+            c.clipRect(noted)
+            note.forEachIndexed { i, line ->
+                val y = y1 + LINE * i - page.down
+                if (y > noted.top - LINE && y < noted.bottom) art.centred(c, line, x0 + wide / 2, y, Art.Ink.BROWN)
+            }
+            c.restore()
+            if (page.down > 0) arrow(c, art, x0 + wide - 24, noted.top + 2, up = true)
+            if (page.down < deepest) arrow(c, art, x0 + wide - 24, noted.bottom - 8, up = false)
+        }
         val first = (page.index - most / 2).coerceIn(0, maxOf(0, rows.size - most))
         for (n in 0 until shown) {
             val i = first + n
@@ -324,6 +358,8 @@ class MenuView(context: Context) : View(context) {
     private var touchedAt = 0f
     private var from = 0
     private var dragged = false
+    private var reading = false
+    private var readFrom = 0f
 
     private fun put(page: Page, i: Int) {
         if (i == page.index) return
@@ -345,14 +381,18 @@ class MenuView(context: Context) : View(context) {
                 touchedAt = y
                 from = page.index
                 dragged = false
+                reading = deepest > 0 && noted.contains(x, y)
+                readFrom = page.down
             }
-            MotionEvent.ACTION_MOVE -> {
+            MotionEvent.ACTION_MOVE -> if (reading) {
+                read(page, readFrom + touchedAt - y)
+            } else {
                 if (Math.abs(y - touchedAt) > ROW * .6f) dragged = true
                 if (dragged && rows.isNotEmpty()) {
                     if (rows.size > most) put(page, (from + Math.round((touchedAt - y) / ROW)).coerceIn(0, rows.size - 1)) else if (i >= 0) put(page, i)
                 }
             }
-            MotionEvent.ACTION_UP -> if (!dragged && touched in rows.indices && touched == i) {
+            MotionEvent.ACTION_UP -> if (!reading && !dragged && touched in rows.indices && touched == i) {
                 val shown = page.onRow == null || page.index == i
                 put(page, i)
                 if (shown) activate()
@@ -364,6 +404,7 @@ class MenuView(context: Context) : View(context) {
     companion object {
         const val H = 270f
         private const val ROW = 19f
+        private const val LINE = 16f
         private const val SMALL = .75f
         /** How wide the mark of the studio is. */
         private const val MARK = 92f

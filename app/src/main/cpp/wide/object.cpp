@@ -147,7 +147,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     auto& h = ark_wide::heroes[i];
     if(!h.on || row < h.top || row >= h.bottom) continue;
     const auto& his = ppu.objects[h.found.from];
-    const uint own = self.priority[his.priority & 3], base = 128 + (his.palette << 4);
+    const uint own = self.priority[his.priority & 3], base = 128 + ((h.found.palette < 0 ? his.palette : h.found.palette) << 4);
     const int margin = ppufast.widescreen(), first = margin ? margin - ark_wide::now.crop : 0;
     for(uint c : range(16)) h.colors[c] = luma[cgram[base + c]];
     for(int x : range(h.right - h.left)) {

@@ -351,7 +351,7 @@ auto PPU::Line::render(bool fieldID) -> void {
     auto& h = ark_wide::heroes[i];
     if(!h.on || row < h.top || row >= h.bottom) continue;
     const auto& his = ppufast.objects[h.found.from];
-    const uint8 source = his.palette < 4 ? Source::OBJ1 : Source::OBJ2, priority = io.obj.priority[his.priority & 3];
+    const uint8 source = (h.found.palette < 0 ? his.palette : h.found.palette) < 4 ? Source::OBJ1 : Source::OBJ2, priority = io.obj.priority[his.priority & 3];
     const int margin = ppufast.widescreen(), first = margin ? margin - ark_wide::now.crop : 0;
     for(int at = h.left; at < h.right; at++) {
       const uint is = h.seen[row][at];
@@ -383,6 +383,24 @@ auto PPU::Line::render(bool fieldID) -> void {
       if(much == 64) more = more >> 1 & 0x7f7f7f;
       h.seen[row][at] = more | 0xff000000;
       h.how[row][at] = much;
+    }
+  }
+
+  if(const int row = int(this->y) - 1; row >= 0 && row < 224) {  //ark_wide
+    auto& v = ark_wide::veil;
+    v.row[row] = ark_wide::over >= 0 && scale == 1 && !hires && io.col.blendMode;
+    if(v.row[row]) {
+      const int margin = ppufast.widescreen(), first = margin ? ark_wide::now.crop : 0, wide = margin ? ark_wide::kView : 256;
+      const uint8 veil = ark_wide::over ? Source::BG2 : Source::BG1, ground = ark_wide::over ? Source::BG1 : Source::BG2;
+      for(int at = 0; at < ark_wide::kView; at++) {
+        uint32 &bare = v.bare[row][at], &adds = v.adds[row][at];
+        bare = 0, adds = 0xff000000;
+        const int x = at + first;
+        if(at >= wide || !windowBelow[ppufast.winXadHd(x, true)]) continue;
+        const bool lit = windowAbove[ppufast.winXadHd(x, false)];
+        if(below[x].source == veil) adds = below[x].color & 0xffffff | (io.col.halve && lit ? 128 : 255) << 24;
+        if((above[x].source == ground || above[x].source == Source::COL) && !(above[x].color >> 24) && io.col.enable[above[x].source]) bare = (lit ? above[x].color & 0xffffff : 0) | 1 << 24;
+      }
     }
   }
 

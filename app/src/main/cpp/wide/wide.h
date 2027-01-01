@@ -51,6 +51,22 @@ struct Motion {
 };
 extern Motion motion;
 
+/// The background that is seen through over the ground (bubbles, clouds) goes at its own pace, and both are one in the
+/// picture. While they do not go together, here is what each point of the ground is without it, and what it adds.
+struct Veil {
+  bool on = false;    // there is one in this picture
+  bool less = false;  // it takes away
+  float off[2] = {}, v[2] = {}, w[2] = {};  // where it is to be seen, from where it is; and how far it has gone over the ground, and the picture before
+  bool row[224] = {};
+  uint32_t bare[224][kView];  // the colour of the ground, and 1 in the top byte if it is mixed
+  uint32_t adds[224][kView];  // and in the top byte how much there is of the ground under it: 255, or 128
+};
+extern Veil veil;
+/// Whether somebody draws them apart. Emulation thread.
+void veils(bool apart);
+/// Which background is it for the picture that is being drawn, 0 or 1; -1: there is none.
+extern int over;
+
 /// The window with what somebody says, apart from the picture so that it can be written smaller over it.
 struct Letters {
   static constexpr int kW = 240, kH = 224;
@@ -151,6 +167,7 @@ struct Sprite {
 struct Found {
   int from = 0, to = 0;  // his sprites
   int figure = 0, step = 0;
+  int palette = -1;  // his, if it is not that of the first of them
   bool mirrored = false;
   bool stays = false;  // nobody draws him: he stays in the picture
   int standsX = 0, standsY = 0;    // the point of him that all his drawings share, in points of the console: where he is, also in the air

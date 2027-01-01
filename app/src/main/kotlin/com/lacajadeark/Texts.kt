@@ -183,7 +183,7 @@ enum class Say(val es: String, val en: String) {
     CLOUD_NOT_OURS("Ese archivo no es de esta aplicación", "That file is not of this app"),
     CLOUD_NEWER("Esa partida es de una versión más nueva", "That game is from a newer version"),
     NEWS("Novedades", "What is new"),
-    NEWS_NOW("Armas, trajes, anillos y objetos tienen dibujos nuevos, y quince personajes también. El nombre de cada sitio, al llegar, sale entero y con la letra que hayas elegido. Al aire libre todo se mueve parejo, sin tirones, los árboles de Krysta ya no tienen un hueco negro y la aplicación tiene icono nuevo. La pantalla inferior es ahora la Caja por dentro: el mapa en el centro, una brújula que señala hacia dónde seguir y los objetos a mano en su página. Un botón para ir del juego original al remasterizado, arriba a la derecha en la pantalla inferior (y en Controles puedes darle uno del mando). Los diálogos corren sin cortarse en cada línea, la gente tiene mejor ropa y ojos, y la luz de las ventanas es suave.", "Weapons, armour, rings and things have new pictures, and so do fifteen characters. The name of each place, when you get there, comes whole and with the lettering you have chosen. Out of doors everything moves evenly, without jerks, the trees of Crysta have no black hole any more and the app has a new icon. The lower screen is now the inside of the Box: the map in the middle, a compass that points to where the story goes on and the things at hand in their page. A button to go from the original game to the remastered one, at the top right of the lower screen (and in Controls you can give it one of the pad). Dialogues run on without a break at each line, people have better clothes and eyes, and the light of the windows is soft."),
+    NEWS_NOW("Ojos y pelo rehechos en veinte personajes. La veleta, el molino y el agua se mueven con su dibujo nuevo. El mapa se desplaza más fluido y ya no tiembla en los bordes.", "New eyes and hair for twenty characters. The weathercock, the mill and the water move with their new pictures. The map glides, and no longer shakes at its edges."),
     GOT_IT("Vale", "OK"),
     SAVE_FILE("Partida del cartucho", "Cartridge save"),
     EXPORT("Sacar una copia (.srm)", "Export a copy (.srm)"),
@@ -365,7 +365,6 @@ enum class Say(val es: String, val en: String) {
     NO_WORLD("El mundo, cuando salgas a él", "The world, once you walk it"),
     NO_THINGS("No llevas nada", "You carry nothing"),
     NO_MAGIC("Aún no tienes magia", "You have no magic yet"),
-    WAITING("El mapa y tus cosas saldrán aquí al jugar.", "The map and your things show here as you play."),
     HOLD_REWIND("Mantén para retroceder", "Hold to rewind"),
 }
 

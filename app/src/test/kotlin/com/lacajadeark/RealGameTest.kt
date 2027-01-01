@@ -158,6 +158,16 @@ class RealGameTest {
             Texts.language = language
             val art = Art(Core, null, language == "es").apply { runner = activity.assets.open("ark/anda.webp").use(android.graphics.BitmapFactory::decodeStream); refine(); dress() }
             assertNotNull(art.cover)
+            for ((name, w, h) in listOf(Triple("thor", 1240, 1080), Triple("ancha", 1920, 1080), Triple("alta", 1080, 1920))) {
+                val panel = PanelView(activity, object : Game {
+                    override fun text() = ""
+                    override fun picture(name: String): Bitmap? = null
+                    override fun describe(thing: Int) = ""
+                }, { activity.filesDir.resolve(it) }, ScreensTest.Quiet).apply { this.art = art }
+                panel.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                panel.layout(0, 0, w, h)
+                save(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { panel.draw(Canvas(it)) }, "abajo-$language-$name.png")
+            }
             for ((name, w, h) in listOf(Triple("thor", 1920, 1080), Triple("movil", 2400, 1080), Triple("4x3", 1440, 1080), Triple("cuadrado", 1240, 1080))) {
                 val pad = TouchPad(activity, { _, _ -> }, {}).apply { this.art = art; inMenu = true }
                 val view = MenuView(activity).apply { this.art = art; start = true; version = "v0.11.0"; if (name == "movil") aside = { pad.layout.side } }

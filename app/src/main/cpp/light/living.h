@@ -1,0 +1,150 @@
+// What moves in a place without anybody walking: a weathercock, a mill, a river. The console does it in two ways: it
+// changes the drawing of some tiles, or it makes some colours go round. Here the place as it is in the cartridge
+// (redrawn.h) follows what the console has now, so that each drawing finds its own and the water runs.
+#pragma once
+
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <map>
+
+#include "redrawn.h"
+
+namespace ark_light {
+
+class Living {
+ public:
+  static constexpr int kTiles = 1024;
+  static constexpr int kHalfWay = 4;   // pictures
+  static constexpr float kRun = .19f;  // points of a river for each picture
+
+  /// The place as it is at this picture. [vram]: 32 KB at least; [colors]: the first 128.
+  std::shared_ptr<const Redrawn::Place> at(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors, const Redrawn& all) {
+    if (!place || !place->any()) return now_ = nullptr, place;
+    if (place != from_ || !now_) begin(place, colors);
+    turn(colors);
+    if (runs_) now_->ran = std::fmod(now_->ran + kRun, 4096.f);
+    std::vector<int> changed;
+    for (int t = 0; t < kTiles; ++t) if (std::memcmp(vram + t * 32, &now_->from.vram[t * 32], 32)) changed.push_back(t);
+    size_t much = 0;
+    for (const int t : changed) much += users_[0][t].size();
+    if (much * 2 > now_->looks[0].cells.size()) return now_;  // it is of another place still
+    std::vector<int> blocks[2];
+    for (const int t : changed) {
+      std::memcpy(&now_->from.vram[t * 32], vram + t * 32, 32);
+      for (int both = 0; both < 2; ++both) blocks[both].insert(blocks[both].end(), users_[both][t].begin(), users_[both][t].end());
+    }
+    for (int both = 0; both < 2; ++both) {
+      auto& b = blocks[both];
+      std::sort(b.begin(), b.end());
+      b.erase(std::unique(b.begin(), b.end()), b.end());
+      auto& look = now_->looks[both];
+      const auto m = Redrawn::layers(now_->from, both, now_->from.colors.data());
+      for (const int i : b) {
+        const auto p = ark::drawLayers(m, i % m.w, i / m.w, 1, 1).rgba;
+        for (int y = 0; y < 16; ++y) std::copy(&p[y * 16], &p[y * 16] + 16, &look.was[((size_t)(i / m.w) * 16 + y) * m.w * 16 + i % m.w * 16]);
+        if (!look.colors.empty()) number(both, i);
+        if (look.cells[i] == Redrawn::kNowhere) continue;
+        // The console may be half way from one drawing to the next: meanwhile, the one before. If it stays with one that
+        // nobody has painted, it is the console's from then on, not now one way and now the other.
+        const uint16_t cell = all.cell(Redrawn::keys(p, 1, 1)[0], now_->sheets);
+        if (cell != Redrawn::kNowhere) look.cells[i] = cell, unknown_[both].erase(i);
+        else unknown_[both].emplace(i, kHalfWay);
+      }
+      for (auto u = unknown_[both].begin(); u != unknown_[both].end();) {
+        if (--u->second > 0) { ++u; continue; }
+        now_->looks[both].cells[u->first] = Redrawn::kNowhere;
+        u = unknown_[both].erase(u);
+      }
+    }
+    return now_;
+  }
+
+ private:
+  void begin(const std::shared_ptr<const Redrawn::Place>& place, const uint16_t* colors) {
+    from_ = place;
+    now_ = std::make_shared<Redrawn::Place>(*place);
+    now_->from.vram.resize(0x10000);
+    std::copy(colors, colors + 128, before_);
+    if (const auto k = known_.find(place->map); k != known_.end()) std::copy(k->second.begin(), k->second.end(), now_->turns);
+    runs_ = std::count(now_->turns, now_->turns + 128, Redrawn::kRuns);
+    if (known_.count(place->map)) number();
+    for (int both = 0; both < 2; ++both) {
+      for (auto& u : users_[both]) u.clear();
+      unknown_[both].clear();
+      const auto m = Redrawn::layers(now_->from, both, now_->from.colors.data());
+      for (int i = 0; i < m.w * m.h; ++i) {
+        for (int l = 0; l <= both; ++l) {
+          const int w = l ? m.w2 : m.w, h = l ? m.h2 : m.h, x = i % m.w, y = i / m.w;
+          if (x >= w || y >= h || !m.words[l]) continue;
+          const uint8_t* at = m.words[l] + 2 * (y * w + x);
+          const uint8_t* four = m.blocks[l] + 8 * ((at[0] | at[1] << 8) & 0x1FF);
+          for (int q = 0; q < 4; ++q) {
+            auto& u = users_[both][(four[2 * q] | four[2 * q + 1] << 8) & 0x3FF];
+            if (u.empty() || u.back() != i) u.push_back(i);
+          }
+        }
+      }
+    }
+  }
+
+  // The colours that go round: each takes that of the one beside it. When all of them change it is the light.
+  void turn(const uint16_t* colors) {
+    int many = 0;
+    for (int i = 0; i < 128; ++i) many += colors[i] != before_[i];
+    bool more = false;
+    if (many && many <= 32) {
+      const auto went = [&](int i) { return colors[i] != before_[i]; };
+      for (int i = 0; i < 128; ++i) {
+        if (!went(i)) continue;
+        int first = i, last = i;
+        while (first & 15 && went(first - 1)) --first;
+        while ((last & 15) < 15 && went(last + 1)) ++last;
+        int round = 0;
+        for (int k = first + 1; k <= last; ++k) round += colors[k] == before_[k - 1];
+        const auto is = last - first >= 5 && round >= last - first ? Redrawn::kRuns : Redrawn::kTurns;
+        if (now_->turns[i] < is) now_->turns[i] = is, more = true;
+        if (is == Redrawn::kRuns) runs_ = true;
+      }
+    }
+    std::copy(colors, colors + 128, before_);
+    if (!more) return;
+    std::copy(now_->turns, now_->turns + 128, known_[now_->map].begin());
+    if (now_->looks[0].colors.empty()) number();
+  }
+
+  void number() {
+    for (int both = 0; both < 2; ++both) {
+      now_->looks[both].colors.resize(now_->looks[both].was.size());
+      number(both, -1);
+    }
+  }
+
+  // The numbers of the colours of a block, or of all.
+  void number(int both, int block) {
+    static const auto kNumbers = [] {
+      std::array<uint32_t, 256> n;
+      for (int i = 0; i < 256; ++i) n[i] = i;
+      return n;
+    }();
+    const auto m = Redrawn::layers(now_->from, both, kNumbers.data());
+    auto& to = now_->looks[both].colors;
+    if (block < 0) {
+      const auto p = ark::drawLayers(m, 0, 0, m.w, m.h).rgba;
+      for (size_t i = 0; i < to.size(); ++i) to[i] = (uint8_t)p[i];
+      return;
+    }
+    const auto p = ark::drawLayers(m, block % m.w, block / m.w, 1, 1).rgba;
+    for (int i = 0; i < 256; ++i) to[((size_t)(block / m.w) * 16 + (i >> 4)) * m.w * 16 + block % m.w * 16 + (i & 15)] = (uint8_t)p[i];
+  }
+
+  std::shared_ptr<const Redrawn::Place> from_;
+  std::shared_ptr<Redrawn::Place> now_;
+  std::vector<int> users_[2][kTiles];
+  std::map<int, int> unknown_[2];  // blocks with a drawing that is not known, and for how long they wait
+  uint16_t before_[128] = {};
+  std::map<int, std::array<Redrawn::Turns, 128>> known_;  // what turns in each place, from one visit to the next
+  bool runs_ = false;
+};
+
+}  // namespace ark_light

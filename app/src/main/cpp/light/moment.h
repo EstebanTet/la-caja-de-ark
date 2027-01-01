@@ -28,8 +28,17 @@ struct Dress {
   int place = -1;
   std::vector<int> sheets;         // up to four
   float gain[3] = {1, 1, 1};       // how bright the game shows them now
-  std::vector<uint32_t> cells;     // for each point: column and row of its block, which point of it, and 1 + which of [sheets]; 0: nothing
+  std::vector<uint32_t> cells;     // for each point: column and row of its block, which point of it, and 1 + which of [sheets], and 128 if it is water that runs; 0: nothing
   std::vector<uint32_t> more;      // what the console adds to it, 128 being nothing
+  float ran = 0;                   // how far the water has run, in points
+};
+
+/// The background that is seen through over the ground, apart from it (ark_wide::Veil).
+struct Haze {
+  int w = 0, h = 0;
+  bool less = false;               // it takes away
+  float off[2] = {}, v[2] = {}, w0[2] = {};  // where it is to be seen, from where it is; how far it has gone over the ground, and the picture before
+  std::vector<uint32_t> points;    // what it adds, and how much there is of the ground under it, 255 being all
 };
 
 /// Another drawing of Ark, or of somebody else, that goes over a picture where he is not (guise.h). It is in quarters of a point.
@@ -80,6 +89,7 @@ struct Moment {
   std::vector<Glow> glows;
   Words words;
   std::shared_ptr<const Dress> dress;
+  std::shared_ptr<const Haze> haze;  // with it, the ground of the picture comes without what is seen through
   std::vector<std::shared_ptr<const Guise>> guises;  // the last ones, over the others
   std::shared_ptr<const Over> marks;
   std::shared_ptr<const Over> board, title, quill;  // of the screen of what is saved

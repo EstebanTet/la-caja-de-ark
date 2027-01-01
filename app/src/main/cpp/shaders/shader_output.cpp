@@ -6,12 +6,15 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
+#include <android/choreographer.h>
 #include <android/log.h>
+#include <android/looper.h>
 
 #include <algorithm>
 #include <chrono>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <future>
 #include <map>
 #include <memory>
@@ -117,6 +120,39 @@ struct Egl {
     context = EGL_NO_CONTEXT;
     surface = EGL_NO_SURFACE;
   }
+};
+
+/* ---- the beats of the screen, for the thread that draws ---- */
+
+class Screen {
+ public:
+  /// The next one, in milliseconds of nowMs(); -1 if there is none in a while (the screen is off).
+  double beat() {
+    if (!choreographer_) {
+      ALooper_prepare(0);
+      choreographer_ = AChoreographer_getInstance();
+      if (!choreographer_) return -1;
+    }
+    if (!asked_) {
+      asked_ = true;
+      AChoreographer_postFrameCallback64(choreographer_, [](int64_t at, void* me) {
+        static_cast<Screen*>(me)->at_ = at / 1e6;
+        static_cast<Screen*>(me)->asked_ = false;
+      }, this);
+    }
+    const double until = nowMs() + 50;
+    while (asked_) {
+      const double left = until - nowMs();
+      if (left <= 0) return -1;
+      ALooper_pollOnce((int)left + 1, nullptr, nullptr, nullptr);
+    }
+    return at_;
+  }
+
+ private:
+  AChoreographer* choreographer_ = nullptr;
+  double at_ = 0;
+  bool asked_ = false;
 };
 
 /* ---- a hardware buffer seen as a GL texture (render thread only) ---- */
@@ -288,6 +324,27 @@ class Renderer {
     if (srcFbo_) glDeleteFramebuffers(2, fbos);
     srcTex_ = outTex_ = srcFbo_ = outFbo_ = 0;
     srcW_ = srcH_ = outW_ = outH_ = 0;
+  }
+
+  /* The app draws by itself, and between two pictures too: then they go by the beats of the screen. */
+  bool paced() const { return own_ && g_smooth && !calm_; }
+
+  /* The next picture, that begins at [start] and lasts [every]. Nothing is drawn yet. */
+  void take(EGLDisplay display, EGLSurface surface, const uint32_t* pixels, unsigned width, unsigned height, const ark_light::Moment& moment, double start, double every) {
+    if (!prepare(display, surface, width, height)) return;
+    light_.take(pixels, width, height, moment, lit_);
+    due_ = start, every_ = every;
+  }
+
+  /* What is to be seen at [at], on the screen at [shown]. */
+  void beat(EGLDisplay display, EGLSurface surface, double at, double shown) {
+    if (!srcW_ || !prepare(display, surface, srcW_, srcH_)) return;
+    const float p = light_.moves() && every_ > 12 ? (float)std::min(std::max((at - due_) / every_, 0.), 1.) : 1.f;
+    going_ = p < 1;
+    paint(p);
+    static const auto stamp = reinterpret_cast<PFNEGLPRESENTATIONTIMEANDROIDPROC>(eglGetProcAddress("eglPresentationTimeANDROID"));
+    if (stamp) stamp(display, surface, (EGLnsecsANDROID)(shown * 1e6));
+    show(display, surface, outFbo_, outW_, outH_, GL_NEAREST);
   }
 
   /* There are moments still to draw before the last picture. */
@@ -497,6 +554,8 @@ class Output {
       std::lock_guard<std::mutex> lock(mutex_);
       stop_ = false;
       fresh_ = false;
+      paced_ = false;
+      shots_.clear();
       pixels_.clear();
       clearBuffer();
       forceChain_ = true;  // the new thread builds the chain for the current preset
@@ -537,6 +596,31 @@ class Output {
 
   void submitPixels(const uint32_t* rgba, unsigned width, unsigned height, size_t stride, const ark_light::Moment& moment) {
     if (!owns_.load() || !rgba || !width || !height) return;
+    if (paced_) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        Shot s;
+        if (!spare_.empty()) s = std::move(spare_.back()), spare_.pop_back();
+        s.pixels.resize((size_t)width * height);
+        for (unsigned y = 0; y < height; ++y) std::copy(rgba + y * stride, rgba + y * stride + width, s.pixels.begin() + (size_t)y * width);
+        s.w = width, s.h = height;
+        s.moment = moment;
+        const double now = nowMs();
+        s.start = clock_.given(now), s.every = clock_.every();
+        const bool lost = shots_.size() >= kShots;
+        if (lost) {  // the one before was not drawn
+          s.moment.cut |= shots_.back().moment.cut;
+          spare_.push_back(std::move(shots_.back()));
+          shots_.pop_back();
+        }
+        shots_.push_back(std::move(s));
+        if (const int much = pace_.given(now, lost)) ease_ = much;
+        lost_ = pace_.share();
+        clearBuffer();
+      }
+      cv_.notify_one();
+      return;
+    }
     {
       std::lock_guard<std::mutex> lock(mutex_);
       pixels_.resize((size_t)width * height);
@@ -570,6 +654,15 @@ class Output {
   }
 
  private:
+  /* A picture, and when it begins to be seen. */
+  struct Shot {
+    std::vector<uint32_t> pixels;
+    unsigned w = 0, h = 0;
+    ark_light::Moment moment;
+    double start = 0, every = 20;
+  };
+  static constexpr size_t kShots = 3;
+
   /* Called with mutex_ held. */
   void clearBuffer() {
     if (buffer_) AHardwareBuffer_release(buffer_);
@@ -595,14 +688,41 @@ class Output {
     AHardwareBuffer* frame = nullptr;  // a bottom-screen frame not drawn yet
     bool lastWasBuffer = false;
     unsigned seenGen = ~0u;
+    Screen screen;
+    ark_light::Beats beats;
+    std::vector<Shot> due;
 
     for (;;) {
+      paced_ = renderer.paced();
+      double at = -1;
+      if (paced_) {
+        {  // nothing to do until there is a picture
+          std::unique_lock<std::mutex> lock(mutex_);
+          if (!renderer.going()) cv_.wait(lock, [&] { return stop_ || !shots_.empty() || fresh_ || ease_ || forceChain_ || presetGenChanged(seenGen); });
+        }
+        at = screen.beat();
+        if (at >= 0 && !beats.draw(at)) continue;
+        if (at < 0) at = nowMs();
+      }
       std::string preset;
       bool presetChanged = false, haveNew = false;
       int ease = 0;
       {
         std::unique_lock<std::mutex> lock(mutex_);
-        if (!renderer.going()) cv_.wait(lock, [&] { return stop_ || fresh_ || presetGenChanged(seenGen); });
+        if (paced_) {
+          while (!shots_.empty() && shots_.front().start <= at) due.push_back(std::move(shots_.front())), shots_.pop_front();
+        } else if (!shots_.empty()) {  // it was, until now: only the last one counts
+          if (!fresh_) {
+            Shot& s = shots_.back();
+            pixels_.swap(s.pixels);
+            pixelsW_ = s.w, pixelsH_ = s.h;
+            moment_ = s.moment;
+            for (const Shot& one : shots_) moment_.cut |= one.moment.cut;
+            fresh_ = true;
+          }
+          shots_.clear();
+        }
+        if (!paced_ && !renderer.going()) cv_.wait(lock, [&] { return stop_ || fresh_ || presetGenChanged(seenGen); });
         if (stop_) break;
         if (presetGenChanged(seenGen) || forceChain_) {
           std::lock_guard<std::mutex> presetLock(g_presetMutex);
@@ -636,6 +756,22 @@ class Output {
          only keeps handing over (and replacing) the latest picture. */
       if (presetChanged) renderer.setPreset(preset);
       else if (ease) renderer.ease(ease);
+      if (paced_ && !presetChanged && !haveNew) {
+        for (Shot& s : due) {
+          renderer.take(egl.display, egl.surface, s.pixels.data(), s.w, s.h, s.moment, s.start, s.every);
+          picture.swap(s.pixels);
+          pictureW = s.w, pictureH = s.h;
+          pictureMoment = std::move(s.moment);
+          pictureMoment.cut = false;
+          lastWasBuffer = false;
+        }
+        if (!due.empty() || renderer.going()) renderer.beat(egl.display, egl.surface, at, at + (beats.each() + .5) * beats.period());
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (Shot& s : due) if (spare_.size() < kShots) spare_.push_back(std::move(s));
+        due.clear();
+        continue;
+      }
+      due.clear();
       if (!(haveNew || presetChanged)) {
         if (renderer.going()) renderer.go(egl.display, egl.surface);
         continue;
@@ -671,6 +807,10 @@ class Output {
   AHardwareBuffer* buffer_ = nullptr;  // latest bottom frame, waiting for the render thread
   bool fresh_ = false;
   bool stop_ = false;
+  std::atomic<bool> paced_{false};  // by the beats of the screen: the pictures wait in a row
+  std::deque<Shot> shots_;
+  std::vector<Shot> spare_;
+  ark_light::Clock clock_;
   ark_light::Pace pace_;
   std::atomic<int> lost_{-1};
   int ease_ = 0;  // for the render thread: it does not keep up

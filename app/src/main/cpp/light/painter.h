@@ -6,7 +6,7 @@
 #include <mutex>
 #include <thread>
 
-#include "redrawn.h"
+#include "living.h"
 
 namespace ark_light {
 
@@ -48,6 +48,11 @@ class Painter {
       wake_.notify_one();
     }
     return ready_;
+  }
+
+  /// Emulation thread, at every picture: the same place, with what moves in it as it is now.
+  std::shared_ptr<const Redrawn::Place> living(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors) {
+    return living_.at(place, vram, colors, all_);
   }
 
   /// Any thread.
@@ -99,6 +104,7 @@ class Painter {
 
   const Open open_;
   Redrawn all_;
+  Living living_;
   std::vector<std::vector<uint8_t>> files_;
   std::vector<uint8_t> rom_;
   std::vector<Points> points_;

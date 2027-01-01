@@ -168,6 +168,7 @@ class Scene {
 
   // Everyone's shadow goes to the left and towards us, from the feet: the sun of the game comes from behind, at the right.
   void shadows(const std::vector<Fall>& falls) {
+    bodies_.clear();
     for (int y0 = 0; y0 < height; ++y0) {
       for (int x0 = 0; x0 < width; ++x0) {
         if (actor_[(size_t)y0 * width + x0] != 1) continue;
@@ -188,33 +189,43 @@ class Scene {
           }
         }
         if (body_.size() < 70 || right - left > 130) continue;  // sparks and numbers; and what fills the picture
-        // In the air: its shadow stays on the ground, further away the higher it is, and the feet touch nothing.
-        int air = 0;
-        bool flies = false;
-        for (const Fall& f : falls) {
-          if (f.x < left - 4 || f.x > right + 4 || f.y < bottom - 8 || f.y > bottom + 90) continue;
-          flies = true, air = std::max(0, (int)f.y + 3 - bottom);
-          break;
+        bodies_.push_back({left, right, bottom, body_});
+      }
+    }
+    // In the air: its shadow stays on the ground, further away the higher it is, and the feet touch nothing. Each oval is
+    // of one alone, the nearest above it: whoever is further up the picture stands on the ground.
+    std::vector<const Fall*> of(bodies_.size(), nullptr);
+    for (const Fall& f : falls) {
+      int best = -1;
+      for (size_t i = 0; i < bodies_.size(); ++i) {
+        const Body& b = bodies_[i];
+        if (f.x < b.left - 4 || f.x > b.right + 4 || f.y < b.bottom - 8 || f.y > b.bottom + 90) continue;
+        if (best < 0 || b.bottom > bodies_[best].bottom) best = (int)i;
+      }
+      if (best >= 0 && !of[best]) of[best] = &f;
+    }
+    for (size_t i = 0; i < bodies_.size(); ++i) {
+      const Body& b = bodies_[i];
+      const int left = b.left, right = b.right;
+      const bool flies = of[i];
+      const int air = flies ? std::max(0, (int)of[i]->y + 3 - b.bottom) : 0, bottom = b.bottom + air;
+      for (const Point p : b.points) {
+        const int up = bottom - air - p.y;
+        if (up > 90) continue;
+        for (int half = 0; half < 2; ++half) dark(p.x - (up * 3 + half) / 5, bottom - 2 + up * 2 / 5, 200 - up);
+      }
+      // Where the feet touch.
+      const int middle = (left + right) / 2, wide = std::max(5, (right - left) * 2 / 5);
+      for (int y = -4; y <= 3; ++y) {
+        for (int x = -wide; x <= wide; ++x) {
+          const int px = middle + x, py = bottom - 1 + y;
+          if (x * x * 16 + y * y * wide * wide < wide * wide * 16 && px >= 0 && py >= 0 && px < width && py < height) mask[((size_t)py * width + px) * 4 + 3] = 255;
         }
-        bottom += air;
-        for (const Point p : body_) {
-          const int up = bottom - air - p.y;
-          if (up > 90) continue;
-          for (int half = 0; half < 2; ++half) dark(p.x - (up * 3 + half) / 5, bottom - 2 + up * 2 / 5, 200 - up);
-        }
-        // Where the feet touch.
-        const int middle = (left + right) / 2, wide = std::max(5, (right - left) * 2 / 5);
-        for (int y = -4; y <= 3; ++y) {
-          for (int x = -wide; x <= wide; ++x) {
-            const int px = middle + x, py = bottom - 1 + y;
-            if (x * x * 16 + y * y * wide * wide < wide * wide * 16 && px >= 0 && py >= 0 && px < width && py < height) mask[((size_t)py * width + px) * 4 + 3] = 255;
-          }
-        }
-        for (int y = -3; y <= 3 && !flies; ++y) {
-          for (int x = -wide; x <= wide; ++x) {
-            const float d = (float)(x * x) / (wide * wide) + y * y / 9.f;
-            if (d < 1) dark(middle + x, bottom - 1 + y, (int)(230 * (1 - d * .6f)));
-          }
+      }
+      for (int y = -3; y <= 3 && !flies; ++y) {
+        for (int x = -wide; x <= wide; ++x) {
+          const float d = (float)(x * x) / (wide * wide) + y * y / 9.f;
+          if (d < 1) dark(middle + x, bottom - 1 + y, (int)(230 * (1 - d * .6f)));
         }
       }
     }
@@ -231,6 +242,8 @@ class Scene {
   Seen seen_[5];
   std::vector<uint8_t> actor_;
   std::vector<Point> body_;
+  struct Body { int left, right, bottom; std::vector<Point> points; };
+  std::vector<Body> bodies_;
 };
 
 }  // namespace ark_light

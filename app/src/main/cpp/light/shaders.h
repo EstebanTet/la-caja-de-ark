@@ -27,7 +27,7 @@ void main() {
 })";
 
 /// What the network makes of that: it chooses, for each point, how much of those near it to take. The tag becomes what the
-/// light wants: 0 and .2 ground, .5 actor, 1 written over.
+/// light wants: 0, .2 and .28 (nothing at all) ground, .5 actor, 1 written over.
 inline const char* const kDrawn = R"(
 uniform sampler2D big, f0, f1, f2, f3;
 layout(std140) uniform Numbers { vec4 W[816]; };
@@ -55,7 +55,7 @@ void main() {
   NEAR(0, -1, a.y); NEAR(0, 1, a.z); NEAR(-1, 0, a.w); NEAR(1, 0, b.x);
   NEAR(0, -2, b.y); NEAR(0, 2, b.z); NEAR(-2, 0, b.w); NEAR(2, 0, d.x);
   c = c / (dot(a, vec4(1.)) + dot(b, vec4(1.)) + d.x) + d.yzw * .3;
-  to = vec4(c, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : 0.);
+  to = vec4(c, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : tag == 7 ? .28 : 0.);
 })";
 
 /// The ground that somebody has painted again, instead of what the network made of it. It is seen up to the edge of who
@@ -63,7 +63,25 @@ void main() {
 inline const char* const kDressed = R"(
 uniform sampler2D drawn, big, cells, more, s0, s1, s2, s3;
 uniform vec3 gain;
+uniform float ran;  // how far the water has run
 out vec4 to;
+vec3 art(ivec4 c, ivec2 in_) {
+  ivec2 at = c.xy * 64 + in_;
+  int s = c.a & 7;
+  return (s == 1 ? texelFetch(s0, at, 0) : s == 2 ? texelFetch(s1, at, 0) : s == 3 ? texelFetch(s2, at, 0) : texelFetch(s3, at, 0)).rgb;
+}
+ivec2 inside(ivec4 c, ivec2 q) { return ivec2(c.z & 15, c.z >> 4) * 4 + (q & 3); }
+// The same water, from further up: that of the block above if there is more there, or the same block again.
+vec3 above(ivec4 c, ivec2 q, int up) {
+  ivec2 p = q - ivec2(0, up);
+  if (p.y >= 0) {
+    ivec4 d = ivec4(texelFetch(cells, p >> 2, 0) * 255. + .5);
+    if (d.a > 127) return art(d, inside(d, p));
+  }
+  ivec2 i = inside(c, q);
+  return art(c, ivec2(i.x, (i.y - up) & 63));
+}
+vec3 gone(ivec4 c, ivec2 q, float up) { return mix(above(c, q, int(up)), above(c, q, int(up) + 1), fract(up)); }
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy), most = textureSize(big, 0) - 1;
   to = texelFetch(drawn, q, 0);
@@ -78,8 +96,14 @@ void main() {
     }
   }
   if (much == 0.) return;
-  ivec2 at = c.xy * 64 + ivec2(c.z & 15, c.z >> 4) * 4 + (q & 3);
-  vec3 d = (c.a == 1 ? texelFetch(s0, at, 0) : c.a == 2 ? texelFetch(s1, at, 0) : c.a == 3 ? texelFetch(s2, at, 0) : texelFetch(s3, at, 0)).rgb;
+  vec3 d;
+  if (c.a > 127) {
+    // Twice, each one fading before it has to begin again.
+    float t = fract(ran / 12.), u = fract(t + .5);
+    d = mix(gone(c, q, t * 48.), gone(c, q, u * 48.), abs(t * 2. - 1.));
+  } else {
+    d = art(c, inside(c, q));
+  }
   d = d * gain + (texture(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
   to.rgb = mix(to.rgb, clamp(d, 0., 1.), much / 9.);
 })";
@@ -130,19 +154,38 @@ out vec4 to;
 void main() {
   vec4 e = texelFetch(from, ivec2(gl_FragCoord.xy), 0);
   int tag = int(e.a * 255. + .5) & 15;
-  to = vec4(e.rgb, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : 0.);
+  to = vec4(e.rgb, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : tag == 7 ? .28 : 0.);
 })";
 
 /// A moment between the picture before and this one: each thing on its way. Where something has just gone away the one
 /// before knows what there is.
 inline const char* const kBetween = R"(
-uniform sampler2D now, before, flow;
+uniform sampler2D now, before, flow, haze;
 uniform vec4 ground;    // how far back both backgrounds are now, in points of these textures
 uniform vec4 rest;      // and how far on from the picture before
+uniform int walked;     // which of them is walked on: where there is nothing at all, it is with it
+uniform vec3 veil;      // where what is seen through is taken from, and whether it adds or takes away; 0: there is none
 out vec4 to;
 ivec2 most;
 bool out_(vec2 p) { return any(lessThan(p, vec2(-.5))) || any(greaterThan(p, vec2(most) + .5)); }
 vec4 one(sampler2D s, vec2 p) { return texelFetch(s, clamp(ivec2(floor(p + .5)), ivec2(0), most), 0); }
+int kind(float a) { return a < .1 ? 0 : a < .24 ? 1 : a < .35 ? walked : 2; }
+// A background there, without what belongs to others; a = 1 if it is not to be seen.
+vec4 back(sampler2D s, vec2 p, int which) {
+  if (out_(p)) return vec4(1.);
+  vec4 near = one(s, p);
+  if (kind(near.a) != which) return vec4(1.);
+  ivec2 q = ivec2(floor(p));
+  vec2 f = fract(p);
+  vec4 sum = vec4(0.);
+  for (int i = 0; i < 4; ++i) {
+    ivec2 n = ivec2(i & 1, i >> 1);
+    vec2 w = mix(1. - f, f, vec2(n));
+    vec4 e = texelFetch(s, clamp(q + n, ivec2(0), most), 0);
+    if (kind(e.a) == which) sum += vec4(e.rgb, 1.) * w.x * w.y;
+  }
+  return vec4(sum.rgb / sum.a, near.a);
+}
 void main() {
   most = textureSize(now, 0) - 1;
   vec2 p = floor(gl_FragCoord.xy);
@@ -157,14 +200,14 @@ void main() {
     }
   }
   // What comes in by an edge is only in the other picture.
-  vec4 a = out_(p - ground.xy) ? vec4(.5) : one(now, p - ground.xy), b = out_(p - ground.zw) ? vec4(.5) : one(now, p - ground.zw);
-  if (b.a > .1 && b.a < .35) to = b;
-  else if (a.a <= .1) to = a;
-  else {
-    a = one(before, p + rest.xy);
-    b = one(before, p + rest.zw);
-    if (b.a > .1 && b.a < .35) to = b;
-    else if (a.a <= .1) to = a;
+  vec4 b = back(now, p - ground.zw, 1);
+  if (b.a > .8) b = back(now, p - ground.xy, 0);
+  if (b.a > .8) b = back(before, p + rest.zw, 1);
+  if (b.a > .8) b = back(before, p + rest.xy, 0);
+  if (b.a < .8) to = b;
+  if (veil.z != 0. && to.a < .35) {
+    vec4 h = texture(haze, ((p + .5) * .25 + veil.xy) / vec2(textureSize(haze, 0)));
+    to.rgb = clamp(to.rgb * h.a + h.rgb * veil.z, 0., 1.);
   }
 })";
 

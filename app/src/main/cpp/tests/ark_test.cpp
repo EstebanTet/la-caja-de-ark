@@ -3,7 +3,7 @@
 #include "../light/pace.h"
 #include "../light/crowd.h"
 #include "../light/figures.h"
-#include "../light/redrawn.h"
+#include "../light/living.h"
 #include "../ark_balance.h"
 #include "ark_tell.h"
 #include "ark_type.h"
@@ -413,6 +413,30 @@ static void pace() {
   if (!good) { std::printf("pace: wrong\n"); std::exit(1); }
 }
 
+/* Pictures that come at any moment are seen at the same distance, none before it is there. */
+static void clocks() {
+  for (const double apart : {20., 16.64}) {
+    ark_light::Clock c;
+    double before = 0, worst = 0;
+    int late = 0;
+    for (int i = 0; i < 3000; ++i) {
+      const double now = 1000 + i * apart + (i * 7919 % 61) / 10.;  // up to 6 ms late
+      const double at = c.given(now);
+      if (i > 600) worst = std::max(worst, std::abs(at - before - apart)), late += at < now;
+      before = at;
+    }
+    if (worst > 1 || late > 20) std::printf("clocks: %f, %d late\n", worst, late), std::exit(1);
+  }
+  const auto beats = [](double period, int hole) {  // one of [hole] is lost
+    ark_light::Beats b;
+    int drawn = 0;
+    for (int i = 0; i < 1200; ++i) if (!hole || i % hole) drawn += b.draw(1000 + i * period);
+    return std::make_pair(b.each(), drawn);
+  };
+  const auto slow = beats(8.33, 5), fast = beats(8.33, 0), sixty = beats(16.7, 5);
+  if (fast.first != 1 || fast.second != 1200 || slow.first != 2 || sixty.first != 1) std::puts("clocks: wrong beats"), std::exit(1);
+}
+
 /* The speed and the sound of the text: found in the game, and put back as it was. */
 static void telling(const char* path) {
   std::ifstream f(path, std::ios::binary);
@@ -465,6 +489,58 @@ static void repainting(const char* file) {
   std::fill(two.looks[1].cells.begin(), two.looks[1].cells.end(), Redrawn::kNowhere);
   for (int x = 0; x < 256; x += 4) two.looks[0].was[(size_t)50 * p->w * 16 + x] ^= 0x7F7F7F;
   if (!Redrawn::dress(std::make_shared<const Redrawn::Place>(two), seen.data(), 256, 224, {{0, 0}})) std::puts("repainting: it goes away"), std::exit(1);
+}
+
+// What moves in a place: a tile that changes takes its block to where that drawing is painted, or leaves it to the console,
+// and the colours that go round are known.
+static void living(const char* file) {
+  using ark_light::Redrawn;
+  std::ifstream f(file, std::ios::binary);
+  const ark::Bytes data((std::istreambuf_iterator<char>(f)), {});
+  const ark::Rom rom(data.data(), data.size());
+  if (!rom.ok()) return;
+  Redrawn::Place whole;
+  const auto l = rom.load(0x0B);
+  Redrawn::draw(l, false, whole);
+  auto k = Redrawn::keys(whole.looks[0].was, whole.w, whole.h);
+  k.resize(32 * 32);
+  int tile = -1, block = -1;
+  for (int i = 40; i < 32 * 32 && tile < 0; ++i) {
+    if (!k[i]) continue;
+    const uint8_t* four = &l.blocks[0][8 * ((l.words[0][i * 2] | l.words[0][i * 2 + 1] << 8) & 0x1FF)];
+    tile = (four[0] | four[1] << 8) & 0x3FF, block = i;
+  }
+  // The block with that tile changed is painted too, where there was nothing.
+  ark::Bytes vram = l.vram;
+  vram[tile * 32 + 3] ^= 0x5A;
+  auto other = l;
+  other.vram = vram;
+  Redrawn::Place then;
+  Redrawn::draw(other, false, then);
+  const auto its = Redrawn::keys(then.looks[0].was, then.w, then.h)[block];
+  int empty = 0;
+  while (k[empty]) ++empty;
+  k[empty] = its;
+  Redrawn r;
+  r.add(k);
+  const auto p = r.place(rom, 0x0B, nullptr);
+  uint16_t colors[128];
+  for (int i = 0; i < 128; ++i) colors[i] = (uint16_t)(i * 37);
+  ark_light::Living live;
+  const auto same = [&](const Redrawn::Place& a) { return a.looks[0].cells == p->looks[0].cells && a.looks[0].was == p->looks[0].was; };
+  if (!same(*live.at(p, l.vram.data(), colors, r))) std::puts("living: it changes alone"), std::exit(1);
+  if (live.at(p, vram.data(), colors, r)->looks[0].cells[block] != empty) std::puts("living: the other drawing is not found"), std::exit(1);
+  if (live.at(p, l.vram.data(), colors, r)->looks[0].was != p->looks[0].was) std::puts("living: it does not come back"), std::exit(1);
+  // Seven colours go round, another one flickers.
+  for (int n = 0; n < 4; ++n) {
+    std::rotate(colors + 49, colors + 55, colors + 56);
+    colors[5] ^= 0x111;
+    live.at(p, l.vram.data(), colors, r);
+  }
+  const auto t = live.at(p, l.vram.data(), colors, r);
+  if (t->turns[49] != Redrawn::kRuns || t->turns[55] != Redrawn::kRuns || t->turns[56] || t->turns[5] != Redrawn::kTurns || t->ran <= 0 || t->looks[0].colors.size() != t->looks[0].was.size()) std::puts("living: the water does not run"), std::exit(1);
+  for (auto& c : colors) c ^= 1;  // it gets dark: nothing turns
+  if (live.at(p, l.vram.data(), colors, r)->turns[80]) std::puts("living: the night is not water"), std::exit(1);
 }
 
 // Ark among the sprites: each of his drawings as the game would put it, both ways, with somebody before him in the list.
@@ -538,7 +614,10 @@ static void crowding(const char* file) {
     uint16_t colors[256] = {};
     uint32_t his[16];
     actors.colors(s[0] | s[1] << 8, his);
-    for (int c = 0; c < 16; ++c) colors[128 + c] = (uint16_t)((his[c] & 255) >> 4 | (his[c] >> 8 & 255) >> 4 << 5 | (his[c] >> 16 & 255) >> 4 << 10);  // at night
+    int much[8] = {};
+    for (int q = 0; q < count; ++q) much[p[at + 17 + 7 * q + 6] >> 1 & 7] += p[at + 17 + 7 * q] ? 4 : 1;
+    const int body = (int)(std::max_element(much, much + 8) - much);
+    for (int c = 0; c < 16; ++c) colors[128 + body * 16 + c] = (uint16_t)((his[c] & 255) >> 4 | (his[c] >> 8 & 255) >> 4 << 5 | (his[c] >> 16 & 255) >> 4 << 10);  // at night
     for (int out = 0; out < 2; ++out) {
       ark_wide::Sprite who[128];
       for (auto& w : who) w.y = 240;
@@ -551,6 +630,7 @@ static void crowding(const char* file) {
         auto& w = who[3 + k];
         w.x = (uint16_t)(x & 511), w.y = (uint16_t)((100 + e[3] - p[at + 2]) & 255);
         w.big = e[0] != 0, w.hflip = (look >> 14 & 1) ^ flip, w.vflip = look >> 15 & 1;
+        w.palette = look >> 9 & 7;  // the hands of some are of another
         w.look = (uint16_t)((k & 7) * 2 | (k >> 3) * 32);
         for (int t = 0; t < (w.big ? 4 : 1); ++t) {
           for (int b = 0; b < 16; ++b) {
@@ -564,7 +644,7 @@ static void crowding(const char* file) {
       ark_wide::Found is[4];
       const int found = all.find(who, video.data(), colors, 0, 0x1000, 0, 128, 128, 342, is, 4);
       ++(out ? parted : tried);
-      if (found == 1 && is[0].from == 3 && is[0].to == 3 + k && (out || is[0].figure == figure)) ++(out ? cut : right);
+      if (found == 1 && is[0].from == 3 && is[0].to == 3 + k && is[0].palette == body && (out || is[0].figure == figure)) ++(out ? cut : right);
     }
   }
   if (right * 100 < tried * 97 || cut * 100 < parted * 95) std::printf("crowding: %d right of %d, and %d of %d in part\n", right, tried, cut, parted), std::exit(1);
@@ -572,11 +652,12 @@ static void crowding(const char* file) {
 
 int main(int n, char** a) {
   pace();
+  clocks();
   climbing();
   easing();
   unpacking();
   unknown();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), naming(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), finding(a[i]), crowding(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), naming(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), living(a[i]), finding(a[i]), crowding(a[i]);
   std::puts("ok");
 }

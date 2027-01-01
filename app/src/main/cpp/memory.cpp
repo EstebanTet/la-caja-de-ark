@@ -17,6 +17,7 @@ extern "C" unsigned dsnes_wram_size() { return sizeof(cpu.wram); }
 
 // 64 KiB, as bytes from the lowest address on.
 extern "C" const unsigned char* dsnes_vram() { return reinterpret_cast<const unsigned char*>(ppufast.vram); }
+extern "C" const unsigned short* dsnes_cgram() { return reinterpret_cast<const unsigned short*>(ppufast.cgram); }
 
 // How lit the middle of the last frame was, 0 to 15: the game's fades.
 extern "C" int dsnes_screen_light() {

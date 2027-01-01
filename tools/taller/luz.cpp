@@ -11,7 +11,7 @@
 #include <sstream>
 
 #include "light/light_gl.h"
-#include "light/redrawn.h"
+#include "light/living.h"
 
 using namespace ark_light;
 
@@ -47,6 +47,8 @@ int main(int n, char** v) {
   Light light;
   // Las láminas vueltas a dibujar: ARK_LAMINAS=<rom>,<claves>,<lámina 0 en RGBA de 2048x2048>,<lámina 1>...
   Redrawn redrawn;
+  Living living;
+  std::shared_ptr<const Redrawn::Place> was;
   std::string rom;
   std::vector<std::string> painted;
   const auto file = [](const std::string& name) {
@@ -160,12 +162,32 @@ int main(int n, char** v) {
     }
     std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
     if (int map, left, top; !painted.empty() && place >> map >> left >> top) {
-      const auto at = redrawn.place(ark::Rom((const uint8_t*)rom.data(), rom.size()), map, nullptr);
+      if (!was || was->map != map) was = redrawn.place(ark::Rom((const uint8_t*)rom.data(), rom.size()), map, nullptr);
+      auto at = was;
+      // Lo que se mueve en el sitio: los 64 KB de los dibujos y los 128 primeros colores de la consola.
+      if (const std::string now = file(std::string(v[i]) + ".vivo"); now.size() >= 65792) at = living.at(was, (const uint8_t*)now.data(), (const uint16_t*)&now[65536], redrawn);
       m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}});
       std::printf("mapa %x: %zu láminas, %s\n", map, at->sheets.size(), m.dress ? "se cambia" : "se queda");
     }
+    if (std::ifstream veil(std::string(v[i]) + ".velo", std::ios::binary); veil) {  // si quita, seis medidas (moment.h) y los puntos
+      auto z = std::make_shared<Haze>();
+      int less = 0;
+      veil.read(reinterpret_cast<char*>(&less), 4);
+      veil.read(reinterpret_cast<char*>(z->off), 8), veil.read(reinterpret_cast<char*>(z->v), 8), veil.read(reinterpret_cast<char*>(z->w0), 8);
+      z->w = size[0], z->h = size[1], z->less = less;
+      z->points.resize((size_t)size[0] * size[1]);
+      veil.read(reinterpret_cast<char*>(z->points.data()), z->points.size() * 4);
+      m.haze = z;
+    }
+    float part = 1;
+    if (std::ifstream goes(std::string(v[i]) + ".va"); goes) {  // qué parte del camino, el fondo que se pisa y lo que va cada uno, ahora y antes
+      goes >> part >> m.floor;
+      for (auto& g : {&m.ground, &m.groundWas}) for (auto& b : *g) for (int& c : b) goes >> c;
+      m.moves = true, m.cut = false;
+      m.actors.assign((size_t)size[0] * size[1] * 4, 0);
+    }
     light.take(reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], m, lit);
-    light.draw(1, false, lit, 12.5, buffer, w, h);
+    light.draw(part, m.moves, lit, 12.5, buffer, w, h);
     std::vector<uint32_t> out((size_t)w * h);
     glBindFramebuffer(GL_FRAMEBUFFER, buffer);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out.data());

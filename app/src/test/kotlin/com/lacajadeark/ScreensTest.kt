@@ -37,7 +37,7 @@ class ScreensTest {
         override fun describe(thing: Int) = File(dir, "tales").takeIf { it.exists() }?.readLines()?.getOrNull(thing).orEmpty()
     }
 
-    private object Quiet : PanelView.Actions {
+    internal object Quiet : PanelView.Actions {
         override fun quickSave() = Unit
         override fun quickLoad() = Unit
         override fun nextSpeed() = Unit
@@ -97,6 +97,8 @@ class ScreensTest {
         shots?.let { dir -> File(dir, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         return picture
     }
+
+    private fun seen(view: View, w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
 
     private fun touch(view: View, x: Float, y: Float) {
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -573,6 +575,28 @@ class ScreensTest {
             shoot(menu, 1920, 1080, "menu-recordar-$language")
             menu.only(MenuView.Page("${Texts(Say.NEWS)} 0.17.1", Texts(Say.NEWS_NOW)) { listOf(MenuView.Row(Texts(Say.GOT_IT))) })
             shoot(menu, 1920, 1080, "menu-novedades-$language")
+            // A note longer than the parchment: with the finger, or with the pad before the rows. It never takes their place.
+            var chosen = 0
+            menu.only(MenuView.Page(Texts(Say.NEWS), List(6) { Texts(Say.NEWS_NOW) }.joinToString(" ")) { listOf(MenuView.Row(Texts(Say.GOT_IT)) { chosen++ }, MenuView.Row(Texts(Say.EXIT))) })
+            shoot(menu, 1920, 1080, "menu-largo-0-$language")
+            val still = seen(menu, 1920, 1080)
+            fun drag(from: Float, to: Float) {
+                for ((action, y) in listOf(MotionEvent.ACTION_DOWN to from, MotionEvent.ACTION_MOVE to (from + to) / 2, MotionEvent.ACTION_MOVE to to, MotionEvent.ACTION_UP to to)) menu.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, 960f, y * 4, 0))
+            }
+            drag(150f, 100f)
+            shoot(menu, 1920, 1080, "menu-largo-1-$language")
+            assertFalse(still.sameAs(seen(menu, 1920, 1080)))
+            repeat(9) { drag(170f, 60f); seen(menu, 1920, 1080) }
+            val end = seen(menu, 1920, 1080)
+            shoot(menu, 1920, 1080, "menu-largo-2-$language")
+            drag(170f, 60f)
+            assertTrue(end.sameAs(seen(menu, 1920, 1080)))
+            var presses = 0
+            while (!still.sameAs(seen(menu, 1920, 1080)) && presses < 60) menu.move(-1).also { presses++ }
+            assertTrue("$presses", presses in 2..59)
+            assertEquals(0, chosen)
+            menu.activate()
+            assertEquals(1, chosen)
             menu.only(MenuView.Page(Texts(Say.LOAD)) {
                 Slot.entries.map { MenuView.Row(it.title, "30/12/26 18:42", picture = { game.picture("box") }) }
             })
