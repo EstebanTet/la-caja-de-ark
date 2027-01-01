@@ -658,6 +658,7 @@ static void crowding(const char* file) {
   all.read(list);
   while (all.learn(actors, 50)) {}
   if (!all.ready()) std::puts("crowding: nothing is ready"), std::exit(1);
+  uint32_t wanted = 0;
   std::vector<uint16_t> video(0x8000);
   const int many = list[4] | list[5] << 8, steps = list[6] | list[7] << 8;
   int right = 0, cut = 0, tried = 0, parted = 0;
@@ -700,10 +701,18 @@ static void crowding(const char* file) {
       if (!k || (out && k == count)) continue;
       ark_wide::Found is[4];
       const int found = all.find(who, video.data(), colors, 0, 0x1000, 0, 128, 128, 342, is, 4);
+      if (found == 1 && i % 7 == 0) {  // with his sheet closed he is not there, and it is asked for
+        const uint32_t sheet = 1u << all.figure(is[0].figure).sheet;
+        all.open = ~sheet;
+        ark_wide::Found no[4];
+        if (all.find(who, video.data(), colors, 0, 0x1000, 0, 128, 128, 342, no, 4) || all.asked.exchange(0) != sheet) std::puts("crowding: a closed sheet"), std::exit(1);
+        all.open = ~0u, wanted |= sheet;
+      }
       ++(out ? parted : tried);
       if (found == 1 && is[0].from == 3 && is[0].to == 3 + k && is[0].palette == body && (out || is[0].figure == figure)) ++(out ? cut : right);
     }
   }
+  if (wanted < 31) std::puts("crowding: few sheets"), std::exit(1);
   if (right * 100 < tried * 97 || cut * 100 < parted * 95) std::printf("crowding: %d right of %d, and %d of %d in part\n", right, tried, cut, parted), std::exit(1);
 }
 

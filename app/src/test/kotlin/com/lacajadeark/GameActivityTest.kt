@@ -160,7 +160,7 @@ class GameActivityTest {
         assertTrue(said().let { it.contains("save es.s1") && it.last() == "go" })
         // Save and exit; then the first thing is to go on.
         key(l2)
-        down(4)
+        down(3)
         key(a)
         assertTrue(said().let { it.contains("save es.last") && it.contains("stop") })
         key(a)
@@ -281,17 +281,6 @@ class GameActivityTest {
         key(a)
         key(a)
         assertTrue(said().let { it.contains("act 3 1") && it.last() == "go" })
-        // The game's own box is still there, from the last page.
-        key(l2)
-        down(3)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(a)
-        assertEquals("buttons 4", said().last())
-        repeat(20) {
-            Thread.sleep(10)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-        }
-        assertEquals("buttons 0", said().last())
     }
 
     /** The right stick casts without any menu; the weapon has no key until it is given one, but it has a finger. */

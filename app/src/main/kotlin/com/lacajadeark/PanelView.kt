@@ -64,7 +64,6 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         fun openSave()
         fun openLoad()
         fun openOptions()
-        fun openOldBox()
         fun restart()
         fun exit(save: Boolean)
         fun closeMenu()
@@ -1391,10 +1390,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 invalidate()
             },
             Doing(Texts(Say.OPTIONS), actions::openOptions),
-            Doing(Texts(Say.RESTART), actions::restart),
-            Doing(Texts(Say.OLD_BOX)) { if (s.box) actions.openOldBox() else say(Texts(Say.NO_BOX)) },
             Doing(Texts(Say.SAVE_EXIT)) { actions.exit(save = true) },
             Doing(Texts(Say.EXIT_ONLY)) { actions.exit(save = false) },
+            Doing(Texts(Say.RESTART), actions::restart),
         )
         doings = all
         val sel = chosen[Page.MORE] ?: 0

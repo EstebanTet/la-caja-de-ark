@@ -53,7 +53,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 <p align="center"><img src="docs/capturas/musica.webp" alt="La caja de música" width="560"></p>
 
 - **Cinco salas:** personajes, bestiario, lugares, el mundo real y cómo se hizo el juego.
-- **83 dibujos nuevos** de personajes y monstruos, que se turnan con los del juego en movimiento.
+- **83 dibujos nuevos** de personajes y monstruos, y debajo sus movimientos con los píxeles originales.
 - **Caja de música** con las 57 canciones y sintonías, tocadas por el propio chip de sonido del juego. Siguen sonando mientras miras el resto del museo o el menú.
 
 ## Y además
@@ -68,7 +68,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 - **¿Por dónde iba?** Si vuelves después de unos días, te lo recuerda.
 - **Tu partida en la nube,** en la carpeta que elijas, para seguir en otra consola.
 - **Dibujos nuevos o los del juego:** lo decides en «Imagen».
-- **Escenarios redibujados a mano,** empezando por el pueblo de Krista. Llegarán más.
+- **Todo redibujado a mano:** los escenarios, Ark, la gente, los animales y los grandes monstruos.
 - **Botones a tu gusto**, y mando en la pantalla con joystick flotante.
 - **Avisa de las versiones nuevas** y las instala. Las partidas se conservan.
 - Trae y saca la partida del cartucho (`.srm`).

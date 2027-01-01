@@ -63,6 +63,7 @@ El nombre del sitio al llegar son también sprites, uno por letra (casillas 0xB0
 
 `assets/gente/` lleva a la gente y los animales: 1304 dibujos en láminas de 2048 y `gente.bin`, que dice a qué paso de qué actor
 corresponde cada uno. Del cartucho no hay nada: piezas, dibujos y colores se leen de él al abrirlo (`light/crowd.h`, 8 actores por cuadro).
+Los enemigos grandes van en `monstruos-N.webp` (397 dibujos, de 12 láminas: `tools/taller/monstruos.py`). Cada hoja se abre la primera vez que sale alguien de ella (`Village::openFor`); hasta entonces, unas centésimas, se ve como en la consola.
 Reconoce a cada uno por el dibujo de sus sprites, aunque una parte quede fuera de la imagen. Si dos solo se distinguen por la ropa
 (55 parejas de actores), decide por los colores que hay puestos; si el dibujo se pintó con otros, `kGuise` lo cambia de color.
 `ark_wide::heroes[0]` es Ark y el resto van detrás en `heroes[1..]`. `crowding()` en `ark_test.cpp` prueba los pasos en los dos idiomas.

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -132,6 +133,10 @@ class Crowd {
     return next_ < actors_;
   }
 
+  /// The sheets that are open, a bit each, and those somebody would have needed: till then he is as the console draws him.
+  std::atomic<uint32_t> open{~0u};
+  mutable std::atomic<uint32_t> asked{0};
+
   bool ready() const { return !looks_.empty(); }
   const Figures::Figure& figure(int n) const { return figures_[n]; }
   /// The colours a drawing was painted with, and those of who is seen with a step.
@@ -189,6 +194,11 @@ class Crowd {
       }
       const Step& s = steps_[is->step];
       const Figures::Figure& g = figures_[s.figure];
+      if (!(open >> (g.sheet & 31) & 1)) {
+        asked |= 1u << (g.sheet & 31);
+        i += best;
+        continue;
+      }
       ark_wide::Found& o = out[many++];
       o = {};
       o.from = i;

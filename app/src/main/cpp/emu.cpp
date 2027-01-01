@@ -932,6 +932,8 @@ Cinema& g_cinema = *new Cinema;  // its thread does not end
 // And everybody else. Their sheets go after those of Ark.
 struct Village {
   static constexpr int kBefore = 4;
+  static constexpr int kTown = 5;  // the sheets of people, that are always open; the next ones are of monsters, and the last one of things
+  std::vector<std::vector<uint8_t>> files;  // those of monsters, as they come: each one opens when there is somebody of it
   std::mutex mutex;
   std::vector<uint8_t> list;  // from here to [now], once
   std::vector<std::shared_ptr<const std::vector<uint32_t>>> sheets;
@@ -948,19 +950,46 @@ struct Village {
   }
   void service(const ark::Rom& rom) {
     if (actors && !now.learn(*actors, 8)) actors = nullptr;
+    if (const uint32_t want = now.asked.exchange(0)) openFor(want);
     std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
     if (!lock || list.empty()) return;
+    uint32_t open = 0;
+    for (size_t i = 0; i < sheets.size(); ++i) if (sheets[i]) open |= 1u << i;
+    now.open = open;
     now.read(list);
     list.clear();
     there = true;
     cartridge(rom);
   }
+  /// Only the emulation's thread asks.
+  void openFor(uint32_t want) {
+    for (int i = 0; i < 32; ++i) {
+      if (!(want >> i & 1) || opening >> i & 1) continue;
+      std::vector<uint8_t> file;
+      {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (i >= (int)files.size() || files[i].empty()) continue;
+        file = std::move(files[i]);
+      }
+      opening |= 1u << i;
+      std::thread([this, i, file = std::move(file)] {
+        auto points = openPicture(file);
+        if (points.empty()) return;
+        {
+          std::lock_guard<std::mutex> lock(mutex);
+          sheets[i] = std::make_shared<const std::vector<uint32_t>>(std::move(points));
+        }
+        now.open |= 1u << i;
+      }).detach();
+    }
+  }
+  uint32_t opening = 0;
   std::shared_ptr<const std::vector<uint32_t>> sheet(int n) {
     std::lock_guard<std::mutex> lock(mutex);
     return n >= 0 && n < (int)sheets.size() ? sheets[n] : nullptr;
   }
 };
-Village g_village;
+Village& g_village = *new Village;  // who opens a sheet may be at it when everything ends
 std::atomic<bool> g_dressed{true};
 
 bool findArk(const ark_wide::Sprite* sprites, const uint16_t* video, unsigned base, unsigned base2, ark_wide::Found& out) {
@@ -2122,13 +2151,19 @@ Java_com_lacajadeark_Core_setSheets(JNIEnv* env, jclass, jbyteArray keys, jobjec
 }  // extern "C"
 namespace {
 /// The pictures of some sheets, none if one of them cannot be read.
-std::vector<std::shared_ptr<const std::vector<uint32_t>>> openSheets(JNIEnv* env, jobjectArray files) {
+std::vector<std::shared_ptr<const std::vector<uint32_t>>> openSheets(JNIEnv* env, jobjectArray files, std::vector<std::vector<uint8_t>>* later = nullptr) {
   std::vector<std::shared_ptr<const std::vector<uint32_t>>> all;
   for (jsize i = 0; i < env->GetArrayLength(files); ++i) {
     const auto one = (jbyteArray)env->GetObjectArrayElement(files, i);
     std::vector<uint8_t> file((size_t)env->GetArrayLength(one));
     env->GetByteArrayRegion(one, 0, (jsize)file.size(), reinterpret_cast<jbyte*>(file.data()));
     env->DeleteLocalRef(one);
+    if (later) later->emplace_back();
+    if (later && i >= Village::kTown && i + 1 < env->GetArrayLength(files)) {
+      later->back() = std::move(file);
+      all.push_back(nullptr);
+      continue;
+    }
     auto points = openPicture(file);
     if (points.empty()) return {};
     all.push_back(std::make_shared<const std::vector<uint32_t>>(std::move(points)));
@@ -2164,13 +2199,15 @@ JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setCrowd(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
 #ifdef DSNES_SHADERS
   if (g_village.sheet(0)) return;  // they are always the same
-  auto all = openSheets(env, files);
+  std::vector<std::vector<uint8_t>> later;
+  auto all = openSheets(env, files, &later);
   if (all.empty()) return;
   std::vector<uint8_t> l((size_t)env->GetArrayLength(list));
   env->GetByteArrayRegion(list, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
   {
     std::lock_guard<std::mutex> lock(g_village.mutex);
     g_village.sheets = std::move(all);
+    g_village.files = std::move(later);
     g_village.list = std::move(l);
   }
   dsnes_shader::setGuises(sheetOf);

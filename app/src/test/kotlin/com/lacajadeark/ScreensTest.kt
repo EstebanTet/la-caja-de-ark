@@ -58,7 +58,6 @@ class ScreensTest {
         override fun openSave() = Unit
         override fun openLoad() = Unit
         override fun openOptions() = Unit
-        override fun openOldBox() = Unit
         override fun restart() = Unit
         override fun exit(save: Boolean) = Unit
         override fun closeMenu() = Unit

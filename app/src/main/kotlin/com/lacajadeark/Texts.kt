@@ -277,7 +277,6 @@ enum class Say(val es: String, val en: String) {
     DEFENCE("Defensa", "Defence"),
     STRENGTH("Fuerza", "Strength"),
     LUCK("Suerte", "Luck"),
-    OLD_BOX("Caja del juego", "Game's own box"),
     FINE("Mundo en HD", "World in HD"),
     TOUCH("Botones en pantalla", "Buttons on screen"),
     SEEKING("Buscando...", "Seeking..."),

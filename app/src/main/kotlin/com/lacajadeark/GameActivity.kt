@@ -617,17 +617,6 @@ class GameActivity : Activity(), PanelView.Actions {
         listOptions()
     }
 
-    /** The game's own box, for what this menu does not have: the plan of the towers and the books of attacks. */
-    override fun openOldBox() {
-        closeMenu()
-        tapped = 1 shl Button.SELECT.bit
-        push()
-        menu.postDelayed({
-            tapped = 0
-            push()
-        }, 160)
-    }
-
     override fun act(deed: Deed, thing: Int, then: (Answer) -> Unit) {
         if (!playing) return
         inBackground({ Core.act(deed.ordinal, thing) }) {
