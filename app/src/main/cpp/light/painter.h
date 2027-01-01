@@ -1,7 +1,8 @@
-// Keeps the sheets of redrawn.h and has those of each place ready, on a thread of its own: neither the game nor the
+// Keeps the files with the blocks of redrawn.h and has those of each place ready, on a thread of its own: neither the game nor the
 // screen waits for it. Until they are, the place is seen as the console draws it.
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -12,21 +13,21 @@ namespace ark_light {
 
 class Painter {
  public:
+  /// Each block has four points more on each side, so that those beside it do not colour it when they are kept together.
+  static constexpr size_t kBlock = 64, kPitch = kBlock + 8, kFrom = Redrawn::kFile * kPitch;
   using Points = std::shared_ptr<const std::vector<uint32_t>>;
-  /// From a file with a picture to its points, 2048 x 2048, or nothing.
+  /// From a file with a picture to its points, kFrom x kFrom, or nothing.
   using Open = std::vector<uint32_t> (*)(const std::vector<uint8_t>&);
 
   explicit Painter(Open open) : open_(open) {}
   ~Painter() { close(); }
 
-  /// [keys]: the numbers of the blocks of all, one after another.
-  void sheets(const std::vector<uint32_t>& keys, std::vector<std::vector<uint8_t>> files) {
+  /// [index]: see Redrawn::read. Each file has 16 x 16 blocks.
+  void sheets(const std::vector<uint32_t>& index, std::vector<std::vector<uint8_t>> files) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!all_.empty()) return;  // they are always the same
-    constexpr size_t one = Redrawn::kSide * Redrawn::kSide;
-    for (size_t i = 0; (i + 1) * one <= keys.size() && i < files.size(); ++i) all_.add({keys.begin() + i * one, keys.begin() + (i + 1) * one});
     files_ = std::move(files);
-    points_.assign(files_.size(), nullptr);
+    all_.read(index);
   }
 
   /// Another cartridge: it keeps its own copy.
@@ -52,13 +53,13 @@ class Painter {
 
   /// Emulation thread, at every picture: the same place, with what moves in it as it is now.
   std::shared_ptr<const Redrawn::Place> living(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors) {
-    return living_.at(place, vram, colors, all_);
+    return living_.at(place, vram, colors);
   }
 
-  /// Any thread.
+  /// Any thread. The blocks of a place (Redrawn::Place::sheet), 2048 x 2048.
   Points sheet(int n) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return n >= 0 && n < (int)points_.size() ? points_[n] : nullptr;
+    return n && n == sheet_ ? points_ : nullptr;
   }
 
   void close() {
@@ -87,19 +88,40 @@ class Painter {
       const int map = asked_;
       std::vector<uint8_t> f(flags_, flags_ + kFlags);
       lock.unlock();
-      const auto place = all_.place(rom, map, [&](int n) { return n / 8 < kFlags && f[n / 8] >> (n & 7) & 1; });
-      std::vector<std::pair<int, Points>> opened;
-      for (const int s : place->sheets) {
-        if (sheet(s)) continue;
-        opened.push_back({s, std::make_shared<const std::vector<uint32_t>>(open_(files_[s]))});
-      }
+      auto place = std::make_shared<Redrawn::Place>(*all_.place(rom, map, [&](int n) { return n / 8 < kFlags && f[n / 8] >> (n & 7) & 1; }));
+      const auto points = place->any() ? gather(place->blocks) : nullptr;
       lock.lock();
-      for (auto& o : opened) points_[o.first] = std::move(o.second);
       if (waiting_ || stop_) continue;  // it is another place already
-      // Each one is 16 MB: only those of this place, and those of the one before if this has none.
-      if (place->any()) for (size_t i = 0; i < points_.size(); ++i) if (std::find(place->sheets.begin(), place->sheets.end(), (int)i) == place->sheets.end()) points_[i] = nullptr;
+      if (points) place->sheet = ++last_, sheet_ = last_, points_ = points;
       ready_ = place;
     }
+  }
+
+  // The blocks of a place, each from its file. It is four hundredths of a second for each one, so several at a time.
+  Points gather(const std::vector<uint32_t>& blocks) const {
+    constexpr size_t kWide = Redrawn::kSide * kBlock, kEach = Redrawn::kFile * Redrawn::kFile;
+    std::map<size_t, std::vector<size_t>> of;
+    for (size_t i = 0; i < blocks.size(); ++i) if (blocks[i] / kEach < files_.size()) of[blocks[i] / kEach].push_back(i);
+    const std::vector<std::pair<size_t, std::vector<size_t>>> files(of.begin(), of.end());
+    auto out = std::make_shared<std::vector<uint32_t>>(kWide * kWide);
+    std::atomic<size_t> next{0};
+    const auto some = [&] {
+      for (size_t n; (n = next++) < files.size();) {
+        const auto from = open_(files_[files[n].first]);
+        if (from.size() != kFrom * kFrom) continue;
+        for (const size_t i : files[n].second) {
+          const size_t b = blocks[i] % kEach;
+          const uint32_t* p = &from[(b / Redrawn::kFile * kPitch + 4) * kFrom + b % Redrawn::kFile * kPitch + 4];
+          uint32_t* to = &(*out)[i / Redrawn::kSide * kBlock * kWide + i % Redrawn::kSide * kBlock];
+          for (size_t y = 0; y < kBlock; ++y) std::copy(p + y * kFrom, p + y * kFrom + kBlock, to + y * kWide);
+        }
+      }
+    };
+    std::vector<std::thread> others;
+    for (size_t i = 1; i < std::min<size_t>(files.size(), 4); ++i) others.emplace_back(some);
+    some();
+    for (auto& t : others) t.join();
+    return out;
   }
 
   const Open open_;
@@ -107,7 +129,8 @@ class Painter {
   Living living_;
   std::vector<std::vector<uint8_t>> files_;
   std::vector<uint8_t> rom_;
-  std::vector<Points> points_;
+  Points points_;
+  int sheet_ = 0, last_ = 0;
   std::shared_ptr<const Redrawn::Place> ready_;
   uint8_t flags_[kFlags] = {};
   int asked_ = -1;

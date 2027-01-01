@@ -18,6 +18,7 @@
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <set>
 
 using namespace ark;
 
@@ -454,7 +455,19 @@ static void telling(const char* path) {
   if (rom != before) { std::printf("telling: not as it was\n"); std::exit(1); }
 }
 
-// The places painted again: with a sheet made of the first rooms of the village's houses.
+// What the workshop would say of these blocks; [more]: one that only what moves in a place needs.
+static std::vector<uint32_t> painted(const std::vector<uint32_t>& keys, int map, uint32_t more) {
+  std::set<uint32_t> all(keys.begin(), keys.end());
+  all.erase(0);
+  if (more) all.insert(more);
+  std::vector<uint32_t> out{(uint32_t)all.size(), 1};
+  out.insert(out.end(), all.begin(), all.end());
+  out.insert(out.end(), {(uint32_t)map, 1, 0, 0, 0, 0, 0, 0, 0, 1u << 30, more ? 1u : 0u});  // the last colour turns
+  if (more) out.push_back(more);
+  return out;
+}
+
+// The places painted again: with the blocks of the first rooms of the village's houses.
 static void repainting(const char* file) {
   using ark_light::Redrawn;
   std::ifstream f(file, std::ios::binary);
@@ -466,7 +479,7 @@ static void repainting(const char* file) {
   auto k = Redrawn::keys(whole.looks[0].was, whole.w, whole.h);
   k.resize(32 * 32);
   Redrawn r;
-  r.add(k);
+  if (!r.read(painted(k, 0x0B, 0)) || r.read({9, 9})) std::puts("repainting: it cannot be read"), std::exit(1);
   const auto p = r.place(rom, 0x0B, nullptr);
   int above = 0, below = 0;
   for (size_t i = 0; i < p->looks[0].cells.size(); ++i) (i < 32 * 32 ? above : below) += p->looks[0].cells[i] != Redrawn::kNowhere;
@@ -482,14 +495,40 @@ static void repainting(const char* file) {
   }
   const auto d = Redrawn::dress(p, seen.data(), 256, 224, {{3, 2}, {0, 0}});
   const bool good = above > 600 && d && std::abs(d->gain[0] - .5f) < .03f && d->cells[150 * 256 + 70] == 0 && d->cells[110 * 256 + 110] && d->cells[150 * 256 + 100] &&
-                    d->more[150 * 256 + 100] == 0x808080 && (d->cells[150 * 256 + 100] & 0xFFFF) == (9u << 8 | 6) && !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}});
+                    d->more[150 * 256 + 100] == 0x808080 && (d->cells[150 * 256 + 100] & 31) == (p->cell(k[9 * 32 + 6]) & 31u) && (d->cells[150 * 256 + 100] >> 8 & 31) == p->cell(k[9 * 32 + 6]) >> 5u && !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}});
   if (!good) std::printf("repainting: wrong %d %d, %f, %d\n", above, below, d ? d->gain[0] : 0, !Redrawn::dress(p, seen.data(), 256, 224, {{5, 3}})), std::exit(1);
-  // The same place with the other look, that nobody has painted and fits a hair better: the painted one stays.
+  // With sand over everything, lighter and darker by itself, it is the same place; what is not as it was, still is not.
+  auto sand = seen;
+  for (size_t i = 0; i < sand.size(); ++i) {
+    if (sand[i] >> 24 != 1) continue;
+    const int grain = 60 + (int)((uint32_t)i * 2654435761u >> 28) - 20;
+    uint32_t c = 1u << 24;
+    for (int j = 0; j < 24; j += 8) c |= (uint32_t)std::min<int>((p->looks[0].was[i / 256 * p->w * 16 + i % 256] >> j & 255) * 7 / 10 + grain, 255) << j;
+    sand[i] = c;
+  }
+  for (int y = 144; y < 160; ++y) for (int x = 64; x < 80; ++x) sand[(size_t)y * 256 + x] = 0x01F0F0F0;
+  const auto under = Redrawn::dress(p, sand.data(), 256, 224, {{0, 0}});
+  if (!under || !under->cells[150 * 256 + 100] || under->cells[150 * 256 + 70]) std::puts("repainting: lost in the sand"), std::exit(1);
+  // For little it does not go back to how it was, which would be to flicker; for much, it does.
+  auto less = seen;
+  for (int i = 0; i < 40; ++i) less[(size_t)(144 + i / 16) * 256 + 96 + i % 16] = 0x01FF00FF;
+  const auto first = Redrawn::dress(p, less.data(), 256, 224, {{0, 0}}), then = Redrawn::dress(p, less.data(), 256, 224, {{0, 0}}, d.get());
+  if (!first || first->cells[150 * 256 + 100] || !then || !then->cells[150 * 256 + 100] || then->cells[150 * 256 + 70]) std::puts("repainting: it flickers"), std::exit(1);
+  // It has another look, and both can be: what only one of them has says which.
   Redrawn::Place two = *p;
+  two.can = 3;
   two.looks[1] = two.looks[0];
   std::fill(two.looks[1].cells.begin(), two.looks[1].cells.end(), Redrawn::kNowhere);
-  for (int x = 0; x < 256; x += 4) two.looks[0].was[(size_t)50 * p->w * 16 + x] ^= 0x7F7F7F;
-  if (!Redrawn::dress(std::make_shared<const Redrawn::Place>(two), seen.data(), 256, 224, {{0, 0}})) std::puts("repainting: it goes away"), std::exit(1);
+  for (int y = 48; y < 64; ++y) for (int x = 0; x < 256; ++x) two.looks[1].was[(size_t)y * p->w * 16 + x] ^= 0x7F7F7F;
+  const auto shows = [&] { return Redrawn::dress(std::make_shared<const Redrawn::Place>(two), seen.data(), 256, 224, {{0, 0}}) != nullptr; };
+  if (!shows()) std::puts("repainting: the other look is taken"), std::exit(1);
+  std::swap(two.looks[0], two.looks[1]);
+  if (!shows()) std::puts("repainting: the second look is not taken"), std::exit(1);
+  // What is behind everything is left to the console: whatever is there does not take the block away.
+  Redrawn::Place open = *p;
+  for (int i = 0; i < 128; ++i) open.looks[0].was[(size_t)(144 + i / 16) * p->w * 16 + 96 + i % 16] = 0x6B3152, seen[(size_t)(144 + i / 16) * 256 + 96 + i % 16] = 0x0100FF00;
+  const auto o = Redrawn::dress(std::make_shared<const Redrawn::Place>(open), seen.data(), 256, 224, {{0, 0}});
+  if (!o || !o->cells[150 * 256 + 100] || o->more[146 * 256 + 100] != 0x808080) std::puts("repainting: nothing can be seen through it"), std::exit(1);
 }
 
 // What moves in a place: a tile that changes takes its block to where that drawing is painted, or leaves it to the console,
@@ -519,29 +558,27 @@ static void living(const char* file) {
   Redrawn::Place then;
   Redrawn::draw(other, false, then);
   const auto its = Redrawn::keys(then.looks[0].was, then.w, then.h)[block];
-  int empty = 0;
-  while (k[empty]) ++empty;
-  k[empty] = its;
   Redrawn r;
-  r.add(k);
+  r.read(painted(k, 0x0B, its));
   const auto p = r.place(rom, 0x0B, nullptr);
   uint16_t colors[128];
   for (int i = 0; i < 128; ++i) colors[i] = (uint16_t)(i * 37);
+  if (p->turns[127] != Redrawn::kTurns || p->turns[126]) std::puts("living: what turns is not known"), std::exit(1);
   ark_light::Living live;
   const auto same = [&](const Redrawn::Place& a) { return a.looks[0].cells == p->looks[0].cells && a.looks[0].was == p->looks[0].was; };
-  if (!same(*live.at(p, l.vram.data(), colors, r))) std::puts("living: it changes alone"), std::exit(1);
-  if (live.at(p, vram.data(), colors, r)->looks[0].cells[block] != empty) std::puts("living: the other drawing is not found"), std::exit(1);
-  if (live.at(p, l.vram.data(), colors, r)->looks[0].was != p->looks[0].was) std::puts("living: it does not come back"), std::exit(1);
+  if (!same(*live.at(p, l.vram.data(), colors))) std::puts("living: it changes alone"), std::exit(1);
+  if (live.at(p, vram.data(), colors)->looks[0].cells[block] != p->cell(its) || p->cell(its) == Redrawn::kNowhere) std::puts("living: the other drawing is not found"), std::exit(1);
+  if (live.at(p, l.vram.data(), colors)->looks[0].was != p->looks[0].was) std::puts("living: it does not come back"), std::exit(1);
   // Seven colours go round, another one flickers.
   for (int n = 0; n < 4; ++n) {
     std::rotate(colors + 49, colors + 55, colors + 56);
     colors[5] ^= 0x111;
-    live.at(p, l.vram.data(), colors, r);
+    live.at(p, l.vram.data(), colors);
   }
-  const auto t = live.at(p, l.vram.data(), colors, r);
+  const auto t = live.at(p, l.vram.data(), colors);
   if (t->turns[49] != Redrawn::kRuns || t->turns[55] != Redrawn::kRuns || t->turns[56] || t->turns[5] != Redrawn::kTurns || t->ran <= 0 || t->looks[0].colors.size() != t->looks[0].was.size()) std::puts("living: the water does not run"), std::exit(1);
   for (auto& c : colors) c ^= 1;  // it gets dark: nothing turns
-  if (live.at(p, l.vram.data(), colors, r)->turns[80]) std::puts("living: the night is not water"), std::exit(1);
+  if (live.at(p, l.vram.data(), colors)->turns[80]) std::puts("living: the night is not water"), std::exit(1);
 }
 
 // Ark among the sprites: each of his drawings as the game would put it, both ways, with somebody before him in the list.

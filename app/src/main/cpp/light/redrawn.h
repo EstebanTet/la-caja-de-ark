@@ -1,10 +1,10 @@
 // The ground of the game painted again by hand, over the one the console draws.
 //
-// Whoever painted did it over sheets of 32x32 blocks of the game (512 points), four points for each one. Of the game
-// the app keeps only a number for each block, to know it again wherever it appears: so one sheet serves in every place
-// made with the same blocks. At each picture the place, as the cartridge has it, is compared with what is seen: only
-// what is the same is changed. What moves, opens or says something is left as the console drew it, and what the console
-// adds (rays of light, the night, a fade) is added too. No GL nor Android here.
+// Somebody painted it over sheets of the game, four points for each one, and the workshop (tools/taller) made with that
+// every block of 16x16 points that the game has in any place. Of the game the app keeps only a number for each block, to
+// know it again wherever it appears. At each picture the place, as the cartridge has it, is compared with what is seen:
+// only what is the same is changed. What moves, opens or says something is left as the console drew it, and what the
+// console adds (rays of light, the night, a fade) is added too. No GL nor Android here.
 #pragma once
 
 #include <algorithm>
@@ -22,24 +22,31 @@ namespace ark_light {
 
 class Redrawn {
  public:
-  static constexpr int kSide = 32, kSheets = 4, kNowhere = 0xFFFF;  // blocks of a sheet; sheets at once
-  using Keys = std::vector<uint32_t>;  // kSide x kSide
+  static constexpr int kSide = 32, kFile = 16, kNowhere = 0xFFFF;  // blocks to a side of what is ready for a place, and of each file
+  using Keys = std::vector<uint32_t>;
 
   /// A place, as it is in the cartridge: with both of its layers, or only the first one.
   struct Look {
     std::vector<uint32_t> was;    // points
-    std::vector<uint16_t> cells;  // sheet of [sheets] << 10 | row << 5 | column, for each block
+    std::vector<uint16_t> cells;  // row << 5 | column of each block among those of the place
     std::vector<uint8_t> colors;  // the number of the colour of each point, once it is known that some turn (living.h)
   };
   enum Turns : uint8_t { kStill, kTurns, kRuns };  // a colour: always the same, changing, or one of those of the water
   struct Place {
     int map = -1, w = 0, h = 0;  // in blocks
-    std::vector<int> sheets;
+    int sheet = 0;                // the number of this set of blocks, never the same for another
+    std::vector<uint32_t> blocks; // which ones, of all there are, kSide to a row
+    std::unordered_map<uint32_t, uint16_t> where;  // and where each one is
+    int can = 3;                  // with which of its looks the game shows it: 1, 2 or both
     Look looks[2];
     ark::Rom::Loaded from;  // what it is made of
     Turns turns[128] = {};
     float ran = 0;          // how far the water has gone, in points
-    bool any() const { return !sheets.empty(); }
+    bool any() const { return !blocks.empty(); }
+    uint16_t cell(uint32_t key) const {
+      const auto f = key ? where.find(key) : where.end();
+      return f == where.end() ? (uint16_t)kNowhere : f->second;
+    }
   };
 
   /// The number of each block of a picture; 0 for one of a single colour, and for the black and white squares that fill what is never seen.
@@ -69,6 +76,13 @@ class Redrawn {
             l.w[0], l.h[0], two ? l.w[1] : 0, two ? l.h[1] : 0, colors, true};
   }
 
+  /// A place as it is in the cartridge; what is behind everything can be seen through.
+  static ark::Rom::Loaded load(const ark::Rom& rom, int map, const std::function<bool(int)>& flag = nullptr) {
+    auto l = rom.load(map, flag);
+    l.colors[0] &= 0xFFFFFF;
+    return l;
+  }
+
   static bool draw(const ark::Rom::Loaded& l, bool both, Place& to) {
     if (!l.w[0] || !l.h[0] || !l.floor.empty() || l.words[0].size() < (size_t)l.w[0] * l.h[0] * 2) return false;
     const ark::Layers m = layers(l, both, l.colors.data());
@@ -78,62 +92,61 @@ class Redrawn {
     return true;
   }
 
-  /// Another sheet. The numbers of its blocks, row by row.
-  void add(Keys k) {
-    if (k.size() != kSide * kSide) return;
-    const int n = (int)sheets_.size();
-    for (int i = 0; i < kSide * kSide; ++i) if (k[i]) where_[k[i]].push_back(n << 10 | i);
-    sheets_.push_back(std::move(k));
+  /// What the workshop says: how many blocks and how many places there are; the number of each block; and for each place
+  /// its number, with which looks it is seen, what each of its 128 colours does (Turns, two bits each), how many more blocks
+  /// it needs for what moves, and which ones.
+  bool read(const std::vector<uint32_t>& in) {
+    if (in.size() < 2 || in.size() < 2 + (size_t)in[0]) return false;
+    size_t at = 2;
+    for (uint32_t i = 0; i < in[0]; ++i) where_[in[at++]] = i;
+    for (uint32_t n = 0; n < in[1] && at + 11 <= in.size(); ++n) {
+      Known& k = known_[(int)in[at]];
+      k.can = (int)in[at + 1];
+      for (int i = 0; i < 128; ++i) k.turns[i] = (Turns)std::min(in[at + 2 + i / 16] >> i % 16 * 2 & 3, 2u);
+      const size_t many = std::min<size_t>(in[at + 10], in.size() - at - 11);
+      k.more.assign(in.begin() + at + 11, in.begin() + at + 11 + many);
+      at += 11 + many;
+    }
+    return true;
   }
-  bool empty() const { return sheets_.empty(); }
-
-  /// Where a block is painted, among the sheets of a place; kNowhere: it is not.
-  uint16_t cell(uint32_t key, const std::vector<int>& sheets) const {
-    const auto f = key ? where_.find(key) : where_.end();
-    if (f != where_.end()) for (const int at : f->second) for (size_t s = 0; s < sheets.size(); ++s) if (sheets[s] == at >> 10) return (uint16_t)(s << 10 | (at & 1023));
-    return kNowhere;
-  }
+  bool empty() const { return where_.empty(); }
 
   /// Takes some hundredths of a second.
   std::shared_ptr<const Place> place(const ark::Rom& rom, int map, const std::function<bool(int)>& flag) const {
     auto p = std::make_shared<Place>();
     p->map = map;
-    const auto l = rom.load(map, flag);
-    std::vector<int> found[2];
-    Keys k[2];
-    std::vector<int> uses(sheets_.size(), 0);
-    for (int both = 0; both < 2; ++both) {
+    const auto l = load(rom, map, flag);
+    const auto known = known_.find(map);
+    if (known != known_.end()) p->can = known->second.can, std::copy(known->second.turns, known->second.turns + 128, p->turns);
+    const auto take = [&](uint32_t key, uint32_t block) {
+      if (p->blocks.size() >= kSide * kSide) return;
+      if (p->where.emplace(key, (uint16_t)p->blocks.size()).second) p->blocks.push_back(block);
+    };
+    for (int both = 1; both >= 0; --both) {
       if (!draw(l, both, *p)) return p;
-      k[both] = keys(p->looks[both].was, p->w, p->h);
-      found[both] = find(k[both], p->w, p->h);
-      for (const int f : found[both]) if (f >= 0) ++uses[f >> 10];
-    }
-    for (int i = 0; i < kSheets; ++i) {
-      const auto most = std::max_element(uses.begin(), uses.end());
-      if (most == uses.end() || *most < 8) break;
-      p->sheets.push_back((int)(most - uses.begin()));
-      *most = 0;
-    }
-    for (int both = 0; both < 2; ++both) {
-      for (int& f : found[both]) if (f >= 0 && std::find(p->sheets.begin(), p->sheets.end(), f >> 10) == p->sheets.end()) f = -1;
-      whole(k[both], found[both], p->w, p->h);
+      const Keys k = keys(p->looks[both].was, p->w, p->h);
       auto& cells = p->looks[both].cells;
-      cells.assign(found[both].size(), kNowhere);
-      for (size_t i = 0; i < cells.size(); ++i) {
-        if (found[both][i] < 0) continue;
-        const auto s = std::find(p->sheets.begin(), p->sheets.end(), found[both][i] >> 10);
-        if (s != p->sheets.end()) cells[i] = (uint16_t)((s - p->sheets.begin()) << 10 | (found[both][i] & 1023));
+      cells.assign(k.size(), kNowhere);
+      if (!(p->can >> both & 1)) continue;
+      for (size_t i = 0; i < k.size(); ++i) {
+        const auto f = k[i] ? where_.find(k[i]) : where_.end();
+        if (f == where_.end()) continue;
+        take(k[i], f->second);
+        cells[i] = p->cell(k[i]);
       }
     }
-    if (p->any()) p->from = l;
+    if (!p->any()) return p;
+    if (known != known_.end()) for (const uint32_t key : known->second.more) if (const auto f = where_.find(key); f != where_.end()) take(key, f->second);
+    p->from = l;
     return p;
   }
 
   using From = std::pair<int, int>;  // left, top
 
   /// What is to be changed in a picture with its tags, seen from one of [from] of the place on. More than one, since the
-  /// picture may be of before or after the camera has been moved: the one that fits is taken.
-  static std::shared_ptr<const Dress> dress(const std::shared_ptr<const Place>& place, const uint32_t* picture, int w, int h, const std::vector<From>& from) {
+  /// picture may be of before or after the camera has been moved: the one that fits is taken. [last] is what came out for the
+  /// picture before: what was changed does not go back to how it was for little, or it would flicker.
+  static std::shared_ptr<const Dress> dress(const std::shared_ptr<const Place>& place, const uint32_t* picture, int w, int h, const std::vector<From>& from, const Dress* last = nullptr) {
     if (!place || !place->any() || from.empty()) return nullptr;
     const Place& p = *place;
     int left = from[0].first, top = from[0].second;
@@ -146,14 +159,20 @@ class Redrawn {
     }
     const int wide = p.w * 16, high = p.h * 16;
     const auto turns = [&](const Look& l, size_t point) { return l.colors.empty() ? kStill : p.turns[l.colors[point] & 127]; };
-    // How bright the game shows the place now, each colour, and with which of its looks.
-    float gain[2][3];
-    float right[2] = {};
+    // How bright the game shows the place now, each colour, and with which of its looks: what both have alike does not say.
+    float gain[2][3], over[2][3] = {};
+    float right[2] = {}, near[2] = {40, 40};
+    bool misty[2] = {};
+    const auto seen = [](uint32_t o) { return o >> 24 && o & 0xFFFFFF; };
     for (int both = 0; both < 2; ++both) {
       const auto& was = p.looks[both].was;
       std::fill(gain[both], gain[both] + 3, 1.f);
-      for (int turn = 0; turn < 3; ++turn) {
-        double is[3] = {1, 1, 1}, should[3] = {1, 1, 1};
+      // First as if it were only brighter or darker; if it is not so, with something that is always there over it, as sand.
+      for (int turn = 0; turn < 5; ++turn) {
+        if (turn == 3 && (right[both] >= .6f || !(p.can >> both & 1))) break;
+        const bool mixed = turn >= 3;
+        if (mixed) near[both] = 95, misty[both] = true;  // what is over it has a drawing too
+        double n = 1, c1[3] = {1, 1, 1}, o1[3] = {1, 1, 1}, oo[3] = {}, co[3] = {}, cc[3] = {};
         int all = 0, same = 0;
         for (int y = 2; y < h; y += 3) {
           for (int x = 1; x < w; x += 3) {
@@ -161,31 +180,68 @@ class Redrawn {
             const uint32_t c = picture[(size_t)y * w + x];
             if (px < 0 || py < 0 || px >= wide || py >= high || !ground(c)) continue;
             const uint32_t o = was[(size_t)py * wide + px];
-            if (!(o & 0xFFFFFF) || turns(p.looks[both], (size_t)py * wide + px)) continue;
+            if (!seen(o) || turns(p.looks[both], (size_t)py * wide + px)) continue;
             ++all;
-            const bool like = far(c, o, gain[both]) < 40;
+            const bool like = far(c, o, gain[both], over[both]) < near[both];
             same += like;
-            if (turn && !like) continue;
-            for (int k = 0; k < 3; ++k) is[k] += c >> 8 * k & 255, should[k] += o >> 8 * k & 255;
+            if (turn && turn != 3 && !like) continue;
+            ++n;
+            for (int k = 0; k < 3; ++k) {
+              const double cv = c >> 8 * k & 255, ov = o >> 8 * k & 255;
+              c1[k] += cv, o1[k] += ov, oo[k] += ov * ov, co[k] += cv * ov, cc[k] += cv * cv;
+            }
           }
         }
         right[both] = all ? (float)same / all : 0;
-        if (turn < 2) for (int k = 0; k < 3; ++k) gain[both][k] = std::min((float)(is[k] / should[k]), 1.2f);
+        if (turn == 2) continue;
+        for (int k = 0; k < 3; ++k) {
+          if (!mixed) {
+            gain[both][k] = std::min((float)(c1[k] / o1[k]), 1.2f);
+            continue;
+          }
+          // They are the same drawing if they go up and down together.
+          const double wide2 = oo[k] - o1[k] * o1[k] / n, high2 = cc[k] - c1[k] * c1[k] / n, both2 = co[k] - c1[k] * o1[k] / n;
+          gain[both][k] = wide2 > n ? (float)std::clamp(both2 / wide2, .2, 1.1) : .5f;
+          over[both][k] = (float)((c1[k] - gain[both][k] * o1[k]) / n);
+          if (!k) right[both] = 0;
+          if (wide2 > n && high2 > n) right[both] += (float)(both2 / std::sqrt(wide2 * high2) / 3 * (n - 1) / std::max(all, 1));
+        }
       }
     }
-    // The two are often almost the same, and somebody that hides a few points is not to choose: only when it is clear, the one
-    // that is not painted, or not all.
-    size_t painted[2];
-    for (int both = 0; both < 2; ++both) painted[both] = p.looks[both].cells.size() - std::count(p.looks[both].cells.begin(), p.looks[both].cells.end(), kNowhere);
-    const int best = painted[1] > painted[0] ? 1 : 0;
-    const int look = right[1 - best] > right[best] + (painted[1 - best] < painted[best] ? .04f : 0) ? 1 - best : best;
-    if (right[look] < .6f) return nullptr;
+    int look = p.can == 1 ? 0 : 1;
+    if (p.can == 3 && (misty[0] || misty[1])) {
+      look = misty[0] && misty[1] ? right[1] >= right[0] : misty[0];
+    } else if (p.can == 3) {
+      // What is lighter than the first one, and not as the second, is light that comes over it.
+      int mine[2] = {};
+      for (int y = 2; y < h; y += 3) {
+        for (int x = 1; x < w; x += 3) {
+          const int px = left + x, py = top + y;
+          const uint32_t c = picture[(size_t)y * w + x];
+          if (px < 0 || py < 0 || px >= wide || py >= high || !ground(c)) continue;
+          const size_t at = (size_t)py * wide + px;
+          const uint32_t a = p.looks[0].was[at], b = p.looks[1].was[at];
+          if (a == b) continue;
+          bool lighter = true;
+          for (int k = 0; k < 3; ++k) lighter &= (int)(c >> 8 * k & 255) + 8 >= (a >> 8 * k & 255) * gain[0][k];
+          if (b >> 24 && far(c, b, gain[1], over[1]) < near[1]) ++mine[1];
+          else if (a >> 24 ? lighter || far(c, a, gain[0], over[0]) < near[0] : true) ++mine[0];
+        }
+      }
+      if (mine[0] > mine[1]) look = 0;
+    }
+    if (last && last->place != p.map) last = nullptr;
+    const bool still = last && last->look == look;
+    if (right[look] < (misty[look] ? still ? .55f : .75f : still ? .45f : .6f)) return nullptr;
     const auto& was = p.looks[look].was;
     const auto& cells = p.looks[look].cells;
     auto d = std::make_shared<Dress>();
     d->place = p.map;
-    d->sheets = p.sheets;
+    d->sheet = p.sheet;
     d->ran = p.ran;
+    d->look = look, d->misty = misty[look];
+    d->blocks.assign((size_t)p.w * p.h, 0);
+    if (!still || last->blocks.size() != d->blocks.size()) last = nullptr;
     std::copy(gain[look], gain[look] + 3, d->gain);
     d->cells.assign((size_t)w * h, 0);
     d->more.assign((size_t)w * h, 0x808080);
@@ -196,22 +252,26 @@ class Redrawn {
         const uint16_t cell = cells[(size_t)by * p.w + bx];
         if (cell == kNowhere) continue;
         const int x0 = std::max(0, bx * 16 - left), x1 = std::min(w, bx * 16 + 16 - left), y0 = std::max(0, by * 16 - top), y1 = std::min(h, by * 16 + 16 - top);
-        int all = 0, other = 0;
+        int all = 0, other = 0, sum[3] = {};
         for (int y = y0; y < y1; ++y) {
           for (int x = x0; x < x1; ++x) {
             const uint32_t c = picture[(size_t)y * w + x];
-            if (!ground(c)) continue;
-            ++all;
             const uint32_t o = was[(size_t)(top + y) * wide + left + x];
+            if (!ground(c) || !(o >> 24)) continue;
+            ++all;
+            if (misty[look]) for (int k = 0; k < 3; ++k) sum[k] += (int)((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k] - over[look][k]);
             if (turns(p.looks[look], (size_t)(top + y) * wide + left + x)) continue;
-            if (far(c, o, d->gain) < 48) continue;
+            if (far(c, o, d->gain, over[look]) < near[look] * 1.2f) continue;
             bool light = true;  // it is lighter all over: something that shines over it
-            for (int k = 0; k < 3; ++k) light &= (int)(c >> 8 * k & 255) + 8 >= (o >> 8 * k & 255) * d->gain[k];
+            for (int k = 0; k < 3; ++k) light &= (int)(c >> 8 * k & 255) + 8 >= (o >> 8 * k & 255) * d->gain[k] + over[look][k];
             other += !light;
           }
         }
-        if (other * 8 > all) continue;
+        // The drawing of what is over it is as light as dark: together they say whether the block is the same.
+        const bool had = last && last->blocks[(size_t)by * p.w + bx];
+        if (other * (!had ? 8 : misty[look] ? 4 : 5) > all || std::abs(sum[0]) + std::abs(sum[1]) + std::abs(sum[2]) > (had ? 72 : 48) * all) continue;
         some = true;
+        d->blocks[(size_t)by * p.w + bx] = 1;
         int runs = 0;
         if (!p.looks[look].colors.empty()) for (int i = 0; i < 256; ++i) runs += turns(p.looks[look], ((size_t)by * 16 + (i >> 4)) * wide + bx * 16 + (i & 15)) == kRuns;
         const uint32_t water = runs > 64 ? 128u << 24 : 0;
@@ -219,9 +279,9 @@ class Redrawn {
           for (int x = x0; x < x1; ++x) {
             const size_t i = (size_t)y * w + x;
             const int ix = (left + x) & 15, iy = (top + y) & 15;
-            d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | (uint32_t)(1 + (cell >> 10)) << 24 | water;
+            d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | 1u << 24 | water;
             const uint32_t c = picture[i], o = was[(size_t)(top + y) * wide + left + x];
-            if (!ground(c) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
+            if (!ground(c) || !(o >> 24) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
             uint32_t more = 0;
             for (int k = 0; k < 3; ++k) more |= (uint32_t)std::min(std::max((int)std::lround((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k]) / 2 + 128, 0), 255) << 8 * k;
             d->more[i] = more;
@@ -301,80 +361,19 @@ class Redrawn {
     return most;
   }
 
-  static float far(uint32_t c, uint32_t o, const float* gain) {
+  static float far(uint32_t c, uint32_t o, const float* gain, const float* over = nullptr) {
     float d = 0;
-    for (int k = 0; k < 3; ++k) d += std::fabs((c >> 8 * k & 255) - (o >> 8 * k & 255) * gain[k]);
+    for (int k = 0; k < 3; ++k) d += std::fabs((c >> 8 * k & 255) - (o >> 8 * k & 255) * gain[k] - (over ? over[k] : 0));
     return d;
   }
 
-  // A room is what black surrounds: the blocks of each.
-  static std::vector<std::vector<int>> rooms(const Keys& k, int w, int h) {
-    std::vector<std::vector<int>> all;
-    std::vector<uint8_t> seen(k.size(), 0);
-    for (size_t first = 0; first < k.size(); ++first) {
-      if (!k[first] || seen[first]) continue;
-      std::vector<int> room{(int)first};
-      seen[first] = 1;
-      for (size_t i = 0; i < room.size(); ++i) {
-        const int x = room[i] % w, y = room[i] / w;
-        for (int n = 0; n < 9; ++n) {
-          const int nx = x + n % 3 - 1, ny = y + n / 3 - 1, at = ny * w + nx;
-          if (nx < 0 || ny < 0 || nx >= w || ny >= h || !k[at] || seen[at]) continue;
-          seen[at] = 1;
-          room.push_back(at);
-        }
-      }
-      all.push_back(std::move(room));
-    }
-    return all;
-  }
-
-  // Where to take each block from. Two sheets are never painted just alike, so each room is covered with pieces as large as
-  // can be: the one that covers most, then the one that covers most of what is left, and better of a sheet that is there already.
-  std::vector<int> find(const Keys& k, int w, int h) const {
-    std::vector<int> out(k.size(), -1);
-    const int across = w + kSide, down = h + kSide;
-    const auto piece = [&](int cell, int at) {  // a sheet, laid at one place
-      return ((at >> 10) * down + cell / w - (at >> 5 & 31) + kSide) * across + cell % w - (at & 31) + kSide;
-    };
-    for (const auto& room : rooms(k, w, h)) {
-      std::unordered_map<int, std::vector<std::pair<int, int>>> pieces;
-      for (const int cell : room) {
-        const auto f = where_.find(k[cell]);
-        if (f != where_.end()) for (const int at : f->second) pieces[piece(cell, at)].push_back({cell, at});
-      }
-      // By what they cover at most, so that few have to be counted again.
-      std::vector<std::pair<size_t, int>> order;
-      for (const auto& p : pieces) order.push_back({p.second.size(), p.first});
-      std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
-      std::vector<uint8_t> used(sheets_.size(), 0);
-      for (;;) {
-        size_t most = 0;
-        int best = 0;
-        for (auto& o : order) {
-          if (o.first * 4 <= most) break;
-          const auto& p = pieces[o.second];
-          size_t n = 0;
-          for (const auto& c : p) n += out[c.first] < 0;
-          if (used[p[0].second >> 10]) n *= 4;
-          if (n > most) most = n, best = o.second;
-        }
-        if (!most) break;
-        for (const auto& c : pieces[best]) if (out[c.first] < 0) out[c.first] = c.second, used[c.second >> 10] = 1;
-      }
-    }
-    return out;
-  }
-
-  // A room half painted would be a strange mixture: it is taken all of it, or nothing.
-  static void whole(const Keys& k, std::vector<int>& found, int w, int h) {
-    for (const auto& room : rooms(k, w, h)) {
-      if (std::any_of(room.begin(), room.end(), [&](int i) { return found[i] < 0; })) for (const int i : room) found[i] = -1;
-    }
-  }
-
-  std::vector<Keys> sheets_;
-  std::unordered_map<uint32_t, std::vector<int>> where_;
+  struct Known {
+    int can = 3;
+    Turns turns[128] = {};
+    std::vector<uint32_t> more;
+  };
+  std::unordered_map<uint32_t, uint32_t> where_;  // each block, by its number
+  std::unordered_map<int, Known> known_;
 };
 
 }  // namespace ark_light

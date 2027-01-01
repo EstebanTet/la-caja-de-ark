@@ -26,11 +26,14 @@ struct Glow {
 /// Which points of the picture have been painted again, and where they are (redrawn.h).
 struct Dress {
   int place = -1;
-  std::vector<int> sheets;         // up to four
+  int sheet = 0;                   // the number of its blocks
   float gain[3] = {1, 1, 1};       // how bright the game shows them now
-  std::vector<uint32_t> cells;     // for each point: column and row of its block, which point of it, and 1 + which of [sheets], and 128 if it is water that runs; 0: nothing
+  std::vector<uint32_t> cells;     // for each point: column and row of its block, which point of it, 1, and 128 if it is water that runs; 0: nothing
   std::vector<uint32_t> more;      // what the console adds to it, 128 being nothing
   float ran = 0;                   // how far the water has run, in points
+  int look = 0;                    // with which of its looks it is seen
+  bool misty = false;              // through something with a drawing of its own
+  std::vector<uint8_t> blocks;     // for each block of the place, whether it is changed
 };
 
 /// The background that is seen through over the ground, apart from it (ark_wide::Veil).

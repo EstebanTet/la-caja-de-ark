@@ -799,12 +799,13 @@ std::atomic<bool> g_wideSeen{false};  // the last picture fills it
 
 #ifdef DSNES_SHADERS
 /// A picture in any of the formats that Android knows.
-std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file, int& w, int& h) {
+std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file, int& w, int& h, bool whole = false) {  // [whole]: the colours as they are, whatever is seen through them
   std::vector<uint32_t> out;
   AImageDecoder* d = nullptr;
   if (AImageDecoder_createFromBuffer(file.data(), file.size(), &d) != ANDROID_IMAGE_DECODER_SUCCESS) return out;
   const AImageDecoderHeaderInfo* i = AImageDecoder_getHeaderInfo(d);
   w = AImageDecoderHeaderInfo_getWidth(i), h = AImageDecoderHeaderInfo_getHeight(i);
+  if (whole) AImageDecoder_setUnpremultipliedRequired(d, true);
   if (w > 0 && h > 0 && w <= 4096 && h <= 4096 && AImageDecoder_setAndroidBitmapFormat(d, ANDROID_BITMAP_FORMAT_RGBA_8888) == ANDROID_IMAGE_DECODER_SUCCESS) {
     out.resize((size_t)w * h);
     if (AImageDecoder_decodeImage(d, out.data(), (size_t)w * 4, out.size() * 4) != ANDROID_IMAGE_DECODER_SUCCESS) out.clear();
@@ -819,7 +820,13 @@ std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file) {
   return out;
 }
 
-ark_light::Painter g_painter([](const std::vector<uint8_t>& file) { return openPicture(file); });  // the places painted again
+std::shared_ptr<const ark_light::Dress> g_dress;  // the last place put on the picture
+ark_light::Painter g_painter([](const std::vector<uint8_t>& file) {
+  int w = 0, h = 0;
+  auto out = openPicture(file, w, h, true);
+  if (w != (int)ark_light::Painter::kFrom || h != w) out.clear();
+  return out;
+});  // the places painted again
 std::atomic<bool> g_painted{true};
 
 // Ark painted again. His sheets come from another thread; the emulation one takes them when it can.
@@ -1258,7 +1265,8 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         std::vector<ark_light::Redrawn::From> from{{now.first + over, now.second}};
         if (before != now) from.push_back({before.first + over, before.second});
         before = now;
-        m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, from);
+        m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, from, g_dress.get());
+        g_dress = m.dress;
       }
       dsnes_shader::tell(m);
       dsnes_shader::submit(picture.data(), line, height, line);

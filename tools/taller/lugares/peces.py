@@ -1,9 +1,8 @@
-import numpy as np,json
+# peces.py <horno> <salida> <pix.bin>: los dos peces de las peceras, limpios, en cada uno de los once dibujos del juego
+import sys,pickle,numpy as np
 from PIL import Image,ImageDraw,ImageFilter
-W='/tmp/claude-0/s/198941850439/scratchpad/'; F='/home/user/la-caja-de-ark/app/src/main/assets/mundo/01.webp'; K=10
-exec(open('ver.py').read().split("S=Image")[0].split('B=np')[0]); c=lambda k:A[(k>>5)*64:(k>>5)*64+64,(k&31)*64:(k&31)*64+64]
-exec([l for l in open('ver.py') if l.startswith('V=')][0])
-P=np.fromfile('pix.bin','<u4').reshape(11,2,32,16)&0xffffff; BR={0x4a6bad:0,0x42428c:1}
+from mira import claves
+K=10;P=np.fromfile(sys.argv[3],'<u4').reshape(11,2,32,16)&0xffffff; BR={0x4a6bad:0,0x42428c:1}
 def peces(i):
     a=P[i,0]; q=[(x,y,BR[int(a[y,x])]) for y in range(10,21) for x in range(3,15) if int(a[y,x]) in BR]; q=np.array(q,float); q.T[0]
     m=np.array([q[:,0].min(),q[:,0].max()])
@@ -42,9 +41,14 @@ def pinta(i,base):
     a=brillo(np.asarray(im).astype(np.float32)); m=np.clip((1-r)*R/.9+.5,0,1)[...,None]*np.ones(4); z=np.dstack([a*m[...,:1],m[...,:1]*255]); z=np.stack([np.asarray(Image.fromarray(z[...,k].astype(np.float32),'F').resize((64,128),Image.BOX)) for k in range(4)],-1); al=z[...,3:]/255
     return (z[...,:3]+base*(1-al)).clip(0,255).round().astype('u1')
 if __name__=='__main__':
-    S=Image.new('RGB',(11*166,680)); N={}
-    for i,(a,b,d) in enumerate(V):
-        for j,k in enumerate((a,b)):
-            p=pinta(i,np.vstack([c(k),c(d)]).astype(np.float32)); N[k]=p[:64]; N[d]=p[64:]; S.paste(Image.fromarray(p).resize((160,320),1),(i*166,j*340))
-        print(i,[(o.round(1).tolist(),u.round(2).tolist(),n) for o,u,n in peces(i)])
-    S.save('nueva.png'); np.savez('nueva.npz',**{str(k):v for k,v in N.items()})
+    Q,F=pickle.load(open(sys.argv[1]+'.pkl','rb'));T=np.load(sys.argv[1]+'.npy');I={k:i for i,k in enumerate(Q)};n=0;S=[];DE={}   # dos dibujos que comparten media pecera llevan los peces en el mismo sitio
+    for i in range(11):
+        for j in range(2):
+            c=claves(P[i,j].reshape(32,16))[:,0];t=[I.get(int(v),-1) for v in c];print(i,j,t,end=' ')
+            if min(t)<0: continue
+            for v in t: DE.setdefault(v,i)
+            p=pinta(min(DE[v] for v in t),np.vstack([T[t[0],...,:3],T[t[1],...,:3]]).astype(np.float32));S.append(np.hstack([np.vstack([T[t[0],...,:3],T[t[1],...,:3]]),p]));n+=1
+            for h in (0,1): T[t[h],...,:3]=p[h*64:h*64+64]
+    print('\npeceras',n)
+    if S: Image.fromarray(np.hstack(S[:10])).save('q6.png')
+    np.save(sys.argv[2]+'.npy',T);pickle.dump((Q,F),open(sys.argv[2]+'.pkl','wb'))

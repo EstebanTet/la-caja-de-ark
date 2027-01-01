@@ -67,20 +67,24 @@ Reconoce a cada uno por el dibujo de sus sprites, aunque una parte quede fuera d
 
 ## Escenarios redibujados
 
-`light/redrawn.h` cambia el fondo del juego por láminas pintadas (`assets/mundo/NN.webp`, 2048x2048: 32x32 bloques, cuatro
-puntos por cada uno del juego). Del cartucho solo se guarda un número por bloque (`claves.bin`), así que una lámina vale en
-todos los mapas hechos con los mismos bloques. En cada imagen se compara lo que se ve con el mapa del cartucho y solo se
-cambia lo que es igual; lo que el juego suma (rayos, noche, fundidos) se suma también. Una habitación se cambia si está
-pintada entera, o nada: una esquina con el dibujo viejo se nota mucho. `light/painter.h` lo prepara en otro hilo.
+`light/redrawn.h` cambia el fondo del juego por lo pintado a mano: 26.000 bloques de 16x16 puntos (64x64 ya pintados), todos
+los de todos los lugares, en `assets/mundo/NNN.webp` (16x16 bloques cada uno). Del cartucho solo se guarda en `lugares.bin` un
+número por bloque y, de cada lugar, con qué miradas lo enseña el juego (una capa o las dos), qué colores giran y qué bloques
+más necesita para lo que se mueve. Al entrar, `light/painter.h` lee en otro hilo los archivos que hagan falta (cuatro de media)
+y junta los bloques del lugar en una sola textura de 2048. En cada imagen se compara lo que se ve con el mapa del cartucho y solo
+se cambia lo que es igual; lo que el juego suma (rayos, noche, fundidos) se suma también. Lo que está detrás de todo es
+transparente: ahí se ve el cielo o la lluvia que el juego mueve aparte. Al moverse la cámara, la imagen es la de un momento
+antes: se compara con las dos posiciones y vale la que casa. Con una tormenta de arena por encima ningún punto es igual: entonces
+se mira si los dos dibujos suben y bajan a la vez (`misty`), y bloque a bloque si la media es la misma.
 
-Dos láminas nunca salen iguales, así que cada sitio se cubre con trozos lo más grandes posible de la que más tiene. Al moverse
-la cámara, la imagen es la de un momento antes: se compara con las dos posiciones y vale la que casa.
+El juego dibuja con las paletas de los hechizos a mucha gente. `wide/line.cpp` solo marca como hechizo (y por tanto brilla) lo que se mezcla de
+verdad con lo de detrás; y a quien se ve a través de la arena, como gente.
 
-Para añadir una: la imagen en `assets/mundo/`, su línea en `tools/taller/laminas.txt` (mapa, columna, fila y capas, en el
-orden de los archivos) y `laminas <rom> laminas.txt claves.bin`. `luz.cpp` la enseña en el ordenador con `ARK_LAMINAS`.
-
-Antes de añadirla, `tools/taller/laminas.py` mira si encaja, iguala sus colores con las anteriores, pinta de césped los huecos
-por los que el juego enseña su fondo (en la lámina salen negros) y rehace con piezas de otra lo que quede partido entre dos.
+Los bloques se hacen en `tools/taller/lugares/` a partir de las láminas pintadas: cada lugar se cubre por baldosas de 8x8 con los
+trozos pintados más grandes que casen, girados o en otros colores (`mosaic.h`, `tint.h`, `hornea.cpp`); lo que nadie pintó se hace
+con pinceladas de lo que se le parece (`pinta.py`, `remata.py`); detrás de cada objeto va el mismo suelo que al lado
+(`fondo.py`); los cantos se cosen con los de sus vecinos (`cose.py`), la oscuridad queda limpia (`negro.py`), y
+`empaca.py` lo deja en archivos. `todo.sh` es el orden. `luz.cpp` lo enseña en el ordenador con `ARK_LAMINAS`.
 
 Ark se cambiará cuando estén todos sus dibujos: mezclar dos estilos en sus pasos se nota.
 
@@ -253,7 +257,7 @@ El sedal del pescador (255) es un trazo aparte sobre el mismo cuerpo en todas la
 
 ## La pecera
 
-Lo que hay en las mesas de muchas casas no es una bola de cristal: es una pecera con dos peces, y el juego tiene once dibujos con ellos dando vueltas. Cada uno tiene su hueco en la lámina 01 y `tools/taller/pecera.py` pinta en él el agua y los dos peces, donde y como los tiene el juego. Los cambia `light/living.h`.
+Lo que hay en las mesas de muchas casas no es una bola de cristal: es una pecera con dos peces, y el juego tiene once dibujos con ellos dando vueltas. `tools/taller/lugares/peces.py` pinta en cada uno el agua y los dos peces, donde y como los tiene el juego. Los cambia `light/living.h`.
 
 ## La introducción (0.23.0)
 

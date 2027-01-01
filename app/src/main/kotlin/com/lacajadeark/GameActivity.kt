@@ -118,7 +118,7 @@ class GameActivity : Activity(), PanelView.Actions {
             val reel = assets.list("intro").orEmpty().filter { it.endsWith(".webp") }.sorted()
             if (reel.isNotEmpty()) Core.setReel(assets.open("intro/intro.bin").use { it.readBytes() }, Array(reel.size) { i -> assets.open("intro/${reel[i]}").use { it.readBytes() } })
             val names = assets.list("mundo").orEmpty().filter { it.endsWith(".webp") }.sorted()
-            if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/claves.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
+            if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/lugares.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
             val his = assets.list("heroe").orEmpty().filter { it.endsWith(".webp") }.sorted()
             if (his.isNotEmpty()) Core.setHero(assets.open("heroe/ark.bin").use { it.readBytes() }, Array(his.size) { i -> assets.open("heroe/${his[i]}").use { it.readBytes() } })
             val theirs = assets.list("gente").orEmpty().filter { it.endsWith(".webp") }.sorted()

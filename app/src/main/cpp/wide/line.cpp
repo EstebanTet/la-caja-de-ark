@@ -444,6 +444,13 @@ auto PPU::Line::pixel(uint x, Pixel above, Pixel below, uint ws, uint wsm,
   uint32 r = 0;
   //ark_wide: the top byte, which nobody uses, says what is seen there
   uint32 tag = (above.color >> 24 ? 8 : above.source + 1) << 24;
+  //ark_wide: these palettes may be seen through, as spells are, but people have them too. It is a spell if it mixes with what
+  //is behind and the ground does not: with the ground mixing as well, it is a mist over everybody
+  if(tag == (Source::OBJ2 + 1) << 24 && (!io.col.enable[Source::OBJ2] || !io.col.blendMode || io.col.mathMode || below.source == Source::COL
+    || io.col.enable[Source::BG1] || io.col.enable[Source::BG2] || !windowBelow[ppufast.winXadHd(x, true)])) tag = (Source::OBJ1 + 1) << 24;
+  //who is seen through the sand that the wind brings is still somebody
+  if(above.source <= Source::BG2 && !(above.color >> 24) && (below.source == Source::OBJ1 || below.source == Source::OBJ2) && io.col.enable[above.source] && io.col.blendMode
+    && io.col.halve && !io.col.mathMode && windowBelow[ppufast.winXadHd(x, true)] && !(below.color >> 24)) tag = (Source::OBJ1 + 1) << 24;
   above.color &= 0xffffff;
   below.color &= 0xffffff;
   if(!windowAbove[ppufast.winXadHd(x, false)]) above.color = 0x0000;

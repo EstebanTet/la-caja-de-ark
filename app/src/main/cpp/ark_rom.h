@@ -718,7 +718,7 @@ inline Picture drawLayers(const Layers& m, int x0, int y0, int w, int h, int siz
             const uint32_t c = block[(y * step + i / step) * 16 + x * step + i % step];
             for (int k = 0; k < 3; ++k) sum[k] += c >> (8 * k) & 0xFF;
           }
-          uint32_t c = 0xFF000000u;
+          uint32_t c = block[y * step * 16 + x * step] & 0xFF000000u;
           for (int k = 0; k < 3; ++k) c |= sum[k] / (step * step) << (8 * k);
           p.rgba[(size_t)(by * size + y) * p.w + bx * size + x] = c;
         }

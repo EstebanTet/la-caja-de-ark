@@ -11,7 +11,7 @@
 #include <sstream>
 
 #include "light/light_gl.h"
-#include "light/living.h"
+#include "light/painter.h"
 
 using namespace ark_light;
 
@@ -45,10 +45,12 @@ int main(int n, char** v) {
   glBindFramebuffer(GL_FRAMEBUFFER, buffer);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
   Light light;
-  // Las láminas vueltas a dibujar: ARK_LAMINAS=<rom>,<claves>,<lámina 0 en RGBA de 2048x2048>,<lámina 1>...
-  Redrawn redrawn;
-  Living living;
-  std::shared_ptr<const Redrawn::Place> was;
+  // Las láminas vueltas a dibujar: ARK_LAMINAS=<rom>,<lugares.bin>,<bloques 0 en RGBA de 1152x1152>,<bloques 1>...
+  Painter painter([](const std::vector<uint8_t>& name) {
+    std::vector<uint32_t> points(Painter::kFrom * Painter::kFrom);
+    std::ifstream(std::string(name.begin(), name.end()), std::ios::binary).read((char*)points.data(), points.size() * 4);
+    return points;
+  });
   std::string rom;
   std::vector<std::string> painted;
   const auto file = [](const std::string& name) {
@@ -62,11 +64,11 @@ int main(int n, char** v) {
     std::getline(all, keys, ',');
     for (std::string s; std::getline(all, s, ',');) painted.push_back(s);
     rom = file(rom), keys = file(keys);
-    for (size_t i = 0; i + 4096 <= keys.size(); i += 4096) redrawn.add(Redrawn::Keys((const uint32_t*)&keys[i], (const uint32_t*)&keys[i] + 1024));
-    light.sheets([&](int i) {
-      const std::string b = file(painted[i]);
-      return std::make_shared<const std::vector<uint32_t>>((const uint32_t*)b.data(), (const uint32_t*)b.data() + b.size() / 4);
-    });
+    std::vector<std::vector<uint8_t>> names;
+    for (const auto& p : painted) names.emplace_back(p.begin(), p.end());
+    painter.sheets({(const uint32_t*)keys.data(), (const uint32_t*)keys.data() + keys.size() / 4}, names);
+    painter.cartridge((const uint8_t*)rom.data(), rom.size());
+    light.sheets([&](int i) { return painter.sheet(i); });
   }
   if (const char* a = std::getenv("ARK_HEROE")) {
     std::vector<std::string> names;
@@ -184,12 +186,15 @@ int main(int n, char** v) {
     }
     std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
     if (int map, left, top; !painted.empty() && place >> map >> left >> top) {
-      if (!was || was->map != map) was = redrawn.place(ark::Rom((const uint8_t*)rom.data(), rom.size()), map, nullptr);
-      auto at = was;
+      static const std::vector<uint8_t> nothing(0x2000);
+      static std::shared_ptr<const Dress> last;
+      auto at = painter.at(map, false, nothing.data());
+      for (; !at; at = painter.at(map, false, nothing.data())) std::this_thread::sleep_for(std::chrono::milliseconds(2));
       // Lo que se mueve en el sitio: los 64 KB de los dibujos y los 128 primeros colores de la consola.
-      if (const std::string now = file(std::string(v[i]) + ".vivo"); now.size() >= 65792) at = living.at(was, (const uint8_t*)now.data(), (const uint16_t*)&now[65536], redrawn);
-      m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}});
-      std::printf("mapa %x: %zu láminas, %s\n", map, at->sheets.size(), m.dress ? "se cambia" : "se queda");
+      if (const std::string now = file(std::string(v[i]) + ".vivo"); now.size() >= 65792) at = painter.living(at, (const uint8_t*)now.data(), (const uint16_t*)&now[65536]);
+      m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}, {left, top - 1}, {left, top + 1}}, last.get());
+      last = m.dress;
+      std::printf("mapa %x: %zu bloques, %s\n", map, at->blocks.size(), m.dress ? "se cambia" : "se queda");
     }
     if (std::ifstream veil(std::string(v[i]) + ".velo", std::ios::binary); veil) {  // si quita, seis medidas (moment.h) y los puntos
       auto z = std::make_shared<Haze>();

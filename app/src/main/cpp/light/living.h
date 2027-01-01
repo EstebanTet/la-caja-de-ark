@@ -19,7 +19,7 @@ class Living {
   static constexpr float kRun = .19f;  // points of a river for each picture
 
   /// The place as it is at this picture. [vram]: 32 KB at least; [colors]: the first 128.
-  std::shared_ptr<const Redrawn::Place> at(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors, const Redrawn& all) {
+  std::shared_ptr<const Redrawn::Place> at(const std::shared_ptr<const Redrawn::Place>& place, const uint8_t* vram, const uint16_t* colors) {
     if (!place || !place->any()) return now_ = nullptr, place;
     if (place != from_ || !now_) begin(place, colors);
     turn(colors);
@@ -47,7 +47,7 @@ class Living {
         if (look.cells[i] == Redrawn::kNowhere) continue;
         // The console may be half way from one drawing to the next: meanwhile, the one before. If it stays with one that
         // nobody has painted, it is the console's from then on, not now one way and now the other.
-        const uint16_t cell = all.cell(Redrawn::keys(p, 1, 1)[0], now_->sheets);
+        const uint16_t cell = now_->cell(Redrawn::keys(p, 1, 1)[0]);
         if (cell != Redrawn::kNowhere) look.cells[i] = cell, unknown_[both].erase(i);
         else unknown_[both].emplace(i, kHalfWay);
       }
@@ -68,7 +68,7 @@ class Living {
     std::copy(colors, colors + 128, before_);
     if (const auto k = known_.find(place->map); k != known_.end()) std::copy(k->second.begin(), k->second.end(), now_->turns);
     runs_ = std::count(now_->turns, now_->turns + 128, Redrawn::kRuns);
-    if (known_.count(place->map)) number();
+    if (std::any_of(now_->turns, now_->turns + 128, [](auto t) { return t != Redrawn::kStill; })) number();
     for (int both = 0; both < 2; ++both) {
       for (auto& u : users_[both]) u.clear();
       unknown_[both].clear();

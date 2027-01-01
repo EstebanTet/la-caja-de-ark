@@ -131,7 +131,7 @@ class Light {
     w_ = h_ = times_ = 0;
     said_ = Words();
     marksAre_[0] = marksAre_[1] = marksAre_[2] = marksAre_[3] = hitsAre_[0] = hitsAre_[1] = nullptr;
-    std::fill(sheetIs_, sheetIs_ + 4, -1);
+    sheetIs_ = 0;
     std::fill(guiseIs_, guiseIs_ + kGuises, false);
     state_ = 0;
   }
@@ -304,7 +304,7 @@ class Light {
     std::vector<Target*> most = {&source_, &twice_[0], &twice_[1], &layer_[0], &layer_[1], &drawn_, &before_, &between_, &flow_, &mask_, &shade_, &shadeB_, &pools_, &glow_[0], &glow_[1], &glow_[2], &glow_[3],
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
-            &dressed_, &cells_, &more_, &haze_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
+            &dressed_, &cells_, &more_, &haze_, &sheet_,
             &grid_, &wave_, &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1]};
     for (Target& t : guise_) most.push_back(&t);
     for (Target& t : seen_) most.push_back(&t);
@@ -331,18 +331,12 @@ class Light {
 
   void dress(const Dress& d) {
     if (!sheetsFrom_ || d.cells.size() != (size_t)w_ * h_) return;
-    // Of one place to another most of the sheets stay.
-    int slot[4] = {-1, -1, -1, -1};
-    for (size_t i = 0; i < d.sheets.size() && i < 4; ++i) for (int s = 0; s < 4; ++s) if (sheetIs_[s] == d.sheets[i]) slot[i] = s;
-    for (size_t i = 0; i < d.sheets.size() && i < 4; ++i) {
-      if (slot[i] >= 0) continue;
-      const auto points = sheetsFrom_(d.sheets[i]);
+    if (sheetIs_ != d.sheet) {
+      const auto points = sheetsFrom_(d.sheet);
       if (!points || points->size() != 2048 * 2048) return;
-      for (int s = 0; s < 4 && slot[i] < 0; ++s) if (std::find(slot, slot + 4, s) == slot + 4) slot[i] = s;
-      Target& t = sheet_[slot[i]];
-      if (!t.fbo) make(t, 2048, 2048, false, false);
-      load(t, 2048, 2048, points->data());
-      sheetIs_[slot[i]] = d.sheets[i];
+      if (!sheet_.fbo) make(sheet_, 2048, 2048, false, false);
+      load(sheet_, 2048, 2048, points->data());
+      sheetIs_ = d.sheet;
     }
     load(cells_, w_, h_, d.cells.data());
     load(more_, w_, h_, d.more.data());
@@ -352,8 +346,7 @@ class Light {
     bind(1, twice_[1].tex[0], p, "big");
     bind(2, cells_.tex[0], p, "cells");
     bind(3, more_.tex[0], p, "more");
-    static const char* const kNames[4] = {"s0", "s1", "s2", "s3"};
-    for (int i = 0; i < 4; ++i) bind(4 + i, slot[i] < 0 ? 0 : sheet_[slot[i]].tex[0], p, kNames[i]);
+    bind(4, sheet_.tex[0], p, "blocks");
     glUniform3f(where(p, "gain"), d.gain[0], d.gain[1], d.gain[2]);
     glUniform1f(where(p, "ran"), d.ran);
     triangle();
@@ -638,7 +631,8 @@ class Light {
     const int *floor = moment_.ground[moment_.floor], *was = moment_.groundWas[moment_.floor];
     const uint8_t gx = byte(-back(floor[0], was[0])), gy = byte(-back(floor[1], was[1]));
     flowing_.assign((size_t)w * h * 4, 0);
-    for (size_t i = 0; i < flowing_.size(); i += 4) flowing_[i + 2] = some ? gx : 128, flowing_[i + 3] = some ? gy : 128;
+    if (!some) std::fill(flowing_.begin(), flowing_.end(), 128);  // everybody where they are
+    else for (size_t i = 0; i < flowing_.size(); i += 4) flowing_[i + 2] = gx, flowing_[i + 3] = gy;
     if (some) {
       const unsigned bw = w / 8 + 1, bh = h / 8 + 1;
       blocks_.assign((size_t)bw * bh * 2, 0);
@@ -828,13 +822,13 @@ class Light {
   Words said_;
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
-  Target dressed_, cells_, more_, haze_, sheet_[4], marks_[4], hits_[2];
+  Target dressed_, cells_, more_, haze_, sheet_, marks_[4], hits_[2];
   static constexpr int kGuises = 12, kDressers = 24;  // sheets, and who can be seen at once
   Target guise_[kGuises], seen_[kDressers], how_[kDressers];
   std::shared_ptr<const Over> hitsAre_[2];
   int hitsNext_ = 0;
   std::shared_ptr<const Over> marksAre_[4];
-  int sheetIs_[4] = {-1, -1, -1, -1};
+  int sheetIs_ = 0;
   bool guiseIs_[kGuises] = {};
   std::vector<uint32_t> withHim_;
   Sheets sheetsFrom_, guisesFrom_;

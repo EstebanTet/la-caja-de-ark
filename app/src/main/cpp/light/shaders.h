@@ -61,18 +61,14 @@ void main() {
 /// The ground that somebody has painted again, instead of what the network made of it. It is seen up to the edge of who
 /// stands on it, softly.
 inline const char* const kDressed = R"(
-uniform sampler2D drawn, big, cells, more, s0, s1, s2, s3;
+uniform sampler2D drawn, big, cells, more, blocks;
 uniform vec3 gain;
 uniform float ran;  // how far the water has run
 out vec4 to;
-vec3 art(ivec4 c, ivec2 in_) {
-  ivec2 at = c.xy * 64 + in_;
-  int s = c.a & 7;
-  return (s == 1 ? texelFetch(s0, at, 0) : s == 2 ? texelFetch(s1, at, 0) : s == 3 ? texelFetch(s2, at, 0) : texelFetch(s3, at, 0)).rgb;
-}
+vec4 art(ivec4 c, ivec2 in_) { return texelFetch(blocks, c.xy * 64 + in_, 0); }  // it can be seen through
 ivec2 inside(ivec4 c, ivec2 q) { return ivec2(c.z & 15, c.z >> 4) * 4 + (q & 3); }
 // The same water, from further up: that of the block above if there is more there, or the same block again.
-vec3 above(ivec4 c, ivec2 q, int up) {
+vec4 above(ivec4 c, ivec2 q, int up) {
   ivec2 p = q - ivec2(0, up);
   if (p.y >= 0) {
     ivec4 d = ivec4(texelFetch(cells, p >> 2, 0) * 255. + .5);
@@ -81,7 +77,7 @@ vec3 above(ivec4 c, ivec2 q, int up) {
   ivec2 i = inside(c, q);
   return art(c, ivec2(i.x, (i.y - up) & 63));
 }
-vec3 gone(ivec4 c, ivec2 q, float up) { return mix(above(c, q, int(up)), above(c, q, int(up) + 1), fract(up)); }
+vec4 gone(ivec4 c, ivec2 q, float up) { return mix(above(c, q, int(up)), above(c, q, int(up) + 1), fract(up)); }
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy), most = textureSize(big, 0) - 1;
   to = texelFetch(drawn, q, 0);
@@ -96,7 +92,7 @@ void main() {
     }
   }
   if (much == 0.) return;
-  vec3 d;
+  vec4 d;
   if (c.a > 127) {
     // Twice, each one fading before it has to begin again.
     float t = fract(ran / 12.), u = fract(t + .5);
@@ -104,8 +100,8 @@ void main() {
   } else {
     d = art(c, inside(c, q));
   }
-  d = d * gain + (texture(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
-  to.rgb = mix(to.rgb, clamp(d, 0., 1.), much / 9.);
+  d.rgb = d.rgb * gain + (texture(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
+  to.rgb = mix(to.rgb, clamp(d.rgb, 0., 1.), much / 9. * d.a);
 })";
 
 /// Ark painted again, over a picture without him. What is in front of him has a soft edge.
@@ -306,14 +302,18 @@ float noise(vec2 p) {
   f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
 }
-float bright(vec2 p) { return sqrt(dot(textureLod(drawn, p, 0.).rgb, vec3(.3, .59, .11))); }
+// How bright it is there, or here if it is not of the same: the edge of who stands on the snow is no slope of the snow.
+float bright(vec2 p, vec4 here) {
+  vec4 c = textureLod(drawn, p, 0.);
+  return sqrt(dot(mix(c.rgb, here.rgb, smoothstep(.02, .15, abs(c.a - here.a))), vec3(.3, .59, .11)));
+}
 void main() {
   vec4 e = texture(drawn, at);
   float over = smoothstep(.7, .9, e.a), actor = smoothstep(.3, .5, e.a) * (1. - over);
   vec3 c = pow(max(e.rgb, 0.), vec3(2.2));
   vec2 d = 1.5 / (size * 4.);
   // The drawing itself says how the ground goes up and down; actors are round.
-  vec2 n = -3. * vec2(bright(at + vec2(d.x, 0.)) - bright(at - vec2(d.x, 0.)), bright(at + vec2(0., d.y)) - bright(at - vec2(0., d.y)));
+  vec2 n = -3. * vec2(bright(at + vec2(d.x, 0.), e) - bright(at - vec2(d.x, 0.), e), bright(at + vec2(0., d.y), e) - bright(at - vec2(0., d.y), e));
   vec2 k = 2.5 / size;
   vec2 on = at + (texture(flow, at).ba * 255. - 128.) * .25 / size;  // the shades of this picture, on their way too
   vec2 r = -vec2(texture(shade, on + vec2(k.x, 0.)).r - texture(shade, on - vec2(k.x, 0.)).r, texture(shade, on + vec2(0., k.y)).r - texture(shade, on - vec2(0., k.y)).r);
@@ -321,7 +321,7 @@ void main() {
   n = clamp(n, -1., 1.);
   float dark = texture(shade, on).g * (1. - actor) * (lamps > 0 ? mix(.75, 1., day) : 1.);  // in the dark, the shadows are the lamps'
   vec2 sun = vec2(.65, -.75);
-  float lean = clamp(1. + dot(n, sun) * mix(.45, .75, day), .35, 1.7);
+  float lean = clamp(1. + dot(n, sun) * mix(.45, .75, day), .35, mix(1.7, 1.3, actor));
   vec3 sky = mix(vec3(.50, .56, .82), mix(vec3(.62, .58, .60), vec3(.44, .54, .70), open), day);
   vec3 beam = mix(vec3(.20, .23, .36), mix(vec3(.52, .46, .36), vec3(.80, .68, .46), open), day);
   // Clouds pass over the open places, and go with the ground.
@@ -360,7 +360,7 @@ void main() {
   // White cloth is lit, but it is no lamp: only what shines goes over the top.
   vec3 done = c * light;
   float top = max(done.r, max(done.g, done.b)), lamp = texture(mask, at).b;
-  if (top > .7) done *= mix((.7 + .3 * (1. - exp((.7 - top) * 2.))) / top, 1., lamp);
+  if (top > .7) done *= mix((.7 + mix(.3, .16, actor) * (1. - exp((.7 - top) * mix(2., 3., actor)))) / top, 1., lamp);
   done += c * lamp * .5;
   vec3 o = mix(done, pow(max(e.rgb, 0.), vec3(2.2)), over);
   float left = 1. - over;

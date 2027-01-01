@@ -1,0 +1,13 @@
+# De las láminas repintadas a app/src/main/assets/mundo: $TALLER es la carpeta de trabajo (con real/es.sfc y una copia de estos
+# guiones en lugares/) y $ARK la del repositorio. Antes, una vez: prepara.py, limpia.py, mueve.py, largo.py, otra.py, dosvistas, decide.py y giros.py.
+set -e
+: "${TALLER:?carpeta de trabajo, fuera del repositorio}"; cd "$TALLER/lugares"
+python3 estados.py
+for k in 0 1 2 3; do ./hornea ../real/es.sfc trozos.lst utiles.txt estados.bin $k 4 h/$k > h/$k.txt 2>&1 & done; wait; cat h/*.txt
+OMP_NUM_THREADS=1 python3 remata.py todo h/0.bloques h/1.bloques h/2.bloques h/3.bloques
+python3 fondo.py todo fondo
+python3 cose.py fondo cosido
+python3 negro.py cosido final
+python3 peces.py final fin peceras.bin
+python3 empaca.py fin paq 82
+python3 crudo.py paq
