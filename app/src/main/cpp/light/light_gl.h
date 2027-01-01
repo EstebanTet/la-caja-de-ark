@@ -96,6 +96,9 @@ class Light {
   void sheets(Sheets from) { sheetsFrom_ = std::move(from); }
   /// The same, with those of Ark and of the others.
   void guises(Sheets from) { guisesFrom_ = std::move(from); }
+  /// Those of the introduction: each of its own size, [w] x [h], or nothing if it is not there yet.
+  using Arts = std::function<std::shared_ptr<const Over>(int)>;
+  void arts(Arts from) { artsFrom_ = std::move(from); }
 
   /// Whether there is anything to see between the picture before and the last one.
   bool moves() const { return moment_.moves; }
@@ -107,6 +110,7 @@ class Light {
     left_ = moment_.moves ? 1 - std::min(std::max(part, 0.f), 1.f) : 0;
     even_ = even && moment_.moves;
     picture(light, seconds, target, outW, outH);
+    if (state_ > 0 && w_ && moment_.reel) reel(*moment_.reel, target, outW, outH);
     if (state_ > 0 && w_ && moment_.board) marks(moment_.board, 3, target, outW, outH);
     if (state_ > 0 && w_ && moment_.marks) marks(moment_.marks, 0, target, outW, outH);
     if (state_ > 0 && w_ && moment_.title) marks(moment_.title, 1, target, outW, outH);
@@ -120,6 +124,7 @@ class Light {
     for (GLuint& p : program_) if (p) glDeleteProgram(p), p = 0;
     for (GLuint& p : layerProgram_) if (p) glDeleteProgram(p), p = 0;
     for (Target* t : all()) drop(*t);
+    keep(nullptr);
     if (vao_) glDeleteVertexArrays(1, &vao_);
     if (numbers_) glDeleteBuffers(1, &numbers_);
     vao_ = numbers_ = 0;
@@ -286,7 +291,7 @@ class Light {
     moment_.cut = false;
   }
 
-  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kDressedAt, kGuiseAt, kPrograms };
+  enum { kTwiceAt, kDrawnAt, kBetweenAt, kAsItIsAt, kGlowingAt, kLessAt, kSoftAt, kPoolsAt, kLitAt, kRunsAt, kEndAt, kPlainAt, kSaidAt, kOverAt, kDressedAt, kGuiseAt, kPlateAt, kPrograms };
   static constexpr const char* kInputs[4] = {"f0", "f1", "f2", "f3"};
 
   struct Target {
@@ -300,7 +305,7 @@ class Light {
             &glowNear_, &glowNearB_, &glowWide_, &glowWideB_, &lit_, &less_[0], &less_[1], &softer_, &softerB_, &run_[0], &run_[1], &run_[2],
             &bloom_, &bloomB_, &wide_, &wideB_, &saidSource_, &saidTwice_[0], &saidTwice_[1], &saidLayer_[0], &saidLayer_[1], &saidDrawn_, &saidOver_,
             &dressed_, &cells_, &more_, &haze_, &sheet_[0], &sheet_[1], &sheet_[2], &sheet_[3],
-            &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1]};
+            &grid_, &wave_, &marks_[0], &marks_[1], &marks_[2], &marks_[3], &hits_[0], &hits_[1]};
     for (Target& t : guise_) most.push_back(&t);
     for (Target& t : seen_) most.push_back(&t);
     for (Target& t : how_) most.push_back(&t);
@@ -376,6 +381,78 @@ class Light {
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     triangle();
     glDisable(GL_BLEND);
+  }
+
+  /// Only the pictures of this scene are kept.
+  void keep(const Reel* r) {
+    for (int i = 0; i < kArts; ++i) {
+      if (!art_[i] || (r && std::any_of(r->plates.begin(), r->plates.end(), [&](const Plate& p) { return p.art == i; }))) continue;
+      glDeleteTextures(1, &art_[i]);
+      art_[i] = 0;
+    }
+  }
+
+  void reel(const Reel& r, GLuint target, unsigned outW, unsigned outH) {
+    keep(&r);
+    const float kx = (float)outW * times_ / w_, ky = (float)outH * times_ / h_;
+    const GLint left = (GLint)std::lround(r.left * kx), wide = (GLint)std::lround(256 * kx), high = (GLint)std::lround(224 * ky);
+    if (r.grid.size() == Reel::kAcross * Reel::kDown) {
+      if (!grid_.fbo) make(grid_, Reel::kAcross, Reel::kDown, false, true);
+      load(grid_, Reel::kAcross, Reel::kDown, r.grid.data());
+    }
+    if (r.wave.size() == 224) {
+      if (!wave_.fbo) make(wave_, 1, 224, false, true);
+      load(wave_, 1, 224, r.wave.data());
+    }
+    const GLuint p = program_[kPlateAt];
+    for (const Plate& a : r.plates) {
+      if (a.art < 0 || a.art >= kArts) continue;
+      if (!art_[a.art]) {
+        const auto is = artsFrom_ ? artsFrom_(a.art) : nullptr;
+        if (!is || is->w < 1 || is->points.size() != (size_t)is->w * is->h) continue;
+        glActiveTexture(GL_TEXTURE0);
+        glGenTextures(1, &art_[a.art]);
+        glBindTexture(GL_TEXTURE_2D, art_[a.art]);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, is->w, is->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, is->points.data());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      }
+      glBindFramebuffer(GL_FRAMEBUFFER, target);
+      glViewport(left, 0, wide, high);
+      // Turned, it does not go beyond the circle round its pivot.
+      float x0 = a.x, y0 = a.y, x1 = a.x + a.w, y1 = a.y + a.h;
+      if (a.turn) {
+        float most = 0;
+        for (int k = 0; k < 4; ++k) most = std::max(most, std::hypot((k & 1 ? x1 : x0) - a.about[0], (k & 2 ? y1 : y0) - a.about[1]));
+        x0 = a.about[0] - most, x1 = a.about[0] + most, y0 = a.about[1] - most, y1 = a.about[1] + most;
+      }
+      const GLint l = std::max((GLint)std::floor(x0 * kx), 0), t = std::max((GLint)std::floor(y0 * ky), 0), rr = std::min((GLint)std::ceil(x1 * kx), wide), b = std::min((GLint)std::ceil(y1 * ky), high);
+      if (l >= rr || t >= b) continue;
+      glEnable(GL_SCISSOR_TEST);
+      glScissor(left + l, t, rr - l, b - t);
+      glUseProgram(p);
+      bind(0, art_[a.art], p, "art");
+      bind(1, grid_.tex[0], p, "grid");
+      bind(2, wave_.tex[0], p, "wave");
+      glUniform4f(where(p, "box"), a.x, a.y, a.w, a.h);
+      glUniform4f(where(p, "part"), a.part[0], a.part[1], a.part[2], a.part[3]);
+      glUniform3f(where(p, "about"), a.about[0], a.about[1], a.turn * 3.14159265f / 180);
+      glUniform3f(where(p, "gain"), a.gain[0], a.gain[1], a.gain[2]);
+      glUniform3f(where(p, "less"), a.less[0], a.less[1], a.less[2]);
+      glUniform2f(where(p, "how"), a.grid && grid_.fbo ? 1 : 0, a.wave && wave_.fbo ? 1 : 0);
+      glUniform1f(where(p, "much"), a.much);
+      glUniform1f(where(p, "adds"), a.adds);
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+      triangle();
+      glDisable(GL_BLEND);
+      glDisable(GL_SCISSOR_TEST);
+    }
   }
 
   void hits(GLuint target, unsigned outW, unsigned outH) {
@@ -714,7 +791,7 @@ class Light {
   }
 
   bool build() {
-    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed, kGuise};
+    const char* const text[kPrograms] = {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed, kGuise, kPlate};
     glGenVertexArrays(1, &vao_);
     for (int i = 0; i < kPrograms; ++i) if (!(program_[i] = link(std::string(kHead) + text[i]))) return false;
     const Net net;
@@ -761,6 +838,10 @@ class Light {
   bool guiseIs_[kGuises] = {};
   std::vector<uint32_t> withHim_;
   Sheets sheetsFrom_, guisesFrom_;
+  Arts artsFrom_;
+  static constexpr int kArts = 16;
+  GLuint art_[kArts] = {};
+  Target grid_, wave_;
   Target lit_, less_[2], softer_, softerB_, run_[3], bloom_, bloomB_, wide_, wideB_;
 };
 

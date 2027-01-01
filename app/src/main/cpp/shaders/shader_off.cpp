@@ -14,6 +14,7 @@ bool wantsTags() { return false; }
 void setSmooth(bool) {}
 void setSheets(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>) {}
 void setGuises(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)>) {}
+void setArts(std::function<std::shared_ptr<const ark_light::Over>(int)>) {}
 bool tooMuch() { return false; }
 int lost() { return -1; }
 void submit(const uint32_t*, unsigned, unsigned, size_t) {}

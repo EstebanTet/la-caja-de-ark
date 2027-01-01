@@ -254,3 +254,13 @@ El sedal del pescador (255) es un trazo aparte sobre el mismo cuerpo en todas la
 ## La pecera
 
 Lo que hay en las mesas de muchas casas no es una bola de cristal: es una pecera con dos peces, y el juego tiene once dibujos con ellos dando vueltas. Cada uno tiene su hueco en la lámina 01 y `tools/taller/pecera.py` pinta en él el agua y los dos peces, donde y como los tiene el juego. Los cambia `light/living.h`.
+
+## La introducción (0.23.0)
+
+No es un vídeo: la consola dibuja cada escena, y la aplicación pone encima la misma vuelta a dibujar (`assets/intro/`), así que los fundidos, el paso del tiempo y las letras son los del juego y se puede pasar con Start como siempre.
+
+- `ark_wide::Film` (`wide.cpp`, `reel`) dice qué escena es por la huella de los primeros 8 KB de la memoria de vídeo, igual en los dos cartuchos, y aparta los sprites de las letras, el reloj, las agujas y el logo. Cada aguja son trocitos de 8x8: `kHandTiles` dice, de cada uno, de cuál es, cuánto está girada y dónde queda su eje.
+- `ark_reel.h` coloca las láminas (`Plate`) y suaviza lo que va de punto en punto: el planeta, el reloj y el logo. Las escenas del planeta y de la tierra roja llevan brillos y nubes que cambian por zonas: se compara la imagen de la consola con lo que tenía al pintarla (`intro.bin`) y la lámina se ilumina igual.
+- Las agujas son tres piezas sueltas dibujadas por programa a juego con el reloj, sobre los dos relojes ya sin ellas. La Tierra es la foto del Apolo 17, la misma que usó el juego.
+- La portada va sin título, porque el logo sube solo hasta su sitio: lo que había debajo sale del fondo de la consola.
+- Las láminas se abren en otro hilo, las de la escena y las de la siguiente; si una no ha llegado, se ve la del juego.

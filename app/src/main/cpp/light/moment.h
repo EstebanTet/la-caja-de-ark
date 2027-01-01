@@ -73,6 +73,25 @@ struct Hit {
 /// Where the shadow of who is in the air falls: its middle and half of its width, in points of the picture, and how far it has gone.
 struct Fall { float x = 0, y = 0, wide = 0, vx = 0, vy = 0, wx = 0, wy = 0; };
 
+/// A picture of the introduction, painted again, over that of the console: it has 256 x 224 points, and this goes in them.
+struct Plate {
+  int art = 0;                              // which one
+  float x = 0, y = 0, w = 0, h = 0;         // where
+  float part[4] = {0, 0, 1, 1};             // which part of it: left, top, how much across and down, 0-1
+  float about[2] = {}, turn = 0;            // it is turned round that point, in degrees
+  float gain[3] = {1, 1, 1}, less[3] = {};  // how bright each colour is, and what is taken away from it
+  float much = 1;                           // how much of it there is
+  float adds = 0;                           // 1: what is below goes on being seen, as with a light
+  bool grid = false, wave = false;          // it is lit as [Reel::grid] says; its lines go as [Reel::wave] says
+};
+struct Reel {
+  static constexpr int kAcross = 32, kDown = 16;
+  int left = 0;                             // where the 256 columns begin in the picture
+  std::vector<Plate> plates;                // the first ones, below
+  std::vector<uint32_t> grid;               // kAcross x kDown, over the first plate: 128 is as it is
+  std::vector<uint32_t> wave;               // 224: 128, and 32 more for each point to the left
+};
+
 /// What goes with a picture, from the game.
 struct Moment {
   int times = 1;                  // points of the picture for each one of the console
@@ -95,6 +114,7 @@ struct Moment {
   std::shared_ptr<const Over> board, title, quill;  // of the screen of what is saved
   std::vector<Hit> hits;
   std::vector<Fall> falls;
+  std::shared_ptr<const Reel> reel;  // the introduction
 };
 
 }  // namespace ark_light

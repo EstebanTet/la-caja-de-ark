@@ -153,6 +153,32 @@ struct Heading {
 };
 extern Heading heading;
 void headings(Heading::Reads reads);
+/// The introduction: which of its scenes is this, and what goes over it, that somebody else draws (ark_reel.h).
+struct Film {
+  enum Scene { kNone, kPlanet, kLand, kCave, kShip, kPlane, kFire, kEarth, kCover };
+  static constexpr int kMost = 96;
+  int scene = kNone;
+  struct Letter { uint16_t is[16]; int x, y; };  // what is written of it, the first point in the lowest bit, and its corner
+  int count = 0;
+  Letter letters[kMost];
+  uint32_t color = 0;                 // of them, R in the low byte
+  bool clock = false, thirteen = false;  // and with how many hours
+  int clockX = 0, clockY = 0;         // its first sprite
+  struct Hand { bool there = false; float x = 0, y = 0, turn = 0; } hands[3];  // hours, minutes and seconds: its pivot, and degrees from above
+  bool logo = false;
+  int logoX = 0, logoY = 0;
+  int over[3] = {}, under[3] = {};    // R, G, B: the colours of the clock or of the logo, all together, and those of the scene, 0-31 each one
+  bool any = false, sprite[128] = {}; // those that are not drawn
+  // How the picture has been made; once it is done.
+  float bright = 1, less[3] = {};     // 0-1; and what is taken away of each colour
+  int pan = 0, size = 0;              // the scroll, and of the Earth, 256 as it is and less when it comes nearer
+  int8_t wave[224] = {};              // and how far each line goes apart from the others
+};
+extern Film film;
+/// Who reads its letters, or nobody if nobody draws it. Emulation thread.
+void films(Heading::Reads reads);
+/// Once the picture is done.
+void filmed();
 /// Whether somebody will draw them. Emulation thread.
 void counts(bool apart);
 void shades(bool apart);

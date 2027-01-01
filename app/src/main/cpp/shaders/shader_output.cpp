@@ -74,6 +74,7 @@ double nowMs() {
 std::atomic<bool> g_smooth{true};
 std::mutex g_sheetsMutex;
 ark_light::Light::Sheets g_sheets, g_guises;
+ark_light::Light::Arts g_arts;
 
 /* ---- EGL ---- */
 
@@ -255,6 +256,10 @@ class Renderer {
       light_.sheets([](int n) {
         std::lock_guard<std::mutex> lock(g_sheetsMutex);
         return g_sheets ? g_sheets(n) : nullptr;
+      });
+      light_.arts([](int n) {
+        std::lock_guard<std::mutex> lock(g_sheetsMutex);
+        return g_arts ? g_arts(n) : nullptr;
       });
       light_.guises([](int n) {
         std::lock_guard<std::mutex> lock(g_sheetsMutex);
@@ -885,6 +890,11 @@ void setSheets(ark_light::Light::Sheets from) {
 void setGuises(ark_light::Light::Sheets from) {
   std::lock_guard<std::mutex> lock(g_sheetsMutex);
   g_guises = std::move(from);
+}
+
+void setArts(ark_light::Light::Arts from) {
+  std::lock_guard<std::mutex> lock(g_sheetsMutex);
+  g_arts = std::move(from);
 }
 
 bool tooMuch() { return g_tooMuch; }

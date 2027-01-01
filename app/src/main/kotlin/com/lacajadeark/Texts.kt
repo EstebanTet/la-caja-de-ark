@@ -183,7 +183,7 @@ enum class Say(val es: String, val en: String) {
     CLOUD_NOT_OURS("Ese archivo no es de esta aplicación", "That file is not of this app"),
     CLOUD_NEWER("Esa partida es de una versión más nueva", "That game is from a newer version"),
     NEWS("Novedades", "What is new"),
-    NEWS_NOW("Ojos y pelo rehechos en veinte personajes. La veleta, el molino y el agua se mueven con su dibujo nuevo. El mapa se desplaza más fluido y ya no tiembla en los bordes.", "New eyes and hair for twenty characters. The weathercock, the mill and the water move with their new pictures. The map glides, and no longer shakes at its edges."),
+    NEWS_NOW("La introducción, en alta resolución: escenas, letras, reloj con sus agujas y portada. Más personajes y objetos redibujados, peceras con peces que nadan y un sedal más fino.", "The introduction in high resolution: scenes, letters, the clock with its hands and the cover. More characters and objects painted again, fishbowls with swimming fish, and a thinner fishing line."),
     GOT_IT("Vale", "OK"),
     SAVE_FILE("Partida del cartucho", "Cartridge save"),
     EXPORT("Sacar una copia (.srm)", "Export a copy (.srm)"),

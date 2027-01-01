@@ -35,6 +35,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -51,6 +52,7 @@
 #include "ark_tell.h"
 #include "ark_type.h"
 #include "ark_caption.h"
+#include "ark_reel.h"
 #include "ark_count.h"
 #include "ark_quill.h"
 #include "play_tools.h"
@@ -797,22 +799,27 @@ std::atomic<bool> g_wideSeen{false};  // the last picture fills it
 
 #ifdef DSNES_SHADERS
 /// A picture in any of the formats that Android knows.
-std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file) {
-  constexpr int kSide = 2048;
+std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file, int& w, int& h) {
   std::vector<uint32_t> out;
   AImageDecoder* d = nullptr;
   if (AImageDecoder_createFromBuffer(file.data(), file.size(), &d) != ANDROID_IMAGE_DECODER_SUCCESS) return out;
   const AImageDecoderHeaderInfo* i = AImageDecoder_getHeaderInfo(d);
-  if (AImageDecoderHeaderInfo_getWidth(i) == kSide && AImageDecoderHeaderInfo_getHeight(i) == kSide &&
-      AImageDecoder_setAndroidBitmapFormat(d, ANDROID_BITMAP_FORMAT_RGBA_8888) == ANDROID_IMAGE_DECODER_SUCCESS) {
-    out.resize((size_t)kSide * kSide);
-    if (AImageDecoder_decodeImage(d, out.data(), kSide * 4, out.size() * 4) != ANDROID_IMAGE_DECODER_SUCCESS) out.clear();
+  w = AImageDecoderHeaderInfo_getWidth(i), h = AImageDecoderHeaderInfo_getHeight(i);
+  if (w > 0 && h > 0 && w <= 4096 && h <= 4096 && AImageDecoder_setAndroidBitmapFormat(d, ANDROID_BITMAP_FORMAT_RGBA_8888) == ANDROID_IMAGE_DECODER_SUCCESS) {
+    out.resize((size_t)w * h);
+    if (AImageDecoder_decodeImage(d, out.data(), (size_t)w * 4, out.size() * 4) != ANDROID_IMAGE_DECODER_SUCCESS) out.clear();
   }
   AImageDecoder_delete(d);
   return out;
 }
+std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file) {
+  int w = 0, h = 0;
+  auto out = openPicture(file, w, h);
+  if (w != 2048 || h != 2048) out.clear();
+  return out;
+}
 
-ark_light::Painter g_painter(openPicture);  // the places painted again
+ark_light::Painter g_painter([](const std::vector<uint8_t>& file) { return openPicture(file); });  // the places painted again
 std::atomic<bool> g_painted{true};
 
 // Ark painted again. His sheets come from another thread; the emulation one takes them when it can.
@@ -841,6 +848,61 @@ struct Dresser {
   }
 };
 Dresser g_dresser;
+
+// The introduction painted again. Its pictures are opened as they come, apart, and there are never more than those of two scenes.
+struct Cinema {
+  std::mutex mutex;
+  std::condition_variable more;
+  std::vector<std::vector<uint8_t>> files;
+  std::map<int, std::shared_ptr<const ark_light::Over>> open;
+  std::set<int> wanted;
+  std::vector<uint8_t> list;  // from here to [now], once
+  bool there = false;
+  ark::Reel now;
+  int scene = -1;  // emulation thread; that, while somebody plays
+
+  void work() {
+    std::unique_lock<std::mutex> lock(mutex);
+    for (;;) {
+      int which = -1;
+      for (const int n : wanted) if (!open.count(n) && n > 0 && n <= (int)files.size()) { which = n; break; }
+      if (which < 0) { more.wait(lock); continue; }
+      const std::vector<uint8_t> file = files[which - 1];
+      lock.unlock();
+      auto o = std::make_shared<ark_light::Over>();
+      o->points = openPicture(file, o->w, o->h);
+      lock.lock();
+      open[which] = o;
+    }
+  }
+  void give(std::vector<uint8_t> l, std::vector<std::vector<uint8_t>> f) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!files.empty()) return;  // they are always the same
+    files = std::move(f), list = std::move(l);
+    std::thread([this] { work(); }).detach();
+  }
+  std::shared_ptr<const ark_light::Over> art(int n) {
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto a = open.find(n);
+    return a == open.end() || a->second->points.empty() ? nullptr : a->second;
+  }
+  void service() {
+    std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+    if (!lock || list.empty()) return;
+    there = now.read(list);
+    list.clear();
+  }
+  void wants(int is) {
+    if (is == scene) return;
+    std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+    if (!lock) return;
+    scene = is;
+    wanted = ark::Reel::needs(is);
+    for (auto a = open.begin(); a != open.end();) a = wanted.count(a->first) ? std::next(a) : open.erase(a);
+    more.notify_one();
+  }
+};
+Cinema& g_cinema = *new Cinema;  // its thread does not end
 
 // And everybody else. Their sheets go after those of Ark.
 struct Village {
@@ -1108,6 +1170,12 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
     std::lock_guard<std::mutex> lock(g_windowMutex);
     if (dsnes_shader::ownsWindow()) {  // a shader draws the top screen (cpp/shaders/)
       ark_light::Moment m = moment(times, line / times, side / times);
+      ark_wide::filmed();
+      g_cinema.wants(tags && g_painted && m.flat ? ark_wide::film.scene : -1);
+      if (tags && times == 1 && m.flat && g_cinema.there && g_painted) {
+        m.reel = g_cinema.now.make(ark_wide::film, picture.data(), (int)line, (int)side);
+        if (ark_wide::film.count) m.title = g_cinema.now.words(ark_wide::film, (int)side, g_type, g_face);
+      }
       if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
       else if (said.on) putBack(picture.data(), line, side, times);
       if (hidden) {
@@ -1513,6 +1581,8 @@ void emuThread(std::string romPath) {
 #ifdef DSNES_SHADERS
     g_dresser.service(g_rom);
     g_village.service(g_rom);
+    g_cinema.service();
+    ark_wide::films(g_cinema.there && g_painted && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() ? readsTitle : nullptr);
     ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::veils(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
@@ -1953,6 +2023,26 @@ Java_com_lacajadeark_Core_setCrowd(JNIEnv* env, jclass, jbyteArray list, jobject
     g_village.list = std::move(l);
   }
   dsnes_shader::setGuises(sheetOf);
+#endif
+}
+
+/// The introduction painted again (ark_reel.h): how bright its scenes are, and its pictures.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setReel(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
+#ifdef DSNES_SHADERS
+  const auto bytes = [&](jbyteArray a) {
+    std::vector<uint8_t> l((size_t)env->GetArrayLength(a));
+    env->GetByteArrayRegion(a, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
+    return l;
+  };
+  std::vector<std::vector<uint8_t>> all;
+  for (jsize i = 0; i < env->GetArrayLength(files); ++i) {
+    const auto one = (jbyteArray)env->GetObjectArrayElement(files, i);
+    all.push_back(bytes(one));
+    env->DeleteLocalRef(one);
+  }
+  g_cinema.give(bytes(list), std::move(all));
+  dsnes_shader::setArts([](int n) { return g_cinema.art(n); });
 #endif
 }
 

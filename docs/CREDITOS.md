@@ -25,6 +25,10 @@ El logotipo de Quintet (`quintet.webp`) está redibujado a partir de una imagen 
 
 El icono, la gema y la roca mágica del panel están dibujados para esta aplicación.
 
+## La Tierra de la introducción
+
+[The Blue Marble](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg), de la tripulación del Apolo 17, NASA, 1972. Dominio público. Recortada, y con el color acercado al del juego.
+
 ## Láminas del museo
 
 De Wikimedia Commons, recortadas o reducidas.

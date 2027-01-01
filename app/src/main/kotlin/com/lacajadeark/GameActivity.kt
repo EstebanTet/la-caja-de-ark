@@ -115,6 +115,8 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setPainted(painted)
         Core.setDressed(peopleNew)
         thread {
+            val reel = assets.list("intro").orEmpty().filter { it.endsWith(".webp") }.sorted()
+            if (reel.isNotEmpty()) Core.setReel(assets.open("intro/intro.bin").use { it.readBytes() }, Array(reel.size) { i -> assets.open("intro/${reel[i]}").use { it.readBytes() } })
             val names = assets.list("mundo").orEmpty().filter { it.endsWith(".webp") }.sorted()
             if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/claves.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
             val his = assets.list("heroe").orEmpty().filter { it.endsWith(".webp") }.sorted()

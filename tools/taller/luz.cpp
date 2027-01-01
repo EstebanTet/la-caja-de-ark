@@ -25,7 +25,7 @@ int main(int n, char** v) {
   EGLint some;
   eglChooseConfig(display, want, &config, 1, &some);
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(display, config, EGL_NO_CONTEXT, three));
-  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed, kGuise}) {
+  for (const char* t : {kTwice, kDrawn, kBetween, kAsItIs, kGlowing, kLess, kSoft, kPools, kLit, kRuns, kEnd, kPlain, kSaid, kOverSaid, kDressed, kGuise, kPlate}) {
     const std::string s = std::string(kHead) + t;
     const char* c = s.c_str();
     const GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
@@ -76,6 +76,18 @@ int main(int n, char** v) {
       if (i >= (int)names.size() || names[i].empty()) return nullptr;
       const std::string b = file(names[i]);
       return std::make_shared<const std::vector<uint32_t>>((const uint32_t*)b.data(), (const uint32_t*)b.data() + b.size() / 4);
+    });
+  }
+  if (const char* a = std::getenv("ARK_INTRO")) {  // carpeta con a01.raw...: ancho, alto y los puntos ya multiplicados por su alfa
+    light.arts([file, a](int i) -> std::shared_ptr<const Over> {
+      char name[16];
+      std::snprintf(name, sizeof name, "/a%02d.raw", i);
+      const std::string b = file(std::string(a) + name);
+      if (b.size() < 8) return nullptr;
+      auto o = std::make_shared<Over>();
+      o->w = ((const int*)b.data())[0], o->h = ((const int*)b.data())[1];
+      o->points.assign((const uint32_t*)b.data() + 2, (const uint32_t*)(b.data() + b.size()));
+      return o;
     });
   }
   if (!light.ready()) return 1;
@@ -149,6 +161,16 @@ int main(int n, char** v) {
     }
     if (std::ifstream falls(std::string(v[i]) + ".caidas"); falls) {  // x, y y medio ancho de cada sombra de quien está en el aire
       for (Fall f; falls >> f.x >> f.y >> f.wide;) m.falls.push_back(f);
+    }
+    if (std::ifstream goes(std::string(v[i]) + ".carrete", std::ios::binary); goes) {  // cuántas, cuadrícula y onda, y las Plate como están
+      auto r = std::make_shared<Reel>();
+      int is[4];
+      goes.read(reinterpret_cast<char*>(is), sizeof is);
+      r->left = is[0], r->plates.resize(is[1]), r->grid.resize(is[2]), r->wave.resize(is[3]);
+      goes.read(reinterpret_cast<char*>(r->plates.data()), is[1] * sizeof(Plate));
+      goes.read(reinterpret_cast<char*>(r->grid.data()), is[2] * 4);
+      goes.read(reinterpret_cast<char*>(r->wave.data()), is[3] * 4);
+      m.reel = r, m.flat = true;
     }
     const std::pair<const char*, std::shared_ptr<const Over>*> kOvers[] = {{".cifras", &m.marks}, {".titulo", &m.title}, {".pluma", &m.quill}, {".tablero", &m.board}};
     for (const auto& [end, to] : kOvers) if (std::ifstream marks(std::string(v[i]) + end, std::ios::binary); marks) {  // x, y, ancho y alto, y sus puntos (ark_count.h)

@@ -486,6 +486,141 @@ void hit(bool big) {
 
 }  // namespace
 
+Film film;
+
+namespace {
+
+Heading::Reads filming = nullptr;
+int filmLast = 0;  // pictures since a scene was known
+
+// The hands of the clock are made of small tiles: of each one, whose it is, how it is turned, and where the pivot is from its corner.
+struct Tile { uint8_t is; int hand; float turn, x, y; };
+const Tile kHandTiles[] = {
+    {0x28, 2, 0, 4.5, 25.5}, {0x38, 2, 0, 4.5, 17.5}, {0x48, 2, 0, 4.5, 9.5}, {0x58, 2, 0, 4.5, 1.5}, {0x29, 2, 6, 4.5, 25.5}, {0x39, 2, 6, 4.5, 17.5},
+    {0x49, 2, 6, 4.5, 9.5}, {0x59, 2, 6, 4.5, 1.5}, {0x2B, 2, 13, -4.5, 26.5}, {0x3A, 2, 13, 3.5, 18.5}, {0x4A, 2, 13, 3.5, 10.5}, {0x5A, 2, 13, 3.5, 2.5},
+    {0x2C, 2, 19, -4.5, 26.5}, {0x3B, 2, 19, 3.5, 17.5}, {0x3C, 2, 19, -4.5, 18.5}, {0x4B, 2, 19, 3.5, 10.5}, {0x5B, 2, 19, 3.5, 2.5}, {0x3D, 2, 26, -4.5, 18.5},
+    {0x4D, 2, 26, -4.5, 10.5}, {0x4C, 2, 26, 3.5, 10.5}, {0x5C, 2, 26, 3.5, 2.5}, {0x2F, 2, 32, -5, 19.5}, {0x3F, 2, 32, -5, 11.5}, {0x2E, 2, 32, 3, 11.5},
+    {0x3E, 2, 32, 3, 3.5}, {0x4F, 2, 39, -5, 19.5}, {0x5F, 2, 39, -5, 11.5}, {0x4E, 2, 39, 3, 11.5}, {0x5E, 2, 39, 3, 3.5}, {0x5D, 2, 45, -12.5, 19.5},
+    {0x69, 2, 45, -4.5, 19.5}, {0x79, 2, 45, -4.5, 11.5}, {0x68, 2, 45, 3.5, 11.5}, {0x78, 2, 45, 3.5, 3.5}, {0x6B, 2, 50, -12.5, 20}, {0x7B, 2, 50, -12.5, 12},
+    {0x6A, 2, 50, -4.5, 12}, {0x7A, 2, 50, 3.5, 4}, {0x6D, 2, 55, -12.5, 12}, {0x6C, 2, 55, -4.5, 12}, {0x7D, 2, 55, -4.5, 4}, {0x7C, 2, 55, 3.5, 4},
+    {0x6F, 2, 62, -12.5, 12.5}, {0x6E, 2, 62, -4.5, 12.5}, {0x7F, 2, 62, -4.5, 4.5}, {0x7E, 2, 62, 3.5, 4.5}, {0x89, 2, 67, -12.5, 12.5}, {0x88, 2, 67, -4.5, 12.5},
+    {0x99, 2, 67, -4.5, 4.5}, {0x98, 2, 67, 3.5, 4.5}, {0x8B, 2, 75, -12.5, 12.5}, {0x8A, 2, 75, -12.5, 4.5}, {0x9B, 2, 75, -4.5, 4.5}, {0x9A, 2, 75, 3.5, 4.5},
+    {0x8E, 2, 80, -12.5, 4.5}, {0x8D, 2, 80, -4.5, 4.5}, {0x8C, 2, 80, 3.5, 4.5}, {0x9E, 2, 85, -12.5, 4.5}, {0x9D, 2, 85, -4.5, 4.5}, {0x9C, 2, 85, 3.5, 4.5},
+    {0x9F, 2, 90, -12.5, 4.5}, {0x8F, 2, 90, 3.5, 4.5}, {0xA0, 1, -4.4, 4.5, 26.5}, {0xB0, 1, -4.4, 4.5, 18.5}, {0xC0, 1, -4.4, 4.5, 10.5}, {0xD0, 1, -4.4, 4.5, 2.5},
+    {0xA1, 1, 0, 4.5, 26.5}, {0xB1, 1, 0, 4.5, 18.5}, {0xC1, 1, 0, 4.5, 10.5}, {0xD1, 1, 0, 4.5, 2.5}, {0xA2, 1, 6.5, 4.5, 26.5}, {0xB2, 1, 6.5, 4.5, 18.5},
+    {0xC2, 1, 6.5, 4.5, 10.5}, {0xD2, 1, 6.5, 4.5, 2.5}, {0xA4, 1, 17, -3.5, 26.5}, {0xB4, 1, 17, -3.5, 18.5}, {0xB3, 1, 17, 4.5, 18.5}, {0xC4, 1, 17, -3.5, 10.5},
+    {0xC3, 1, 17, 4.5, 10.5}, {0xD3, 1, 17, 4.5, 2.5}, {0xB6, 1, 31, -3.5, 18.5}, {0xC6, 1, 31, -3.5, 10.5}, {0xC5, 1, 31, 4.5, 10.5}, {0xD5, 1, 31, 4.5, 2.5},
+    {0xE3, 1, 43, -11.5, 18.5}, {0xE2, 1, 43, -3.5, 18.5}, {0xE1, 1, 43, -3.5, 10.5}, {0xF1, 1, 43, -3.5, 2.5}, {0xE0, 1, 43, 4.5, 10.5}, {0xF0, 1, 43, 4.5, 2.5},
+    {0xE6, 1, 57, -12.5, 19.5}, {0xF6, 1, 57, -12.5, 11.5}, {0xE5, 1, 57, -4.5, 11.5}, {0xF5, 1, 57, -3.5, 3.5}, {0xE4, 1, 57, 3.5, 11.5}, {0xF4, 1, 57, 4.5, 3.5},
+    {0xE7, 1, 66, -11.5, 11.5}, {0xE8, 1, 66, -3.5, 11.5}, {0xF8, 1, 66, -3.5, 3.5}, {0xF7, 1, 66, 4.5, 3.5}, {0xAB, 1, 90, -18.5, 3.5}, {0xAA, 1, 90, -10.5, 3.5},
+    {0xA9, 1, 90, -2.5, 3.5}, {0xA8, 1, 90, 5.5, 3.5}, {0xB8, 0, 0, 4.5, 18.5}, {0xC8, 0, 0, 4.5, 10.5}, {0xD8, 0, 0, 4.5, 2.5}, {0xB9, 0, 6, 4.5, 18.5},
+    {0xC9, 0, 6, 4.5, 10.5}, {0xD9, 0, 6, 4.5, 2.5}, {0xBB, 0, 17, -3.5, 18.5}, {0xBA, 0, 17, 4.5, 18.5}, {0xCB, 0, 17, -3.5, 10.5}, {0xCA, 0, 17, 4.5, 10.5},
+    {0xDA, 0, 17, 4.5, 2.5}, {0xBD, 0, 30, -3.5, 18.5}, {0xCD, 0, 30, -3.5, 10.5}, {0xCC, 0, 30, 4.5, 10.5}, {0xDC, 0, 30, 4.5, 2.5}, {0xCF, 0, 43.5, -3.5, 10.5},
+    {0xDF, 0, 43.5, -3.5, 2.5}, {0xCE, 0, 43.5, 4.5, 10.5}, {0xDE, 0, 43.5, 4.5, 2.5}, {0xEB, 0, 55, -3.5, 11.5}, {0xEA, 0, 55, 4.5, 11.5}, {0xFB, 0, 55, -3.5, 3.5},
+    {0xFA, 0, 55, 4.5, 3.5}, {0xED, 0, 66.5, -10.5, 11.5}, {0xEC, 0, 66.5, -2.5, 11.5}, {0xFD, 0, 66.5, -2.5, 3.5}, {0xFC, 0, 66.5, 5.5, 3.5}, {0xEE, 0, 81, -10.5, 3.5},
+    {0xFF, 0, 81, -2.5, 3.5}, {0xFE, 0, 81, 5.5, 3.5}};
+
+void reel() {
+  Film& f = film;
+  if (f.any) memset(f.sprite, 0, sizeof f.sprite);
+  f.any = f.clock = f.logo = f.thirteen = false;
+  f.count = 0;
+  for (auto& h : f.hands) h.there = false;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  const int was = f.scene;
+  f.scene = Film::kNone;
+  if (!filming || (io.bgMode != 3 && io.bgMode != 7)) return;
+  uint64_t is = 0xCBF29CE484222325u;  // the first tiles say which scene it is
+  for (int i = 0; i < 0x1000; i += 4) {
+    const uint64_t w = p.vram[i] | (uint64_t)p.vram[i + 1] << 16 | (uint64_t)p.vram[i + 2] << 32 | (uint64_t)p.vram[i + 3] << 48;
+    is = (is ^ w) * 0x100000001B3u;
+    is ^= is >> 29;
+  }
+  static const struct { uint64_t is; int scene; } kScenes[] = {
+      {0xe2da1e6f4e47c2a1u, Film::kPlanet}, {0x674d14b7aa6f15a8u, Film::kLand}, {0xf72d7dfca42fbe1au, Film::kCave}, {0x17c9a72591d2fb20u, Film::kShip},
+      {0x7c2ae4782723a2b6u, Film::kPlane}, {0xe3588d5a4c271bf1u, Film::kFire}, {0xdf83c9b266843bb5u, Film::kEarth}, {0x07ce7aaafd07c966u, Film::kCover}};
+  for (const auto& s : kScenes) if (s.is == is) f.scene = s.scene;
+  if (f.scene == Film::kNone) {  // while the next one comes, the clock is still there
+    if (++filmLast > 100) return;
+    if (was == Film::kFire) f.scene = was;
+  } else {
+    filmLast = 0;
+  }
+  const auto& g = p.cgram;
+  const auto sum = [&](int from, int to, int* out) {
+    out[0] = out[1] = out[2] = 0;
+    for (int i = from; i < to; ++i) out[0] += g[i] & 31, out[1] += g[i] >> 5 & 31, out[2] += g[i] >> 10 & 31;
+  };
+  sum(0, 224, f.under);
+  sum(240, 256, f.over);
+  const auto across = [](const auto& o) { return o.x >= 352 ? o.x - 512 : (int)o.x; };
+  const auto down = [](const auto& o) { return (o.y >= 232 ? o.y - 256 : (int)o.y) - 1; };
+  const auto out = [](const auto& o) { return (o.y >= 224 && o.y < 232) || o.x == 256; };
+  if (f.scene == Film::kCover) {
+    for (int i = 0; i < 128; ++i) {
+      const auto& o = p.objects[i];
+      if (!o.size || o.palette != 7 || out(o)) continue;
+      if (o.character == 0x80 && !o.nameselect) f.logo = true, f.logoX = across(o), f.logoY = down(o);
+      f.sprite[i] = f.any = true;
+    }
+    return;
+  }
+  const uint32_t v = p.lightTable[io.displayBrightness][g[128 + 6 * 16 + 1]];
+  f.color = (v & 0xff00) | (v & 0xff) << 16 | (v >> 16 & 0xff);
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    if (out(o)) continue;
+    if (!o.nameselect && o.size && o.palette == 6 && o.priority == 3 && !o.hflip && !o.vflip && f.count < Film::kMost) {
+      auto& l = f.letters[f.count];
+      for (int y = 0; y < 16; ++y) {
+        l.is[y] = 0;
+        for (int x = 0; x < 16; ++x) l.is[y] |= (uint16_t)((pixel(o, x, y) == 1) << x);
+      }
+      if (!filming(&l.is, 1)) continue;
+      l.x = across(o), l.y = down(o);
+      f.sprite[i] = f.any = true;
+      ++f.count;
+    } else if (o.nameselect && (o.palette == 7 || o.character == 0x1D)) {
+      f.sprite[i] = f.any = true;
+      if (o.character == 0x1D) f.thirteen = true;
+      if (o.size) {
+        if (o.character == 0x02) f.clock = true, f.clockX = across(o), f.clockY = down(o);
+        continue;
+      }
+      for (const Tile& t : kHandTiles) {
+        if (t.is != o.character) continue;
+        auto& h = f.hands[t.hand];
+        if (h.there) break;
+        h.there = true;
+        h.x = across(o) + (o.hflip ? 8 - t.x : t.x);
+        h.y = down(o) + (o.vflip ? 8 - t.y : t.y);
+        h.turn = o.vflip ? 180 - t.turn : t.turn;
+        if (o.hflip) h.turn = -h.turn;
+        break;
+      }
+    }
+  }
+}
+
+}  // namespace
+
+void films(Heading::Reads r) { filming = r; }
+
+void filmed() {
+  Film& f = film;
+  if (f.scene == Film::kNone && !f.clock) return;
+  const auto& lines = SuperFamicom::ppufast.lines;
+  const auto& io = lines[112].io;
+  f.bright = io.displayDisable ? 0 : io.displayBrightness / 15.f;
+  const bool takes = io.col.enable[0] && io.col.mathMode && !io.col.blendMode;
+  for (int k = 0; k < 3; ++k) f.less[k] = takes ? (io.col.fixedColor >> 5 * k & 31) / 31.f : 0;
+  const auto far = [](unsigned v) { return (int)(int16_t)(v << 6) >> 6; };
+  f.pan = far(io.bg1.hoffset);
+  f.size = (int16_t)io.mode7.a;
+  for (int y = 0; y < 224; ++y) f.wave[y] = f.scene == Film::kFire ? (int8_t)std::clamp(far(lines[y + 1].io.bg1.hoffset), -8, 8) : 0;
+}
+
 void counts(bool apart) { counted = apart; }
 void shades(bool apart) { shaded = quills = apart; }
 void veils(bool apart) { veiled = apart; }
@@ -574,6 +709,7 @@ void begin(bool big) {
   alone();
   hit(big);
   name();
+  reel();
   look(big);
   over = veiled && apartFor && !big && SuperFamicom::ppufast.io.bgMode == 1 ? !(SuperFamicom::cpu.wram[0x86A] >> 7) : -1;
 }

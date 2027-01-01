@@ -434,6 +434,28 @@ void main() {
   to = vec4(e.rgb * mix(under(at * size), 1., smoothstep(.3, .5, e.a)), 1.);
 })";
 
+/// A picture of the introduction (Plate), which has its colour already as much as its alpha.
+inline const char* const kPlate = R"(
+uniform sampler2D art, grid, wave;
+uniform vec4 box, part;  // where, of 256 x 224, and which part
+uniform vec3 about;      // and turned
+uniform vec3 gain, less;
+uniform vec2 how;        // whether there is a grid, and a wave
+uniform float much, adds;
+out vec4 to;
+void main() {
+  vec2 p = at * vec2(256., 224.), q = p - about.xy;
+  float c = cos(about.z), s = sin(about.z);
+  p = about.xy + vec2(c * q.x + s * q.y, c * q.y - s * q.x);
+  vec2 u = (p - box.xy) / box.zw, d = fwidth(u), e = smoothstep(vec2(0.), d, u) * smoothstep(vec2(0.), d, 1. - u);
+  vec2 g = clamp(u, 0., 1.);
+  if (how.y > 0.) u.x += (texture(wave, vec2(.5, at.y)).r * 255. - 128.) / 32. / box.z;
+  vec4 a = texture(art, part.xy + clamp(u, 0., 1.) * part.zw);
+  vec3 k = gain;
+  if (how.x > 0.) k *= texture(grid, g).rgb * 255. / 128.;
+  to = vec4(max(a.rgb * k - less * a.a, 0.), a.a * (1. - adds)) * (e.x * e.y * much);
+})";
+
 /// The window with letters, over the picture: 4 points of it are about one of the screen.
 inline const char* const kSaid = R"(
 uniform sampler2D drawn;

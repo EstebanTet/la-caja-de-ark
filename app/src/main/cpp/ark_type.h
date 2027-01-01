@@ -192,6 +192,15 @@ class Type {
     return write(said, face, (int)codes.size() * kApartW, kApartH, false, false, true);
   }
 
+  /// What is written in some lines over a scene, each letter where the game begins its cell; in points of a picture of [w] x [h].
+  struct Cell { int code, x, y; };
+  static std::shared_ptr<const Points> lines(const std::vector<Cell>& cells, uint32_t color, const Face& face, int w, int h) {
+    std::vector<One> said;
+    for (const Cell& c : cells) said.push_back({c.code, c.x, c.y, color});
+    std::stable_sort(said.begin(), said.end(), [](const One& a, const One& b) { return a.y != b.y ? a.y < b.y : a.cell < b.cell; });
+    return write(said, face, w, h, false, false, true);
+  }
+
   /// With the codes of the game.
   static std::vector<int> spell(const char* text) {
     std::vector<int> out;

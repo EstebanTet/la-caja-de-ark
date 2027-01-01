@@ -66,6 +66,8 @@ bool tooMuch();
 void setSheets(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)> from);
 /// The same, with those of Ark (light/guise.h).
 void setGuises(std::function<std::shared_ptr<const std::vector<uint32_t>>(int)> from);
+/// And those of the introduction.
+void setArts(std::function<std::shared_ptr<const ark_light::Over>(int)> from);
 /// Of the last pictures for the top screen, how many in a hundred were never drawn; -1: not known.
 int lost();
 

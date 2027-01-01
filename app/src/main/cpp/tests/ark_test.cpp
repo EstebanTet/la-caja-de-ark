@@ -1,5 +1,6 @@
 // On a computer: g++ -std=c++17 -I.. ark_test.cpp -o /tmp/ark_test && /tmp/ark_test [ROM...]
 // With no ROM, only what can be tested without one.
+#include "ark_reel.h"
 #include "../light/pace.h"
 #include "../light/crowd.h"
 #include "../light/figures.h"
@@ -650,7 +651,53 @@ static void crowding(const char* file) {
   if (right * 100 < tried * 97 || cut * 100 < parted * 95) std::printf("crowding: %d right of %d, and %d of %d in part\n", right, tried, cut, parted), std::exit(1);
 }
 
+/// The introduction: each thing in its place, and smooth.
+void reeling() {
+  using F = ark_wide::Film;
+  ark::Reel reel;
+  std::vector<uint32_t> picture(342 * 224, 0xFF000000u);
+  F f;
+  f.scene = F::kShip;
+  const auto bad = [](const char* what) { std::printf("reeling: %s\n", what), std::exit(1); };
+  if (reel.make(f, picture.data(), 342, 43)) bad("without its list");
+  if (reel.read({1, 2, 3}) || !reel.read(std::vector<uint8_t>((48 + 32) * 16 * 3, 100))) bad("list");
+  f.under[0] = 3488 / 2, f.under[1] = 3667, f.under[2] = 0, f.bright = .5f;
+  auto r = reel.make(f, picture.data(), 342, 43);
+  if (!r || r->left != 43 || r->plates.size() != 1 || std::abs(r->plates[0].gain[0] - .25f) > .01f || std::abs(r->plates[0].gain[1] - .5f) > .01f || r->plates[0].gain[2]) bad("light");
+  // The clock goes half a point each time, and its hands with it, by the shortest way.
+  f.clock = true;
+  f.over[0] = 312, f.over[1] = 305, f.over[2] = 264;
+  float last = 0;
+  for (int i = 0; i < 40; ++i) {
+    f.clockX = 20 + i / 2, f.clockY = 69;
+    f.hands[2] = {true, f.clockX + 12.f, f.clockY + 42.f, i % 2 ? 179.f : -179.f};
+    r = reel.make(f, picture.data(), 342, 43);
+    if (r->plates.size() != 3) bad("clock");
+    const auto &c = r->plates[1], &h = r->plates[2];
+    if (i > 20 && (c.x - last < .35f || c.x - last > .65f)) bad("pace");
+    if (std::abs(h.about[0] - c.x - 43.8f) > .01f || std::cos(h.turn * 3.14159 / 180) > -.99) bad("hands");
+    last = c.x;
+  }
+  // Black is black, and as it was, as it is.
+  f = F();
+  f.scene = F::kLand;
+  r = reel.make(f, picture.data(), 342, 43);
+  if (r->grid.size() != 512 || (r->grid[100] & 0xff) > 3) bad("black");
+  std::fill(picture.begin(), picture.end(), 0xFF646464u);
+  r = reel.make(f, picture.data(), 342, 43);
+  if (std::abs((int)(r->grid[100] & 0xff) - 128) > 1) bad("grid");
+  for (int s = F::kPlanet; s <= F::kCover; ++s) {
+    f.scene = s, f.logo = true, f.size = 0;
+    const auto needs = ark::Reel::needs(s);
+    r = reel.make(f, picture.data(), 342, 43);
+    for (const auto& p : r->plates) if (!needs.count(p.art)) bad("needs");
+  }
+  f.scene = F::kNone, f.clock = false;
+  if (reel.make(f, picture.data(), 342, 43)) bad("nothing");
+}
+
 int main(int n, char** a) {
+  reeling();
   pace();
   clocks();
   climbing();
