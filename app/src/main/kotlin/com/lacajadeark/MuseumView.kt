@@ -55,7 +55,7 @@ class MuseumView(
         piece = pieces[n]
         movements = emptyList()
         worth = emptyList()
-        movement = 0
+        movement = MAIN
         frames = emptyList()
         look(pieces[n])
     }
@@ -118,12 +118,13 @@ class MuseumView(
         invalidate()
     }
 
-    /** To another movement. */
+    /** To another movement, or to how he has been drawn, that comes before the first one. */
     private fun change(by: Int) {
-        if (by == 0 || movements.size < 2) return
-        movement = (movement + by).mod(movements.size)
-        drawnSince = SystemClock.uptimeMillis() - Drawn.STAY  // what is asked for is of the game
-        look(movements[movement])
+        val first = if (drawn != null) MAIN else 0
+        val count = movements.size - first
+        if (by == 0 || count < 2) return
+        movement = (movement - first + by).mod(count) + first
+        if (movement != MAIN) look(movements[movement])
     }
 
     // ---- pictures ----
@@ -136,13 +137,13 @@ class MuseumView(
     private var plateSince = 0L
     private var credit = ""
     private var worth = emptyList<String>()
-    /** Drawn by hand; it takes turns with how the game has it. */
+    /** Drawn again: the main one. The movements are as the game has them, point by point. */
     private var drawn: Bitmap? = null
-    private var drawnSince = 0L
     private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     internal var movements = emptyList<Movement>()
         private set
-    private var movement = 0
+    private var movement = MAIN
+    private val main get() = drawn != null && movement == MAIN
     /** Those of the movement in sight, as they come. */
     private var frames = emptyList<Bitmap>()
     private var framesOf: Movement? = null
@@ -166,10 +167,7 @@ class MuseumView(
         drawn = null
         credit = ""
         if (at.sets.isNotEmpty()) later({ if (here()) Drawn.of(context.assets, at.sets) else null }) {
-            if (here() && it != null) {
-                drawn = it
-                drawnSince = SystemClock.uptimeMillis()
-            }
+            if (here()) if (it != null) drawn = it else movement = 0
         }
         val alone = at.sets.isEmpty()
         later({ if (here()) game.picture(at.picture) else null }) { if (here()) if (alone) scene = it else behind = it }
@@ -187,7 +185,7 @@ class MuseumView(
         if (!alone) later({ movementsOf(at) }) {
             if (!here() || it.isEmpty()) return@later
             movements = it
-            look(it[0])
+            look(it[maxOf(movement, 0)])
         }
     }
 
@@ -195,14 +193,12 @@ class MuseumView(
         val here = { framesOf === at }
         framesOf = at
         val made = arrayOfNulls<Bitmap>(at.times.size)
-        // First as the game has them, and then drawn again: the finer ones take a while. As large as they are seen, if they are not too much to keep.
-        val times = listOf(16, 8, 4).first { it == 4 || at.times.size * at.width * at.height * it * it <= MOST }
-        for (fine in listOf(false, true)) at.times.indices.forEach { i ->
-            later({ if (!here()) null else at.picture(i).let { if (fine) game.large(it, times) else game.picture(it) } }) {
+        at.times.indices.forEach { i ->
+            later({ if (here()) game.picture(at.picture(i)) else null }) {
                 if (!here() || it == null) return@later
                 made[i] = it
                 if (made.all { m -> m != null }) {
-                    if (!fine) since = SystemClock.uptimeMillis()
+                    since = SystemClock.uptimeMillis()
                     frames = made.map { m -> m!! }
                 }
             }
@@ -280,7 +276,7 @@ class MuseumView(
             else -> halls(canvas)
         }
         canvas.restore()
-        if (shown != null && (frames.size > 1 || plate != null || drawn != null) || !roll.isFinished) postInvalidateOnAnimation()
+        if (shown != null && (frames.size > 1 && !main || plate != null) || !roll.isFinished) postInvalidateOnAnimation()
     }
 
     private fun header(c: Canvas) {
@@ -413,6 +409,7 @@ class MuseumView(
         val x0 = left + 9
         val x1 = middle - 9
         var under = y1 - 9
+        val several = movements.size + (if (drawn != null) 1 else 0) > 1
         if (plate != null) {
             val lines = art.lines(credit, x1 - x0)
             under -= 22 + 16 * lines.size
@@ -424,13 +421,13 @@ class MuseumView(
             }
             lines.forEachIndexed { i, line -> art.centred(c, line, half, under + 20 + 16 * i, Art.Ink.CREAM) }
         } else {
-            if (movements.size > 1) under -= 24
+            if (several) under -= 24
             art.frame(c, x0, y0 + 9, x1, under)
             if (p.sets.isEmpty()) scene?.let { filling(c, it, x0, y0 + 9, x1, under) } else c.within(x0, y0 + 9, x1, under) { moving(c, x0, y0 + 9, x1, under) }
-            if (movements.size > 1) {
+            if (several) {
                 button(c, "less", x0 - 2, under + 6, x0 + 28, under + 25, LEFT_ICON)
                 button(c, "more", x1 - 28, under + 6, x1 + 2, under + 25, RIGHT_ICON)
-                art.centred(c, "${Texts(Say.MOVEMENT)} ${movement + 1} ${Texts(Say.OF)} ${movements.size}", (x0 + x1) / 2, under + 8, Art.Ink.CREAM)
+                art.centred(c, if (main) Texts(Say.VERSION_NEW) else "${Texts(Say.MOVEMENT)} ${movement + 1} ${Texts(Say.OF)} ${movements.size}", (x0 + x1) / 2, under + 8, Art.Ink.CREAM)
             }
         }
         told(c, p, middle + 6, y0, right, y1)
@@ -443,29 +440,24 @@ class MuseumView(
             filling(c, it, x0, y0, x1, y1)
             art.fill(c, 0x90000000.toInt(), x0, y0, x1, y1)
         }
-        val now = framesOf?.takeIf { frames.size == it.times.size && movements.isNotEmpty() }
-        val seen = drawn?.let { if (now == null) 1f else Drawn.seen(SystemClock.uptimeMillis() - drawnSince) } ?: 0f
-        drawn?.takeIf { seen > 0 }?.let {
+        drawn?.takeIf { main }?.let {
             val k = minOf((x1 - x0 - 12) / it.width, (y1 - y0 - 12) / it.height)
             val x = (x0 + x1 - it.width * k) / 2
             val y = (y0 + y1 - it.height * k) / 2
-            paint.alpha = (seen * 255).toInt()
-            c.drawBitmap(it, null, RectF(x, y, x + it.width * k, y + it.height * k), paint)
+            return c.drawBitmap(it, null, RectF(x, y, x + it.width * k, y + it.height * k), paint)
         }
-        if (now == null || seen == 1f) return
-        val veil = if (seen > 0) c.saveLayerAlpha(x0, y0, x1, y1, ((1 - seen) * 255).toInt()) else -1
+        val now = framesOf?.takeIf { frames.size == it.times.size && movements.isNotEmpty() } ?: return
         var t = ((SystemClock.uptimeMillis() - since) / 20 % maxOf(1, now.times.sum())).toInt()
         var n = 0
         while (n < frames.lastIndex && t >= now.times[n]) t -= now.times[n++]
         // As large as the first movement lets it be, for it not to jump from one to another.
         val w = now.width
         val h = now.height
-        val k = listOf(movements[0], now).minOf { minOf((x1 - x0 - 12) / it.width, (y1 - y0 - 12) / it.height) }.coerceAtMost(4f).let { if (it >= 1) it.toInt().toFloat() else it }
-        val x = Math.round((x0 + x1 - w * k) / 2).toFloat()
-        val y = Math.round((y0 + y1 - h * k) / 2).toFloat()
-        val picture = frames[n]
-        art.picture(c, picture, null, x, y, x + w * k, y + h * k, soft = picture.width > w || k < 1)
-        if (veil >= 0) c.restoreToCount(veil)
+        // Each point of the console is as many of the screen, all the same.
+        val k = (listOf(movements[0], now).minOf { minOf((x1 - x0 - 12) / it.width, (y1 - y0 - 12) / it.height) }.coerceAtMost(4f) * scale).toInt().coerceAtLeast(1) / scale
+        val x = Math.round((x0 + x1 - w * k) / 2 * scale) / scale
+        val y = Math.round((y0 + y1 - h * k) / 2 * scale) / scale
+        art.picture(c, frames[n], null, x, y, x + w * k, y + h * k, soft = false)
     }
 
     /** False when it does not fit. */
@@ -571,8 +563,8 @@ class MuseumView(
     }
 
     private companion object {
-        /** Points of all the pictures of a movement together. */
-        const val MOST = 12_000_000
+        /** Instead of the number of a movement. */
+        const val MAIN = -1
         /** Points a second that a plate goes by. */
         const val PACE = 9f
         /** Plates of what never was. */

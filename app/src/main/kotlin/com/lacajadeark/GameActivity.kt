@@ -56,7 +56,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private var panel: Panel? = null
     private val board get() = panel?.view?.takeUnless { raised } ?: over
 
-    /** What the lower screen has is over the game now, and the lower one is dark. */
+    /** What the lower screen has is over the game now, and the lower one has the game, stopped. */
     private var raised = false
 
     /** "es" or "en"; null while there is no game. */
@@ -136,6 +136,11 @@ class GameActivity : Activity(), PanelView.Actions {
         Trophies.onChange = { menu.update() }
         Trophies.onWon = { one -> menu.say(if (one == null) Texts(Say.TROPHY_ALL) else "${Texts(Say.TROPHY_WON)}: ${art?.plain(one.title) ?: one.title}") }
         Core.setClimb(climb.ordinal)
+        // It used to be put by itself: he walks unless somebody asks for it.
+        if (!prefs.getBoolean("walks", false)) {
+            Ease.set(prefs, Ease.RUN, false)
+            prefs.edit().putBoolean("walks", true).apply()
+        }
         Core.setEase(Ease.bits(Ease.of(prefs)))
         Core.setFine(fine)
         val ready = files.languages()
@@ -231,6 +236,7 @@ class GameActivity : Activity(), PanelView.Actions {
             pad.art = it
             over.art = it
             panel?.view?.art = it
+            panel?.still?.art = it
             thread(name = "fine art") {
                 it.refine()
                 runOnUiThread { for (v in listOf(menu, border, pad, over, panel?.view, player, museum, strip)) v?.invalidate() }
@@ -557,6 +563,7 @@ class GameActivity : Activity(), PanelView.Actions {
         to.follow(from)
         to.start()
         below.visibility = if (up) View.INVISIBLE else View.VISIBLE
+        panel?.still?.run { if (up) show(surface) else hide() }
     }
 
     private fun shutBoard() {
@@ -1618,7 +1625,6 @@ class GameActivity : Activity(), PanelView.Actions {
                 applySpeed()
             }
             Button.MENU -> openMenu(PanelView.Page.MORE)
-            Button.SELECT -> if (Core.signs() and (HAS_BOX or IN_OLD_BOX) == HAS_BOX) openMenu() else push()
             Button.START -> if (startOpens()) openMenu(above = true) else push()
             Button.SPELL -> castNow()
             Button.WEAPON -> nextWeapon()
@@ -1657,6 +1663,7 @@ class GameActivity : Activity(), PanelView.Actions {
             onTravel = host::travelled
             sayings = host::sayingsOf
         }
+        val still = StillView(context)
 
         init {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -1670,7 +1677,10 @@ class GameActivity : Activity(), PanelView.Actions {
 
         override fun onCreate(state: Bundle?) {
             super.onCreate(state)
-            setContentView(view)
+            setContentView(FrameLayout(context).apply {
+                addView(view, MATCH_PARENT, MATCH_PARENT)
+                addView(still, MATCH_PARENT, MATCH_PARENT)
+            })
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             window?.let(::hideBars)
         }
@@ -1682,6 +1692,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
         override fun onStop() {
             view.stop()
+            still.hide()
             super.onStop()
         }
     }
@@ -1699,7 +1710,7 @@ class GameActivity : Activity(), PanelView.Actions {
         if (panel != null || !visible || alwaysOver) return
         val other = otherScreen() ?: return
         if (over.open) closeMenu()
-        panel = runCatching { Panel(this, other).also { it.view.art = art; it.show() } }.getOrNull()
+        panel = runCatching { Panel(this, other).also { it.view.art = art; it.still.art = art; it.show() } }.getOrNull()
         if (panel != null) over.stop()
         showPad()
     }
@@ -1817,7 +1828,6 @@ class GameActivity : Activity(), PanelView.Actions {
         const val ALLOW = 4
         const val CLOUD_FILE = 5
         const val MOST_SPEED = 3
-        const val HAS_BOX = 2
         const val IN_OLD_BOX = 4
         const val IN_VAIN = 8
         const val BEGUN = 16

@@ -16,7 +16,7 @@ Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor c
 Es la Caja por dentro: `Art.lining` (terciopelo), `cell` (huecos), `plate` (latón), `corner`, `compass` y `fitting`, con las piezas de `assets/ark/caja`. El arte de los iconos de las pestañas sale de los objetos redibujados; el mapa y el cofre son propios, con la misma técnica.
 Al lado del mapa solo va lo que es del mapa: brújula, Zona y Mundo, cofres y el siguiente paso (se apaga en Trucos: «Pistas en el mapa»). En una pantalla alta todo eso, y el pergamino de cada objeto, va debajo.
 La brújula señala el sitio del paso de la Guía desde Ark, o desde la entrada del lugar donde está; si es ahí mismo, o no hay pistas, el norte.
-Es uno solo: Select no llega al juego si ya se tiene la caja. Start lo lleva a la pantalla principal (`raise`), con la de abajo a oscuras; solo es el del juego, la pausa, antes de empezar, dentro de su propia caja y en la versión original. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
+Select es siempre el del juego: abre su propia Caja, como enseña Yomi. El nuestro es con L2 o con Start, que lo lleva a la pantalla principal (`raise`), con el juego parado en la de abajo (`StillView`, una copia de la ventana con `PixelCopy`); solo es el del juego, la pausa, antes de empezar, dentro de su propia caja y en la versión original. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
 Rocas Mágicas: las que quedan, en `$07ED` (BCD, hasta 999). Las 73 que hay por los mapas son del guion `$84DD63` (`$84DD38` en inglés), y cada una enciende su bandera desde la `$900`.
 Cómo se mezclan las capas de cada mapa: el segundo byte de la lista de quién hay (6 bits) lleva a `$99:C2D4` (`$99:C2AE`), con los registros `$212C`, `$212D`, `$2130` y `$2131`. En vivo, en `$0468`.
 Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden: siempre se busca por número.
@@ -229,7 +229,7 @@ Las líneas corren seguidas (`Type::flow`): el juego corta donde le cabía su le
 
 ## Original y remasterizada
 
-`GameActivity.untouched` devuelve todo a como lo daba la consola sin olvidar lo elegido: cada ajuste se lee por un getter que mira primero si está puesto. Se cambia en Opciones, en la bola de arriba a la derecha del panel, en su página «Más» o con un botón del mando (`Button.VERSION`, de serie sin ninguno). Las comodidades (correr, velocidad, guardar rápido) no son dibujo y no cambian.
+`GameActivity.untouched` devuelve todo a como lo daba la consola sin olvidar lo elegido: cada ajuste se lee por un getter que mira primero si está puesto. Se cambia en Opciones, en la bola de arriba a la derecha del panel o con un botón del mando (`Button.VERSION`, de serie sin ninguno). Las comodidades (correr, velocidad, guardar rápido) no son dibujo y no cambian.
 
 La luz de las ventanas es lo que la imagen tiene de más sobre el suelo redibujado; `Redrawn::soften` la difumina, y las sombras las deja.
 
@@ -284,3 +284,5 @@ No es un vídeo: la consola dibuja cada escena, y la aplicación pone encima la 
 - La lanza lleva los colores de cada arma, leídos de la consola (`Guise::arm`).
 - En el mapa del panel Ark anda o está de pie según dónde esté (`Walk`), con `assets/ark/pasos.webp`; lo que haga en el juego no cuenta.
 - La moneda son las gemas: la bolsa de `ark_bag.h` lleva una G.
+
+En el museo, lo primero de cada personaje es su dibujo nuevo; sus movimientos son los puntos del juego tal cual, sin suavizar, cada uno con el mismo número entero de puntos de la pantalla.

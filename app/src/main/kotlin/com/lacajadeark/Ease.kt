@@ -9,7 +9,7 @@ enum class Ease(val title: Say) {
     companion object {
         val TRICKS = listOf(FULL, STRONG, LEARN, RICH, MAGIC, FORCE)
         /** What a game with everything new begins with; the rest is a trick of whoever asks for it. */
-        val NEW = listOf(RUN, FORCE)
+        val NEW = listOf(FORCE)
 
         fun of(prefs: SharedPreferences) = entries.filter { prefs.getBoolean("ease ${it.name}", false) }.toSet()
         fun set(prefs: SharedPreferences, which: Ease, on: Boolean) = prefs.edit().putBoolean("ease ${which.name}", on).apply()

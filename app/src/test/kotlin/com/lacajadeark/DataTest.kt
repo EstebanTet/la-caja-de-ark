@@ -94,14 +94,6 @@ class DataTest {
     }
 
     @Test
-    fun drawingAndGameTakeTurns() {
-        assertEquals(1f, Drawn.seen(0), 0f)
-        assertEquals(0f, Drawn.seen(Drawn.STAY), 0f)
-        assertEquals(1f, Drawn.seen(2 * Drawn.STAY), 0f)
-        assertTrue(Drawn.seen(Drawn.STAY - Drawn.FADE / 2) in .4f..0.6f)
-    }
-
-    @Test
     fun whereWasI() {
         Texts.language = "es"
         val last = Recap("Loira", 18, "Habla con el rey.", 0)

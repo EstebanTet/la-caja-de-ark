@@ -164,7 +164,7 @@ class MenuView(context: Context) : View(context) {
             postInvalidateOnAnimation()
         } else if (isOpen || waits) {
             art.fill(canvas, if (isOpen) 0xA0000000.toInt() else 0x70000000, 0f, 0f, w, H)
-            if (!isOpen && word.isEmpty()) sign(canvas, art, Texts(Say.PAUSE), w)
+            if (!isOpen && word.isEmpty()) art.sign(canvas, Texts(Say.PAUSE), w)
         }
         pages.lastOrNull()?.let {
             val wide = if (rows.any { r -> r.picture != null }) 430f else 300f
@@ -179,15 +179,8 @@ class MenuView(context: Context) : View(context) {
                 canvas.restore()
             }
         }
-        if (word.isNotEmpty()) sign(canvas, art, word, w)
+        if (word.isNotEmpty()) art.sign(canvas, word, w)
         canvas.restore()
-    }
-
-    private fun sign(c: Canvas, art: Art, text: String, w: Float) {
-        val half = art.width(text) / 2 + 12
-        val middle = Math.round(w / 2).toFloat()
-        art.wood(c, middle - half, 238f, middle + half, 262f)
-        art.centred(c, text, middle, 242f)
     }
 
     private val shade = Paint()

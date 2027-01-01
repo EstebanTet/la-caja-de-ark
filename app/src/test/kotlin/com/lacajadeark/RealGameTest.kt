@@ -129,6 +129,10 @@ class RealGameTest {
                                 view.turn(-1)
                             }
                             shot(view, if (shown) "ficha-${hall.ordinal}-${p.name}" else "x")
+                            if (shown && p.sets.isNotEmpty()) {
+                                view.activate()
+                                shot(view, "ficha-${hall.ordinal}-${p.name}-movimiento")
+                            }
                             assertTrue("${p.name} $language $name", view.fits)
                             if (p.sets.isNotEmpty()) assertTrue(p.name, view.movements.isNotEmpty())
                             view.turn(1)

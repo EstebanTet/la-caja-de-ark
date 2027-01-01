@@ -232,6 +232,7 @@ class GameActivityTest {
 
     private val r1 = KeyEvent.KEYCODE_BUTTON_R1
     private val select = KeyEvent.KEYCODE_BUTTON_SELECT
+    private val start = KeyEvent.KEYCODE_BUTTON_START
 
     /** The state comes from a thread of its own. */
     private fun panelReads() = repeat(5) {
@@ -245,8 +246,10 @@ class GameActivityTest {
         begin()
         panelReads()
         said()
-        // Select opens it, and the console does not get to know.
+        // Select is the game's: it opens its own box.
         key(select)
+        said().let { assertTrue("$it", "buttons 4" in it && "pause" !in it) }
+        key(start)
         assertEquals("pause", said().last())
         key(r1)
         key(a)
@@ -254,7 +257,7 @@ class GameActivityTest {
         // The bulb is used, and the game goes on to see it.
         assertTrue(said().let { it.first() == "act 0 16" && it.last() == "go" })
         // The next thing goes to the button X; the menu stays.
-        key(select)
+        key(start)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
         down(1)
@@ -272,7 +275,7 @@ class GameActivityTest {
         assertFalse("go" in said())
         key(b)
         assertEquals("go", said().last())
-        key(select)
+        key(start)
         key(r1)
         key(r1)
         key(a)
@@ -345,9 +348,9 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)  // running
         down(3)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)  // full life
-        assertEquals(listOf("ease 64", "ease 65"), said())
+        assertEquals(listOf("ease 96", "ease 97"), said())
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(listOf("ease 64"), said())
+        assertEquals(listOf("ease 96"), said())
         key(b)
         down(8)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -389,7 +392,7 @@ class GameActivityTest {
         settle()
         assertTrue("go" in said())
         // With the menu open it comes back open.
-        key(select)
+        key(start)
         said()
         control.pause().stop()
         control.restart().start().resume()
@@ -512,15 +515,21 @@ class GameActivityTest {
         val border = views().filterIsInstance<BorderView>().single()
         val chosen = border.border
         key(l2)
-        down(5)
-        key(a)
+        // The ball at the corner of the lower screen.
+        fun ball() {
+            val view = lower()
+            val k = view.height / 270f
+            for (act in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) view.dispatchTouchEvent(MotionEvent.obtain(0, 0, act, view.width - 10 * k, 10 * k, 0))
+            settle()
+        }
+        ball()
         assertTrue(game.asMade)
         val old = said()
         assertTrue(old.toString(), old.containsAll(listOf("not smooth", "not painted", "undressed", "letters 100", "not mended", "face 0", "narrow")))
         assertTrue(old.any { it.startsWith("shader ") && "@" !in it } || "shader" in old.map { it.trim() })
         assertEquals(Border.BLACK, border.border)
         assertFalse(Drawn.on)
-        key(a)
+        ball()
         assertFalse(game.asMade)
         val new = said()
         assertTrue(new.toString(), new.containsAll(listOf("shader @light", "smooth", "painted", "dressed", "letters 74", "mended", "face 1", "wide")))
@@ -550,7 +559,7 @@ class GameActivityTest {
         val over = views().filterIsInstance<PanelView>().single()
         val pad = views().filterIsInstance<TouchPad>().single()
         assertEquals(android.view.View.GONE, over.visibility)
-        key(select)
+        key(start)
         assertEquals(android.view.View.VISIBLE, over.visibility)
         assertEquals(android.view.View.GONE, pad.visibility)
         key(r1)
@@ -571,23 +580,38 @@ class GameActivityTest {
         withGame()
         begin()
         panelReads()
-        val start = KeyEvent.KEYCODE_BUTTON_START
         val over = views().filterIsInstance<PanelView>().single()
         val below = lower()
         said()
         key(start)
         said().let { assertTrue("$it", it.last() == "pause" && it.none { l -> l.startsWith("buttons") && l != "buttons 0" }) }
         assertTrue(over.open && over.visibility == android.view.View.VISIBLE && !below.open && below.visibility == android.view.View.INVISIBLE)
+        // Below, the game, as it stopped; and what comes black, from a window just made, does not count.
+        val still = (below.parent as android.view.ViewGroup).getChildAt(1) as StillView
+        assertEquals(android.view.View.VISIBLE, still.visibility)
+        val from = (views().first() as android.view.ViewGroup).getChildAt(0) as android.view.SurfaceView
+        fun one(color: Int) = android.graphics.Bitmap.createBitmap(96, 54, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        val scene = one(0xFF406080.toInt())
+        still.took(from, scene, android.view.PixelCopy.SUCCESS)
+        still.took(from, one(0xFF000000.toInt()), android.view.PixelCopy.SUCCESS)
+        still.took(from, one(-1), android.view.PixelCopy.ERROR_TIMEOUT)
+        assertTrue(still.picture === scene)
+        System.getenv("ARK_SHOTS")?.let { dir ->
+            val seen = android.graphics.Bitmap.createBitmap(still.width, still.height, android.graphics.Bitmap.Config.ARGB_8888)
+            still.draw(android.graphics.Canvas(seen))
+            File(dir, "abajo.png").outputStream().use { seen.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
         key(r1)
         key(a)
         key(a)
         assertTrue(said().let { it.contains("act 0 16") && it.last() == "go" })
         assertTrue(!over.open && over.visibility == android.view.View.GONE && below.visibility == android.view.View.VISIBLE)
-        // The same button closes it; Select goes on opening it below.
+        assertTrue(still.visibility == android.view.View.GONE && still.picture == null)
+        // The same button closes it; that of the menu opens it below.
         key(start)
         key(start)
         assertEquals("go", said().last())
-        key(select)
+        key(l2)
         assertTrue(below.open && !over.open)
         key(b)
         // It was up when the app was left: it comes back open, and nothing stays over the game.

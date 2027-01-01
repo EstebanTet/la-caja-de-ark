@@ -60,7 +60,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 
 - **Guardar y cargar en cualquier momento**, con guardado rápido, automático y «Continuar».
 - **Retroceder** cuando algo sale mal, y **acelerar** cuando hay prisa.
-- **Renovado u original.** Al empezar eliges: con dificultad equilibrada, magia más fuerte y Ark corriendo solo, o como en 1996.
+- **Renovado u original.** Al empezar eliges: con dificultad equilibrada y magia más fuerte, o como en 1996. Y si quieres, Ark corre sin pulsar nada.
 - **Trucos y comodidades:** vida siempre llena, golpes más fuertes, más experiencia o más gemas. Se ponen y se quitan cuando quieras.
 - **Logros de [RetroAchievements](https://retroachievements.org/game/242)** con tu cuenta, en modo casual y con sus textos en español.
 - **La traducción, corregida.** Casi cuatrocientas frases con erratas o sin sentido, arregladas al vuelo en la versión española. Tu copia no cambia, y se puede quitar.
@@ -77,7 +77,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 
 1. Descarga el `.apk` de la [última versión](https://github.com/EstebanTet/la-caja-de-ark/releases/latest) y ábrelo en la consola. Hace falta Android 11 o posterior, de 64 bits.
 2. Abre la aplicación, **La caja de Ark**, y elige tu copia del juego.
-3. A jugar. **Select** abre la Caja, **Start** la pone en la pantalla principal, **L3** retrocede y **R2** acelera. Todo se puede cambiar en «Opciones».
+3. A jugar. **Select** abre la Caja del juego, **Start** pone el menú en la pantalla principal, **L3** retrocede y **R2** acelera. Todo se puede cambiar en «Opciones».
 
 ## In English
 
@@ -87,7 +87,7 @@ such as the AYN Thor, and just as playable on single-screen ones and phones.
 - Upscaled art with lights and shadows, 16:9 view, and smooth motion up to 120 frames per second.
 - Three items at hand, magirock and gem counters, and a level bar.
 - Useful maps, items, gear, magic and a guide on the second screen, or over the game: what to do next, the level that each boss asks for, and what each town needs to grow.
-- Save anywhere, rewind, fast forward, button remapping, and original or renewed play: a balanced climb, stronger magic and always running.
+- Save anywhere, rewind, fast forward, button remapping, and original or renewed play: a balanced climb and stronger magic, with running without a button as an option.
 - RetroAchievements (casual mode), tricks and comforts, and your game in the cloud.
 - New drawings of the characters, monsters and items, or those of the game.
 - The slips of the Spanish translation, mended on the fly.

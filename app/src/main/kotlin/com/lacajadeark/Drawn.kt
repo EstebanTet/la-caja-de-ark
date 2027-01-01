@@ -48,18 +48,4 @@ object Drawn {
     fun walking(assets: AssetManager): Bitmap? = kept["walking"] ?: runCatching {
         assets.open("ark/pasos.webp").use(BitmapFactory::decodeStream)
     }.getOrNull()?.also { it.setHasMipMap(true); kept.put("walking", it) }
-
-    /** How much of the drawing is seen, 0 to 1, [ms] after it came: a while itself, and a while the game's own. */
-    fun seen(ms: Long): Float {
-        val t = Math.floorMod(ms, 2 * STAY)
-        return when {
-            t < STAY - FADE -> 1f
-            t < STAY -> (STAY - t) / FADE.toFloat()
-            t < 2 * STAY - FADE -> 0f
-            else -> 1 - (2 * STAY - t) / FADE.toFloat()
-        }
-    }
-
-    const val STAY = 6000L
-    const val FADE = 700L
 }

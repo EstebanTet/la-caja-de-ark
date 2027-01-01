@@ -1395,16 +1395,12 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             Doing(Texts(Say.OLD_BOX)) { if (s.box) actions.openOldBox() else say(Texts(Say.NO_BOX)) },
             Doing(Texts(Say.SAVE_EXIT)) { actions.exit(save = true) },
             Doing(Texts(Say.EXIT_ONLY)) { actions.exit(save = false) },
-            Doing(Texts(if (actions.asMade) Say.VERSION_SEE_NEW else Say.VERSION_SEE_OLD)) {
-                actions.swapVersion()
-                invalidate()
-            },
         )
         doings = all
         val sel = chosen[Page.MORE] ?: 0
         val each = minOf(180f, (w - 70) / 2)
         val from = w / 2 - each - 1
-        val tall = (((if (over) base - 16 else base - 40) - 38) / 6).coerceAtMost(34f)
+        val tall = (((if (over) base - 16 else base - 40) - 38) / ((all.size + 1) / 2)).coerceAtMost(34f)
         all.forEachIndexed { i, d ->
             val x = from + i % 2 * (each + 2)
             val y = 38f + i / 2 * tall

@@ -725,6 +725,14 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
         on.drawBitmap(picture, null, to, if (picture.width > 16) smooth else sharp)
     }
 
+    /** A word on wood, below in a screen [w] wide and 270 high. */
+    fun sign(c: Canvas, text: String, w: Float) {
+        val half = width(text) / 2 + 12
+        val middle = Math.round(w / 2).toFloat()
+        wood(c, middle - half, 238f, middle + half, 262f)
+        centred(c, text, middle, 242f)
+    }
+
     fun picture(on: Canvas, picture: Bitmap, part: Rect?, x0: Float, y0: Float, x1: Float, y1: Float, soft: Boolean, tint: ColorFilter? = null) {
         to.set(x0, y0, x1, y1)
         val paint = if (soft) smooth else sharp
