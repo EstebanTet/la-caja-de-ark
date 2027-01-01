@@ -411,10 +411,13 @@ void saveSram(const std::string& statePath) {
 }
 
 // Where he was at that moment, in "<state>.place": what the game calls it, or "*" in the world outside.
+std::string g_lastPlace;  // the name that was last seen: the rooms inside have none of their own
+
 void savePlace(const std::string& statePath) {
   const std::string path = statePath + ".place";
   const ark::Game game(g_rom, dsnes_wram());
-  const std::string name = game.world() ? "*" : game.place();
+  std::string name = game.world() ? "*" : game.place();
+  if (name.empty()) name = g_lastPlace;
   FILE* f = name.empty() ? nullptr : std::fopen(path.c_str(), "wb");
   if (!f) {
     std::remove(path.c_str());
@@ -453,6 +456,13 @@ bool loadState(const std::string& path) {
   while ((n = std::fread(chunk, 1, sizeof chunk, f)) > 0) buf.insert(buf.end(), chunk, chunk + n);
   std::fclose(f);
   if (buf.empty() || !retro_unserialize(buf.data(), buf.size())) return false;
+  g_lastPlace.clear();
+  if (FILE* said = std::fopen((path + ".place").c_str(), "rb")) {
+    char name[64];
+    g_lastPlace.assign(name, std::fread(name, 1, sizeof name, said));
+    std::fclose(said);
+    if (g_lastPlace == "*") g_lastPlace.clear();
+  }
   settleWords();
   ark_wide_again();
   g_cut = true;
@@ -608,13 +618,20 @@ void minePicture() {
 
 // What the buttons of the app need to know, at every frame.
 std::atomic<int> g_signs{0};
+std::atomic<bool> g_handy{false};  // the app shows the things at hand, and the game does not
 std::atomic<bool> g_begun{false};  // the player is in it: not before, when the game goes on by itself
 void tellSigns() {
   const ark::Game game(g_rom, dsnes_wram());
   if (!game.playing() || game.show()) g_begun = false;
   else if (!game.card() && !(ark_wide::heading.any && !g_begun)) g_begun = true;
   const bool playing = game.playing();
-  g_signs = playing | (playing && game.flag(0xFE)) << 1 | (playing && game.word(0x97C) & 0x800 ? 4 : 0) | (playing && g_hands.vain() ? 8 : 0) | (g_begun ? 16 : 0);
+  static int named = -1;
+  if (const int name = game.word(0x10806); playing && !game.world() && name != named) {
+    named = name;
+    if (const std::string place = game.place(); !place.empty()) g_lastPlace = place;
+  }
+  g_signs = playing | (playing && game.flag(0xFE)) << 1 | (playing && game.word(0x97C) & 0x800 ? 4 : 0) | (playing && g_hands.vain() ? 8 : 0) | (g_begun ? 16 : 0) |
+            (playing && ark_wide::slot.hidden && !game.card() ? 32 | ark_wide::slot.bright << 8 : 0);
 }
 
 bool environment(unsigned cmd, void* data) {
@@ -1785,6 +1802,7 @@ void emuThread(std::string romPath) {
     ark_wide::isThing = g_painted && g_village.things.count() && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() ? whichThing : nullptr;
     ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::veils(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
+    ark_wide::hands(g_handy && g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
 #endif
     serviceStateRequest();
@@ -2104,6 +2122,9 @@ Java_com_lacajadeark_Core_setFine(JNIEnv*, jclass, jint times) {
   g_fine = std::clamp((int)times, 1, 4);
   g_fineMost = 4;
 }
+
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setHandy(JNIEnv*, jclass, jboolean on) { g_handy = on; }
 
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setWide(JNIEnv*, jclass, jboolean on) {

@@ -148,7 +148,7 @@ inline uint32_t run(const Rom& rom, const uint8_t* w, uint32_t buttons) {
   constexpr int kClose = 40;
   const Game g(rom, w);
   if (!(buttons & kWays) || !g.playing() || !g.free() || g.world()) return buttons;
-  for (const Game::Foe& f : g.foes()) if (std::abs(f.x) <= kClose && std::abs(f.y) <= kClose) return buttons;
+  for (const Game::Foe& f : g.foes()) if (f.life && std::abs(f.x) <= kClose && std::abs(f.y) <= kClose) return buttons;
   // The player may have changed the buttons in the game: the one that does what Y does.
   static const int kPad[] = {8, 0, 9, 1, 10, 11};
   int key = 1;

@@ -119,7 +119,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     // ---- what the thread brings ----
 
     /** [chart]: the place where one is. [names]: those of the last world that was seen. */
-    private class Pictures(val hero: Bitmap?, val walks: Boolean, val world: Bitmap?, val worldTimes: Int, val worldUnder: Boolean, val chart: Chart?, val names: Chart?, val foe: Bitmap? = null)
+    private class Pictures(val hero: Bitmap?, val walks: Boolean, val world: Bitmap?, val worldTimes: Int, val worldUnder: Boolean, val chart: Chart?, val names: Chart?, val foe: Bitmap? = null, val rival: Foe? = null)
 
     /** Somebody has been somewhere. Not on the main thread. */
     @Volatile var onTravel: (State) -> Unit = {}
@@ -171,6 +171,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         private var foe: Bitmap? = null
         private var foeOf: Pair<Int, Int>? = null
         private var foeDrawn = false
+        private val fight = Fight()
 
         override fun run() {
             on.postDelayed(this, if (over && !open) SELDOM_MS else EVERY_MS)
@@ -224,8 +225,11 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 sayings(s.language)?.add(it)
                 if (page == Page.GUIDE) news = true
             }
+            val before = fight.foe
+            val rival = fight.see(s, SystemClock.uptimeMillis())
+            if (rival != before) news = true
             if (!over || open) {
-                Foe.of(s.foes)?.look?.takeIf { page == Page.MAP && (it != foeOf || foeDrawn != Drawn.on) }?.let { look ->
+                rival?.look?.takeIf { page == Page.MAP && (it != foeOf || foeDrawn != Drawn.on) }?.let { look ->
                     foeOf = look
                     foeDrawn = Drawn.on
                     foe = Drawn.of(context.assets, intArrayOf(look.first), 2) ?: game.large("actor:${look.first}:${look.second}:0", 8)
@@ -233,7 +237,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 }
             }
             if (!news) return
-            val brought = Pictures(hero, heroDrawn, world, worldTimes, worldUnder, chart, names, foe.takeIf { Foe.of(s.foes)?.look == foeOf })
+            val brought = Pictures(hero, heroDrawn, world, worldTimes, worldUnder, chart, names, foe.takeIf { rival?.look == foeOf }, rival)
             val at = worldAt
             post {
                 if (s.map != state.map) dragged = null
@@ -528,7 +532,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         }
         val across = if (tall) w - 48 - beside else beside
         val middle = if (tall) (17 + beside + w - 24) / 2 else right
-        Foe.of(s.foes)?.takeIf { !world }?.let { foe ->
+        pictures.rival?.takeIf { !world }?.let { foe ->
             val k = minOf(1f, across / 94)
             c.save()
             c.translate(middle - 46 * k, top)
@@ -537,7 +541,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             c.restore()
             return
         }
-        val chests = chart?.plan?.chests.orEmpty().takeIf { !world }.orEmpty()
+        // With all of them open there is nothing to look for.
+        val chests = chart?.plan?.chests.orEmpty().takeIf { all -> !world && all.any { !it.open } }.orEmpty()
         val step = if (actions.hints) Guide.now(s) else null
         val half = beside / 2 - 2
         // On a tall screen the chests stand beside what comes next, and otherwise over it.

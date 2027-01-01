@@ -21,7 +21,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   for(uint n : range(128)) {
     ObjectItem item{true, uint8_t(self.first + n & 127)};
     const auto& object = ppu.objects[item.index];
-    if(ark_wide::hits.sprite[item.index] || ark_wide::caption.sprite[item.index] || ark_wide::falls.sprite[item.index] || ark_wide::heading.sprite[item.index] || ark_wide::film.sprite[item.index] || ark_wide::loose.sprite[item.index] || ark_wide::spark.sprite[item.index] || ark_wide::carried.sprite[item.index] || ark_wide::price.sprite[item.index]) continue;  //ark_wide
+    if(ark_wide::hits.sprite[item.index] || ark_wide::caption.sprite[item.index] || ark_wide::falls.sprite[item.index] || ark_wide::heading.sprite[item.index] || ark_wide::film.sprite[item.index] || ark_wide::loose.sprite[item.index] || ark_wide::spark.sprite[item.index] || ark_wide::carried.sprite[item.index] || ark_wide::price.sprite[item.index] || (ark_wide::slot.hidden && ark_wide::slot.sprite[item.index])) continue;  //ark_wide
 
     if(object.size == 0) {
       static const uint widths[]  = { 8,  8,  8, 16, 16, 32, 16, 16};
@@ -52,7 +52,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
 
     const auto& object = ppu.objects[item.index];
     uint tileWidth = item.width >> 3;
-    int x = object.x + (item.index < ark_wide::now.overlay ? ark_wide::now.shift : 0);  //ark_wide
+    int x = (ark_wide::slot.sprite[item.index] ? ark_wide::slot.x[item.index] + ark_wide::now.shift : object.x + (item.index < ark_wide::now.overlay ? ark_wide::now.shift : 0));  //ark_wide
     int y = this->y - object.y & 0xff;
     if(self.interlace) y <<= 1;
 

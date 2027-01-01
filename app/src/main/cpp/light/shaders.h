@@ -73,7 +73,7 @@ vec4 soft(sampler2D s, vec2 at) {
 /// stands on it, softly.
 inline const char* const kDressed = R"(
 uniform sampler2D drawn, big, cells, more, blocks;
-uniform vec3 gain;
+uniform vec3 gain, less;
 uniform float ran;  // how far the water has run
 out vec4 to;
 )" ARK_SOFT R"(
@@ -112,7 +112,7 @@ void main() {
   } else {
     d = art(c, inside(c, q));
   }
-  d.rgb = d.rgb * gain + (soft(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
+  d.rgb = max(d.rgb * gain - less, 0.) + (soft(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
   to.rgb = mix(to.rgb, clamp(d.rgb, 0., 1.), much / 9. * d.a);
 })";
 

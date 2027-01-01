@@ -286,7 +286,7 @@ No es un vídeo: la consola dibuja cada escena, y la aplicación pone encima la 
 
 ## Transiciones, animaciones y fachadas (0.27.0)
 
-- `0x97C & 0x8000` no quiere decir solo «dentro de la Caja»: el juego lo pone también en las puertas, los escalones y los fundidos. Para saberlo está `ark_wide::boxed`, que mira además dónde tiene los fondos. Tomarlo por lo mismo quitaba los dibujos en cada transición y la luz y el movimiento fluido en las escaleras.
+- `0x97C & 0x8000` no quiere decir solo «dentro de la Caja»: el juego lo pone también en las puertas, los escalones y los fundidos. Para saberlo está `ark_wide::boxed`, que mira además dónde tiene los fondos y que el menú esté abierto (`0x49A`) o el plano de la Caja puesto (`0x832` = 0xD000). Sin eso último, al colgarse de una cadena se tomaba por la Caja durante 16 cuadros: media imagen en negro y otra luz. Tomarlo por lo mismo quitaba los dibujos en cada transición y la luz y el movimiento fluido en las escaleras.
 - `Scene::look` recibe cuánto brilla la pantalla (`letters.bright`): un sitio que sale del negro tiene desde el primer cuadro la luz que va a tener.
 - Lo animado del suelo (peces, llamas, balanzas) se pinta con un solo fondo para todos sus dibujos (`tools/taller/lugares/vivos.py`), y encima solo lo que se mueve.
 - Las fachadas de las torres (0x100, 0x107, 0x10E, 0x115) piden su segunda capa antes que la primera: `Rom` sigue leyendo en vez de pararse.
@@ -301,3 +301,19 @@ En el museo, lo primero de cada personaje es su dibujo nuevo; sus movimientos so
 
 - `kRooms` (`wide.cpp`) dice dónde acaba de verdad cada sala, en los cuatro lados: 138 sitios. Alrededor puede haber negro o la misma piedra repetida; lo mide `tools/taller/borde4.py` (pinta las salas) y `borde5.py` (quita lo repetido que toca el borde). La memoria del juego no cambia, solo lo que lee su cámara.
 - Las llamas que ocupan dos bloques se pintan enteras (`tools/taller/lugares/llamas.py`). `reloj.py` recoge del propio juego todos los dibujos de lo que se mueve; la lista de antes se dejaba uno de cada llama.
+
+## Lo que se lleva a mano y otras correcciones (0.30.1)
+
+- `Hand.kt` enseña los objetos del acceso rápido en tres círculos fijos; el juego deja de dibujar el suyo (`wide::hands`, `Slot`), y con él se va su sombra. L pasa al anterior; R, pulsado un instante, al siguiente, y mantenido sigue siendo la guardia.
+- La ficha del enemigo (`Fight`, en `Foe.kt`) se queda un rato tras el último golpe y se va al vencerlo.
+- Exportar guarda la partida entera: la del cartucho, el guardado rápido y los automáticos.
+- Los nombres de los guardados llevan el sitio, la fecha y la hora.
+- Cuando la consola resta un color fijo a toda la sala (la habitación azul, 0x20), `dress()` lo reconoce y se lo resta también a lo pintado (`less`), en vez de multiplicar.
+- `tools/taller/lugares/torre.py` pinta eslabón a eslabón las cadenas de las fachadas, y la sala de la adivina (0x1F y 0x1A) con sus soles, lunas y estrellas y el hexagrama del juego.
+- `tools/taller/fino.py` adelgaza el contorno de los enemigos grandes; `tienda.py` monta al tendero y su balanza con el peso en todas las posturas.
+
+## Los vídeos y el mundo
+
+Son la sala 7, y el número de RAM 0x4CC dice cuál: 0 a 4 los continentes (Eurasia, Sudamérica, África, Norteamérica y Australia), 5 la planta, 6 las aves, 7 los animales. Antes de los de las torres va el planetario (sala 0x106). Los créditos vuelan en la 0x26.
+
+El mundo de arriba (salas 2 y 5) y el de abajo (3 y 0x23) se componen de 256 bloques de 16x16 cada uno: 170 y 141 en uso.

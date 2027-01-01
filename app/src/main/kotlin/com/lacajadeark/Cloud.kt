@@ -264,16 +264,22 @@ object Cloud {
 
     // ---- what is here ----
 
-    private var now: Triple<String, Int, String>? = null
+    private var now: List<Any>? = null
 
     /** What is being played, by which the player knows it: goes with the next copy. */
     @Synchronized fun playing(context: Context, where: State) {
         if (where.place.isEmpty() || where.level == 0) return
-        val new = Triple(where.language, where.level, where.place)
+        val new = listOf(where.language, where.level, where.place, where.hero)
         if (now == new) return
         now = new
-        prefs(context).edit().putString("language", new.first).putInt("level", new.second).putString("place", new.third).apply()
+        prefs(context).edit().putString("language", where.language).putInt("level", where.level).putString("place", where.place).putString("hero", where.hero).apply()
     }
+
+    /** The name that was given to the hero. */
+    fun hero(context: Context) = prefs(context).getString("hero", null).orEmpty().trim()
+
+    /** All that there is here, to be kept anywhere. */
+    fun whole(context: Context) = local(context.applicationContext, emptyList())
 
     private fun local(app: Context, lineage: List<String>) = prefs(app).run {
         CloudCopy.of(app.filesDir, lineage, deviceName(app), getString("language", null).orEmpty(), getInt("level", 0), getString("place", null).orEmpty())

@@ -68,7 +68,8 @@ class Game {
   struct Foe {
     int number, life, most, level, x, y;  // from the hero, in pixels
   };
-  /// Who can be fought and is in sight.
+  /// Who can be fought and is in sight; those who have just fallen, with no life left. Who has been hit flickers, and is
+  /// not here in every other picture.
   std::vector<Foe> foes() const {
     std::vector<Foe> out;
     const int p = player();
@@ -79,7 +80,7 @@ class Game {
       if (a < 0x1000 || a >= 0x2000) break;
       const int record = word(0x11022 + a), life = word(0x1102A + a);
       const int x = (int16_t)(word(a) - word(p)), y = (int16_t)(word(a + 2) - word(p + 2));
-      if (a == p || !life || std::abs(x) > 170 || std::abs(y) > 140) continue;
+      if (a == p || std::abs(x) > 170 || std::abs(y) > 140) continue;
       for (int n = 1; n <= 98; ++n) {
         if (rom_.word(table + 2 * n) != record) continue;
         const int most = rom_.word((table & 0xFF0000) | (record + 9));

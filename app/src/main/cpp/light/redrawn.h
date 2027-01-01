@@ -217,11 +217,59 @@ class Redrawn {
     // How bright the game shows the place now, each colour, and with which of its looks: what both have alike does not say.
     float gain[2][3], over[2][3] = {};
     float right[2] = {}, near[2] = {40, 40};
-    bool misty[2] = {};
+    bool misty[2] = {}, taken[2] = {};
     const auto seen = [](uint32_t o) { return o >> 24 && o & 0xFFFFFF; };
     for (int both = 0; both < 2; ++both) {
       const auto& was = p.looks[both].was;
       std::fill(gain[both], gain[both] + 3, 1.f);
+      // In some dark rooms the console takes the same away from every colour: what is left is no darker copy, and some is nothing.
+      if (p.can >> both & 1) {
+        std::vector<int> off[3];
+        double alone = 0, half = 0;  // how far it is with what is taken away, and if it were only darker
+        double c1[3] = {1, 1, 1}, o1[3] = {1, 1, 1};
+        int all = 0;
+        const auto each = [&](const auto& what) {
+          for (int y = 2; y < h; y += 3) {
+            for (int x = 1; x < w; x += 3) {
+              const int px = left + x, py = top + y;
+              const uint32_t c = picture[(size_t)y * w + x];
+              if (px < 0 || py < 0 || px >= wide || py >= high || !ground(c)) continue;
+              const uint32_t o = was[(size_t)py * wide + px];
+              if (seen(o) && !turns(p.looks[both], (size_t)py * wide + px)) what(c, o);
+            }
+          }
+        };
+        each([&](uint32_t c, uint32_t o) {
+          ++all;
+          for (int k = 0; k < 3; ++k) {
+            const int cv = c >> 8 * k & 255, ov = o >> 8 * k & 255;
+            c1[k] += cv, o1[k] += ov;
+            if (cv) off[k].push_back(ov - cv);
+          }
+        });
+        float less[3] = {-1, -1, -1}, most = 0;
+        for (int k = 0; k < 3; ++k) {
+          if ((int)off[k].size() * 50 < all || all < 200) continue;
+          std::nth_element(off[k].begin(), off[k].begin() + off[k].size() / 2, off[k].end());
+          less[k] = (float)off[k][off[k].size() / 2];
+          most = std::max(most, less[k]);
+        }
+        if (most >= 16) {
+          float dark[3], minus[3];
+          for (int k = 0; k < 3; ++k) minus[k] = less[k] < 0 ? -most : -less[k], dark[k] = std::min((float)(c1[k] / o1[k]), 1.2f);
+          const float one[3] = {1, 1, 1};
+          int same = 0;
+          each([&](uint32_t c, uint32_t o) {
+            const float a = far(c, o, one, minus);
+            alone += a, half += far(c, o, dark), same += a < 24;
+          });
+          if (same * 10 >= all * 8 && alone * 2 < half) {
+            std::copy(minus, minus + 3, over[both]);
+            taken[both] = true, right[both] = (float)same / all;
+            continue;
+          }
+        }
+      }
       // First as if it were only brighter or darker; if it is not so, with something that is always there over it, as sand.
       for (int turn = 0; turn < 5; ++turn) {
         if (turn == 3 && (right[both] >= .6f || !(p.can >> both & 1))) break;
@@ -298,6 +346,7 @@ class Redrawn {
     d->blocks.assign((size_t)p.w * p.h, 0);
     if (!still || last->blocks.size() != d->blocks.size()) last = nullptr;
     std::copy(gain[look], gain[look] + 3, d->gain);
+    if (taken[look]) for (int k = 0; k < 3; ++k) d->less[k] = -over[look][k];
     d->cells.assign((size_t)w * h, 0);
     d->more.assign((size_t)w * h, 0x808080);
     bool some = false;
@@ -360,9 +409,9 @@ class Redrawn {
             const int ix = (left + x) & 15, iy = (top + y) & 15;
             d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | 1u << 24 | water;
             const uint32_t c = picture[i], o = point(x, y);
-            if (p.bare || !ground(c) || !(o >> 24) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
+            if (p.bare || !ground(c) || !(o >> 24) || far(c, o, d->gain, taken[look] ? over[look] : nullptr) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
             uint32_t more = 0;
-            for (int k = 0; k < 3; ++k) more |= (uint32_t)std::min(std::max((int)std::lround((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k]) / 2 + 128, 0), 255) << 8 * k;
+            for (int k = 0; k < 3; ++k) more |= (uint32_t)std::min(std::max((int)std::lround((c >> 8 * k & 255) - std::max((o >> 8 * k & 255) * d->gain[k] - d->less[k], 0.f)) / 2 + 128, 0), 255) << 8 * k;
             d->more[i] = more;
           }
         }
@@ -442,7 +491,7 @@ class Redrawn {
 
   static float far(uint32_t c, uint32_t o, const float* gain, const float* over = nullptr) {
     float d = 0;
-    for (int k = 0; k < 3; ++k) d += std::fabs((c >> 8 * k & 255) - (o >> 8 * k & 255) * gain[k] - (over ? over[k] : 0));
+    for (int k = 0; k < 3; ++k) d += std::fabs((c >> 8 * k & 255) - (over ? std::max((o >> 8 * k & 255) * gain[k] + over[k], 0.f) : (o >> 8 * k & 255) * gain[k]));
     return d;
   }
 

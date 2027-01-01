@@ -354,6 +354,7 @@ class Light {
     bind(3, more_.tex[0], p, "more");
     bind(4, sheet_.tex[0], p, "blocks");
     glUniform3f(where(p, "gain"), d.gain[0], d.gain[1], d.gain[2]);
+    glUniform3f(where(p, "less"), d.less[0] / 255, d.less[1] / 255, d.less[2] / 255);
     glUniform1f(where(p, "ran"), d.ran);
     triangle();
     std::swap(drawn_, dressed_);

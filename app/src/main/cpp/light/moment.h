@@ -28,6 +28,7 @@ struct Dress {
   int place = -1;
   int sheet = 0;                   // the number of its blocks
   float gain[3] = {1, 1, 1};       // how bright the game shows them now
+  float less[3] = {};              // and what the console takes away from each colour, 0-255
   std::vector<uint32_t> cells;     // for each point: column and row of its block, which point of it, 1, and 128 if it is water that runs; 0: nothing
   std::vector<uint32_t> more;      // what the console adds to it, 128 being nothing
   float ran = 0;                   // how far the water has run, in points

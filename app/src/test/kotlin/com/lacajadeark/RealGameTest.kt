@@ -407,6 +407,23 @@ class RealGameTest {
             assertTrue(Core.loadState(File(real, "foe.st").path))
             until("somebody to fight") { State.of(Core.text()).foes.isNotEmpty() }
             State.of(Core.text()).let { println("${it.hero}: ${it.foes} ${Foe.of(it.foes)?.name}") }
+            // The things at hand, in their rings over the picture.
+            System.getenv("ARK_WINDOW")?.let { dump ->
+                val under = File(real, "marcador.png").takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) } ?: bitmapOf(File(dump).readBytes())!!
+                val hand = Hand(activity).apply { art = Art(Core, null, true).apply { refine(); dress(); things = { id -> Drawn.thing(activity.assets, id) } } }
+                fun of(id: Int, count: Int) = State.Thing(0, 0, id, count, "")
+                for ((n, now) in listOf(0x7A, 0x10, 0).withIndex()) {
+                    hand.show(listOf(of(0x10, 3), of(0x13, 1), of(0x31, 1), of(0x7A, 1), of(0x7C, 1)), now)
+                    assertEquals(now, hand.chosen)
+                    hand.measure(View.MeasureSpec.makeMeasureSpec(under.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(under.height, View.MeasureSpec.EXACTLY))
+                    hand.layout(0, 0, under.width, under.height)
+                    val both = under.copy(Bitmap.Config.ARGB_8888, true)
+                    hand.draw(android.graphics.Canvas(both))
+                    save(both, "mano-$n.png")
+                }
+                hand.show(listOf(of(0x10, 3), of(0x7A, 1)), 0x7A)
+                assertEquals(listOf(0x10, 0x7A, 0x10), listOf(1, 1, -1).map(hand::turn))
+            }
             // With the life always full nobody can beat him, though he walks into them; and without it that costs him.
             fun least(ease: Int): Int {
                 Core.setEase(ease)

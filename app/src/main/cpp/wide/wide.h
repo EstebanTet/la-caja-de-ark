@@ -102,6 +102,17 @@ struct Marks {
   bool cell[1024] = {};     // the tiles of the third background that are not drawn
 };
 extern Marks marks;
+/// The place of the thing at hand, with its word over it, between the level and the life. Somebody else may draw it.
+struct Slot {
+  bool on = false;       // the game shows it now
+  bool hidden = false;   // and it is not seen
+  int bright = 0;        // of the screen, 0-15
+  int x[128] = {};       // where each of its sprites belongs, in points of the console
+  bool sprite[128] = {};
+};
+extern Slot slot;
+/// Whether somebody else draws it. Emulation thread.
+void hands(bool apart);
 /// The numbers that jump when somebody is hit, that are sprites: the same.
 struct Hits {
   static constexpr int kMost = 32;

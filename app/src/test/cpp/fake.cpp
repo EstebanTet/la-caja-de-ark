@@ -73,6 +73,7 @@ CORE(void, setFace)(JNIEnv* e, jclass, jbyteArray much, jintArray) { note("face 
 CORE(void, setBoard)(JNIEnv* e, jclass, jintArray p) { note("board " + std::to_string(e->GetArrayLength(p))); }
 CORE(jint, signs)(JNIEnv*, jclass) { return g_state ? std::atoi(std::getenv("ARK_FAKE_SIGNS") ? std::getenv("ARK_FAKE_SIGNS") : "19") : 0; }
 CORE(void, setWide)(JNIEnv*, jclass, jboolean on) { note(on ? "wide" : "narrow"); }
+CORE(void, setHandy)(JNIEnv*, jclass, jboolean) {}
 CORE(jboolean, wide)(JNIEnv*, jclass) { return JNI_FALSE; }
 CORE(void, setFine)(JNIEnv*, jclass, jint n) { note("fine " + std::to_string(n)); }
 CORE(jstring, tell)(JNIEnv* e, jclass, jint) { return e->NewStringUTF("0\t4\t0\t0\t0\t0\tUn texto"); }

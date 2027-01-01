@@ -46,6 +46,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private var busy = false
 
     private lateinit var root: FrameLayout
+    private lateinit var hand: Hand
     private lateinit var surface: SurfaceView
     private lateinit var room: Picture
     private lateinit var border: BorderView
@@ -97,7 +98,8 @@ class GameActivity : Activity(), PanelView.Actions {
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Core.setSurface(holder.surface)
             override fun surfaceDestroyed(holder: SurfaceHolder) = Core.setSurface(null)
         })
-        room = Picture(this, surface) { applyWide() }
+        hand = Hand(this).apply { alpha = 0f }
+        room = Picture(this, surface, hand) { applyWide() }
         root = FrameLayout(this).apply {
             setBackgroundColor(Art.rgb(0, 0, 0))
             addView(room)
@@ -174,7 +176,7 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     /** The place of the picture, as big as the screen allows: 16:9 or 4:3. */
-    private class Picture(context: Context, inside: View, val onSize: () -> Unit) : ViewGroup(context) {
+    private class Picture(context: Context, inside: View, over: View, val onSize: () -> Unit) : ViewGroup(context) {
         var wide = false
             set(value) {
                 if (field == value) return
@@ -184,6 +186,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
         init {
             addView(inside)
+            addView(over)
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) = onSize()
@@ -195,7 +198,7 @@ class GameActivity : Activity(), PanelView.Actions {
             val h = w * down / across
             val x = (r - l - w) / 2
             val y = (b - t - h) / 2
-            getChildAt(0).run {
+            for (i in 0 until childCount) getChildAt(i).run {
                 measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 layout(x, y, x + w, y + h)
             }
@@ -206,6 +209,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun applyWide() {
         val on = wide && room.width >= room.height * 1.5f
         Core.setWide(on)
+        Core.setHandy(!untouched)
         room.post { room.wide = on }  // it may be in the middle of being measured
         border.roomy = on
         seeShape()
@@ -224,6 +228,7 @@ class GameActivity : Activity(), PanelView.Actions {
     private val watchShape = object : Runnable {
         override fun run() {
             seeShape()
+            seeHand()
             room.postDelayed(this, 8)
         }
     }
@@ -662,6 +667,52 @@ class GameActivity : Activity(), PanelView.Actions {
     override var look: Int
         get() = prefs.getInt("look", 0)
         set(value) = prefs.edit().putInt("look", value).apply()
+
+    // ---- the things at hand, over the picture ----
+
+    private val turning = Executors.newSingleThreadExecutor()
+    private var handAsked = 0L
+    private var turned = 0L
+    private var rightAt = 0L
+
+    /** They come and go with the rest of what the game writes there, and with its light. */
+    private val handy get() = playing && !stopped && !choosing && Core.signs() and AT_HAND != 0
+
+    private fun seeHand() {
+        val signs = if (handy) Core.signs() else 0
+        val light = (signs shr 8 and 15) / 15f
+        if (hand.alpha != light) hand.alpha = light
+        val now = android.os.SystemClock.uptimeMillis()
+        if (signs == 0 || now - handAsked < 300) return
+        handAsked = now
+        hand.names = listOf(Button.L, Button.X, Button.R).map { Keys.name(keys.key(it)) }
+        if (hand.art !== art) hand.art = art
+        turning.execute {
+            val s = State.of(Core.text())
+            // What has just been chosen may not have reached the game.
+            runOnUiThread { if (android.os.SystemClock.uptimeMillis() - turned > 400) hand.show(s.page(0), s.item) }
+        }
+    }
+
+    private fun turnHand(by: Int) {
+        if (!handy) return
+        hand.turn(by)
+        turned = android.os.SystemClock.uptimeMillis()
+        turning.execute {
+            val now = State.of(Core.text())
+            val id = hand.chosen
+            // To put on what is on is to take it off: that is how nothing is left.
+            if (id != now.item) Core.act(Deed.WEAR.ordinal, if (id != 0) id else now.item)
+        }
+    }
+
+    /** L brings the one before. R the next one if it is let go at once: held, he covers himself as always. */
+    private fun handKey(button: Button, down: Boolean) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (button == Button.L && down) turnHand(-1)
+        if (button != Button.R) return
+        if (down) rightAt = now else if (now - rightAt < TAP_MS) turnHand(1)
+    }
 
     private fun castNow() {
         if (busy) return
@@ -1237,7 +1288,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 add(MenuView.Row(Texts(Say.CLOUD_NOW), Cloud.service(this@GameActivity)) { syncNow { done -> Cloud.sync(this@GameActivity, done) } })
                 add(MenuView.Row(Texts(Say.CLOUD_AUTO), onOff(Cloud.auto(this@GameActivity)), change = { Cloud.setAuto(this@GameActivity, !Cloud.auto(this@GameActivity)) }))
             } else {
-                add(MenuView.Row(Texts(Say.CLOUD_NEW)) { ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "La caja de Ark.ark"), CLOUD_FILE) })
+                add(MenuView.Row(Texts(Say.CLOUD_NEW)) { ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "La caja de Ark${Cloud.hero(this@GameActivity).let { if (it.isEmpty()) "" else " - $it" }}.ark"), CLOUD_FILE) })
                 add(MenuView.Row(Texts(Say.CLOUD_OLD)) { ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), CLOUD_FILE) })
             }
             add(MenuView.Row(Texts(Say.CLOUD_BEFORE)) { openEarlier() })
@@ -1354,12 +1405,16 @@ class GameActivity : Activity(), PanelView.Actions {
 
     // ---- the cartridge's save, in and out ----
 
-    private fun openSaveFile(): Unit = menu.open(MenuView.Page(Texts(Say.SAVE_FILE)) {
+    private fun openSaveFile(): Unit = menu.open(MenuView.Page(Texts(Say.SAVE_FILE), Texts(Say.SAVE_FILE_WHAT)) {
         listOf(
+            MenuView.Row(Texts(Say.EXPORT_ALL)) {
+                if (files.used(language ?: return@Row).isEmpty() && !files.save(language!!).exists()) menu.say(Texts(Say.NONE_SAVED))
+                else ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, copyName("ark")), EXPORT_ALL)
+            },
             MenuView.Row(Texts(Say.EXPORT)) {
                 val save = files.save(language ?: return@Row)
                 if (!save.exists()) menu.say(Texts(Say.NO_SAVE))
-                else ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, save.name), EXPORT)
+                else ask(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, copyName("srm")), EXPORT)
             },
             MenuView.Row(Texts(Say.IMPORT)) { ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT) },
         )
@@ -1369,9 +1424,28 @@ class GameActivity : Activity(), PanelView.Actions {
         runCatching { contentResolver.openOutputStream(to, "wt")!!.use { it.write(files.save(language!!).readBytes()) } }.isSuccess
     }) { menu.say(Texts(if (it) Say.SAVED else Say.FAILED)) }
 
+    /** Whose game it is, where he is and when he was last there: "Ark - Torre 1 - 2027-01-31 21.05.ark". */
+    private fun copyName(kind: String): String {
+        val now = language ?: "es"
+        val about = Cloud.whole(this)
+        val save = files.save(now)
+        val hero = Cloud.hero(this)
+        val time = (if (kind == "srm") save.lastModified() else about.time).takeIf { it > 0 } ?: System.currentTimeMillis()
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.ROOT).format(Date(time))
+        return listOf(hero.ifEmpty { "Ark" }, if (kind == "srm") "" else about.place, day).filter { it.isNotEmpty() }.joinToString(" - ").replace(Regex("""[\\/:*?"<>|]"""), "") + ".$kind"
+    }
+
+    private fun exportAll(to: Uri) = inBackground({
+        runCatching { contentResolver.openOutputStream(to, "wt")!!.use { it.write(Cloud.whole(this).file) } }.isSuccess
+    }) { menu.say(Texts(if (it) Say.SAVED else Say.FAILED)) }
+
     private fun import(from: Uri) = inBackground({
-        runCatching { contentResolver.openInputStream(from)?.use { Files.saveIn(Files.read(it, 1 shl 20)) } }.getOrNull()
-    }) { save ->
+        val bytes = runCatching { contentResolver.openInputStream(from)?.use { Files.read(it, 64 shl 20) } }.getOrNull() ?: ByteArray(0)
+        runCatching { CloudCopy.of(bytes) }.getOrNull() to Files.saveIn(bytes)
+    }) { (whole, save) ->
+        if (whole != null && whole.hasGame) return@inBackground menu.open(MenuView.Page(Texts(Say.IMPORT_SURE), card(whole)) {
+            listOf(MenuView.Row(Texts(Say.NO)) { menu.back() }, MenuView.Row(Texts(Say.YES)) { takeGame(whole, fromCloud = false) })
+        })
         if (save == null) return@inBackground menu.say(Texts(Say.NOT_A_SAVE))
         askSure(Say.IMPORT_SURE) {
             val ok = runCatching { files.replaceSave(language!!, save) }.isSuccess
@@ -1393,6 +1467,7 @@ class GameActivity : Activity(), PanelView.Actions {
         when (request) {
             PICK_GAME -> bring(data.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data))
             EXPORT -> data.data?.let(::export)
+            EXPORT_ALL -> data.data?.let(::exportAll)
             IMPORT -> data.data?.let(::import)
             PACK -> data.data?.let(::bringPack)
             CLOUD_FILE -> data.data?.let { file ->
@@ -1512,7 +1587,10 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.ITEM_1 -> if (down) take(0)
             Button.ITEM_2 -> if (down) take(1)
             Button.START -> if (down && startOpens()) openMenu(above = true) else push()
-            else -> push()
+            else -> {
+                handKey(button, down)
+                push()
+            }
         }
     }
 
@@ -1674,7 +1752,10 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.QUICK_SAVE -> quickSave()
             Button.QUICK_LOAD -> quickLoad()
             Button.VERSION -> swapVersion()
-            else -> push()
+            else -> {
+                handKey(button, true)
+                push()
+            }
         }
     }
 
@@ -1688,7 +1769,10 @@ class GameActivity : Activity(), PanelView.Actions {
                 fast = false
                 applySpeed()
             }
-            else -> push()
+            else -> {
+                keys.of(key)?.let { handKey(it, false) }
+                push()
+            }
         }
     }
 
@@ -1843,6 +1927,7 @@ class GameActivity : Activity(), PanelView.Actions {
         curator?.shutdownNow()
         work.execute { if (on) Core.stop() else hush() }
         work.shutdown()
+        turning.shutdown()
         super.onDestroy()
         runCatching { work.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS) }
     }
@@ -1868,11 +1953,15 @@ class GameActivity : Activity(), PanelView.Actions {
         const val IMPORT = 3
         const val ALLOW = 4
         const val CLOUD_FILE = 5
+        const val EXPORT_ALL = 7
         const val PACK = 12
         const val MOST_SPEED = 3
         const val IN_OLD_BOX = 4
         const val IN_VAIN = 8
         const val BEGUN = 16
+        const val AT_HAND = 32
+        /** A button that is let go before this was a touch. */
+        const val TAP_MS = 220L
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
         val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Grenze, Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")

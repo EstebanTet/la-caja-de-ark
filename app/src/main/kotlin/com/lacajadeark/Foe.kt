@@ -16,7 +16,7 @@ data class Foe(val number: Int, val life: Int, val most: Int, val level: Int, va
         /** The one being fought: the nearest of those with a wound, or else one that is near. */
         fun of(all: List<Foe>): Foe? {
             fun far(f: Foe) = f.x * f.x + f.y * f.y
-            val real = all.filter { it.number != DUMMY && it.most > 0 }
+            val real = all.filter { it.number != DUMMY && it.most > 0 && it.life > 0 }
             return real.filter { it.life < it.most }.minByOrNull(::far) ?: real.minByOrNull(::far)?.takeIf { far(it) < NEAR * NEAR }
         }
 
@@ -38,6 +38,48 @@ data class Foe(val number: Int, val life: Int, val most: Int, val level: Int, va
             55 to ("Soldado" to "Soldier"), 66 to ("Diablillo" to "Imp"), 78 to ("Diablillo" to "Imp"), 76 to ("Araña" to "Spider"),
             82 to ("Hechicero" to "Sorcerer"), 83 to ("Pez de hielo" to "Ice fish"), 98 to ("Robot" to "Robot"),
         )
+    }
+}
+
+/** Who is being fought, as somebody who looks on would say: the same one until it falls or a while has gone by without it. */
+class Fight {
+    var foe: Foe? = null
+        private set
+    private var seen = 0L
+    private var map = 0
+
+    fun see(s: State, now: Long): Foe? {
+        if (s.map != map || !s.playing) foe = null
+        map = s.map
+        val live = Foe.of(s.foes)
+        val was = foe
+        val quiet = now - seen
+        when {
+            was == null -> foe = live.also { seen = now }
+            was.life == 0 -> if (quiet > FALLEN_MS) foe = live.also { seen = now }
+            s.foes.any { it.life == 0 && it.same(was) && Math.abs(it.x - was.x) < STEP && Math.abs(it.y - was.y) < STEP } -> {
+                foe = was.copy(life = 0)
+                seen = now
+            }
+            // While it flickers for a hit it is not there: nobody else takes its place at once.
+            live != null && (live.same(was) && live.life <= was.life || quiet > HURT_MS) -> {
+                foe = live
+                seen = now
+            }
+            quiet > AWAY_MS -> foe = null
+            // It was in the middle of the picture and there is no trace of it: it fell between two looks.
+            quiet > HURT_MS && s.foes.none { it.same(was) } && Math.abs(was.x) < 100 && Math.abs(was.y) < 80 -> foe = null
+        }
+        return foe
+    }
+
+    private fun Foe.same(other: Foe) = number == other.number && most == other.most
+
+    private companion object {
+        const val HURT_MS = 1200L
+        const val FALLEN_MS = 900L
+        const val AWAY_MS = 8000L
+        const val STEP = 70
     }
 }
 

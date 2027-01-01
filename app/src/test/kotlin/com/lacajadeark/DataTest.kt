@@ -295,4 +295,25 @@ class DataTest {
             for (n in 1..98) assertTrue(Foe(n, 1, 1, 1, 0, 0).name.isNotEmpty())
         }
     }
+
+    @Test
+    fun fight() {
+        val fight = Fight()
+        fun see(now: Long, vararg foes: Foe) = fight.see(State(playing = true, map = 9, foes = foes.toList()), now)
+        val hurt = Foe(5, 9, 23, 4, 30, 0)
+        val other = Foe(6, 10, 10, 1, 40, 0)
+        assertEquals(hurt, see(0, hurt, other))
+        assertEquals(hurt, see(300, other))  // it flickers
+        assertEquals(7, see(600, hurt.copy(life = 7))?.life)
+        assertEquals(7, see(700)?.life)
+        assertEquals(0, see(800, hurt.copy(life = 0))?.life)  // it falls
+        assertEquals(0, see(1000, other)?.life)
+        assertEquals(other, see(2000, other))
+        assertEquals(other, see(6000, other.copy(x = 160)))  // far, but it has not been long
+        assertEquals(null, see(11000, other.copy(x = 160)))
+        see(12000, hurt)
+        assertEquals(null, see(14000))  // between two looks
+        see(15000, hurt)
+        assertEquals(null, fight.see(State(playing = true, map = 10), 15100))
+    }
 }

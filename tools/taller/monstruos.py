@@ -55,7 +55,10 @@ def encaja(a,b):   # dónde va [b] para tapar [a], y si girado
 O=orig()
 def hazlas(ya=()):
     with ProcessPoolExecutor(3) as E: R=list(E.map(lamina,P['laminas']))
-    F=[f for o,_ in R for f in o];T={f[0]:O[f[0]][1].shape[::-1] for f in F};de={}
+    F=[f for o,_ in R for f in o]
+    from fino import afina
+    with ProcessPoolExecutor(3) as E: F=list(E.map(afina,F,chunksize=8))
+    T={f[0]:O[f[0]][1].shape[::-1] for f in F};de={}
     for id in T:
         a=O[id][1];A,Z=pat(a),pat(a[:,::-1]);de.setdefault(min(A,Z),(id,A<=Z,A==Z,0,0,0))
     for i,j in P['iguales'].items():

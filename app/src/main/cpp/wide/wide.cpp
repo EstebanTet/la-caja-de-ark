@@ -318,6 +318,7 @@ void prepare(bool dark, int mode) {
   next = f;
 }
 
+Slot slot;
 Letters letters;
 Heading heading;
 
@@ -447,6 +448,33 @@ int (*isThing)(const uint8_t*, const uint32_t*, float*) = nullptr;
 namespace {
 
 bool counted = false;
+bool handed = false;
+
+// The game keeps the thing in the same four tiles, as one more of those that are in the scene: it goes away from its place when
+// the camera stops at an edge.
+void hold() {
+  Slot& s = slot;
+  if (s.on) memset(s.sprite, 0, sizeof s.sprite);
+  s.on = s.hidden = false;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (io.bgMode != 1 || !io.bg3.aboveEnable || io.bg3.screenSize || io.bg3.tileSize || io.displayDisable || io.obj.baseSize) return;
+  for (int y = 0; y < 4 && !s.on; ++y) {
+    for (int x = 5; x < 10 && !s.on; ++x) {
+      const unsigned a = io.bg3.screenAddress + y * 32 + x;
+      s.on = (p.vram[a & 0x7FFF] & 0xC3FF) == 0x0C && (p.vram[(a + 1) & 0x7FFF] & 0xC3FF) == 0x0D;
+    }
+  }
+  if (!s.on) return;
+  s.bright = io.displayBrightness;
+  s.hidden = handed;
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    const int column = o.character & 1, row = o.character >> 4 & 1;
+    s.sprite[i] = !o.size && !o.nameselect && (o.character & 0xEE) == 0x6E && o.priority == 3 && o.y == 17 + 8 * row;
+    s.x[i] = 56 + 8 * column;
+  }
+}
 
 void mark() {
   Marks& m = marks;
@@ -503,6 +531,7 @@ void mark() {
         a.what = w.what;
         a.color[0] = color(t, 1), a.color[1] = color(t, 2);
         m.cell[y * 32 + x] = m.cell[y * 32 + x + 1] = true;
+        if (w.what == 13 && slot.hidden) continue;
         if (w.third && (int)(tile(x + 2, y) & 0x3FF) == w.third) m.cell[y * 32 + x + 2] = true;
         m.all[m.count++] = a;
       }
@@ -1003,6 +1032,7 @@ void filmed() {
 }
 
 void counts(bool apart) { counted = apart; }
+void hands(bool apart) { handed = apart; }
 void shades(bool apart) { shaded = quills = apart; }
 void veils(bool apart) { veiled = apart; }
 void headings(Heading::Reads r) { reads = r; }
@@ -1088,10 +1118,13 @@ void begin(bool big) {
   now = next;
   {
     const auto& io = SuperFamicom::ppufast.io;
-    boxed = io.bgMode == 1 && io.bg1.screenAddress == 0x3800 && io.bg2.screenAddress == 0x3C00 && word16(0x97C) & 0x8000;
+    // The chains, the steps and the doors have that bit too, but neither the menu is open then nor is its place there.
+    boxed = io.bgMode == 1 && io.bg1.screenAddress == 0x3800 && io.bg2.screenAddress == 0x3C00 && word16(0x97C) & 0x8000 &&
+            (word16(0x49A) || word16(0x832) == 0xD000);
   }
   std::copy(seatsNext, seatsNext + kActors, seats);
   window();
+  hold();
   mark();
   hit(big);
   name();

@@ -102,6 +102,9 @@ object Core : Game, Sound {
 
     /** Whether the scenes that have more ground at their sides show it, in 16:9: the picture is then always sent in 16:9, those of 4:3 between black. */
     @JvmStatic external fun setWide(on: Boolean)
+
+    /** The things at hand are shown by [Hand], and not by the game. */
+    @JvmStatic external fun setHandy(on: Boolean)
     /** The last picture fills the 16:9. */
     @JvmStatic external fun wide(): Boolean
 
