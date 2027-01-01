@@ -54,7 +54,7 @@ enum class Lettering(private val called: String?, private val file: String, priv
     val title get() = called ?: Texts(if (this == AS_MADE) Say.TYPE_AS_MADE else Say.TYPE_AGAIN)
 
     fun paint(assets: AssetManager, times: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.createFromAsset(assets, "letras/$file.ttf")
+        typeface = Pack.typeface(assets, "letras/$file.ttf")
         fontFeatureSettings = "lnum"
         textSize = 200f
         val x = Rect().also { getTextBounds("x", 0, 1, it) }
@@ -83,6 +83,9 @@ enum class Lettering(private val called: String?, private val file: String, priv
     }
 
     companion object {
+        /** Those that there are: the game's drawn again come with the rest of the drawings. */
+        fun here(assets: AssetManager) = if (Pack.has(assets, "letras/krista.ttf")) entries else entries - KRISTA
+
         const val W = 96
         const val H = 112
         private const val LEFT = 16f

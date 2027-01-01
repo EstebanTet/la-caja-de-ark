@@ -76,7 +76,7 @@ class ScreensTest {
         studio = drawing("quintet.webp")
         backdrop = drawing("fondo.webp")
         vellum = drawing("pergamino.webp")
-        casket = drawing("magia.webp")
+        casket = drawing("cofre.webp")
         fittings = { drawing("caja/$it.webp") }
         timber = drawing("madera.webp")
         dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: "KRISTA") }, org.robolectric.RuntimeEnvironment.getApplication().assets)

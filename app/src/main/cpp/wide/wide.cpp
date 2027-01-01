@@ -156,42 +156,92 @@ void letOut(int left, int width) {
 
 // ---- where the camera stops ----
 
-// The edges of a room count the nothing that there is around it. Wider than it was, the picture would show more of that
-// than of the room: in these ones it stops where there is something drawn.
+// The edges of a room count what there is around it: nothing, or the same stone over and over. In these ones the camera
+// stops where the room ends, and it is he who goes on. In blocks of 16 points, as all the edges: left, top, right, bottom.
 struct Room {
-  int map, left, right;  // the edges for the game
-  int first, last;       // and those of what is drawn, 342 columns at least
+  int map;
+  uint8_t edge[4];  // for the game
+  uint8_t end[4];   // and of the room
 };
 const Room kRooms[] = {
-    {0x66, 0, 512, 69, 411}, {0x69, 0, 512, 69, 411}, {0x6B, 256, 768, 264, 728}, {0x1AE, 0, 512, 64, 416},
-    {0x1B1, 0, 512, 64, 416}, {0x1B3, 256, 768, 264, 728}, {0x1B6, 256, 768, 272, 736}, {0x1B9, 512, 1024, 512, 944},
-    {0x1BA, 512, 1024, 528, 992}, {0x1BC, 0, 512, 16, 480}, {0x1C1, 0, 512, 16, 496}, {0x1C2, 0, 512, 89, 431},
-    {0x1C4, 0, 768, 16, 744}, {0x1C5, 0, 768, 16, 720}, {0x1C7, 0, 512, 16, 480}, {0x1CA, 0, 512, 48, 464},
-    {0x1CF, 0, 512, 16, 480}, {0x1D0, 0, 768, 16, 704}, {0x1D1, 0, 512, 16, 496}, {0x1D4, 256, 768, 256, 736},
-    {0x22D, 0, 768, 104, 680},
+    {0x66, {0, 0, 32, 16}, {4, 0, 26, 14}}, {0x69, {0, 16, 32, 32}, {4, 16, 26, 29}}, {0x6B, {16, 32, 48, 48}, {16, 32, 46, 47}}, {0x9D, {16, 0, 64, 16}, {17, 0, 63, 14}},
+    {0xA0, {0, 0, 32, 32}, {1, 0, 31, 30}}, {0xA3, {32, 0, 64, 16}, {33, 1, 63, 14}}, {0xA4, {32, 16, 64, 32}, {34, 16, 63, 30}}, {0xA5, {0, 0, 32, 16}, {1, 0, 31, 14}},
+    {0xA8, {0, 0, 32, 32}, {2, 0, 30, 30}}, {0xAC, {32, 0, 80, 16}, {33, 0, 79, 14}}, {0xAD, {0, 0, 48, 16}, {1, 1, 47, 14}}, {0xB4, {32, 0, 64, 16}, {33, 0, 63, 14}},
+    {0xEF, {0, 0, 48, 16}, {1, 1, 47, 14}}, {0x102, {0, 0, 64, 48}, {9, 5, 55, 40}}, {0x103, {0, 0, 64, 64}, {9, 5, 55, 46}}, {0x104, {0, 0, 64, 64}, {9, 5, 55, 43}},
+    {0x105, {0, 0, 64, 48}, {13, 5, 51, 32}}, {0x108, {0, 0, 48, 48}, {3, 1, 45, 40}}, {0x109, {0, 0, 48, 48}, {1, 1, 47, 39}}, {0x10A, {0, 0, 48, 48}, {3, 0, 45, 39}},
+    {0x10B, {0, 0, 48, 48}, {3, 0, 45, 39}}, {0x10C, {0, 0, 48, 48}, {3, 0, 45, 39}}, {0x10F, {0, 0, 48, 64}, {4, 2, 44, 61}}, {0x110, {0, 0, 48, 48}, {3, 2, 45, 45}},
+    {0x111, {0, 0, 48, 48}, {3, 2, 45, 42}}, {0x112, {0, 0, 48, 48}, {3, 2, 45, 43}}, {0x113, {0, 0, 48, 48}, {3, 2, 45, 43}}, {0x114, {0, 0, 32, 16}, {1, 0, 31, 13}},
+    {0x116, {0, 0, 48, 64}, {3, 1, 45, 55}}, {0x117, {0, 0, 48, 64}, {3, 1, 45, 56}}, {0x118, {0, 0, 48, 64}, {3, 1, 45, 56}}, {0x119, {0, 0, 48, 64}, {3, 1, 45, 56}},
+    {0x11A, {0, 0, 48, 64}, {3, 2, 45, 56}}, {0x12D, {0, 0, 64, 16}, {0, 0, 62, 16}}, {0x12E, {0, 16, 32, 64}, {0, 16, 32, 63}}, {0x132, {0, 0, 64, 32}, {0, 0, 63, 32}},
+    {0x133, {0, 0, 64, 64}, {1, 0, 64, 62}}, {0x135, {0, 0, 32, 64}, {0, 1, 31, 64}}, {0x13B, {0, 0, 32, 32}, {4, 0, 28, 31}}, {0x13F, {16, 0, 64, 16}, {16, 0, 64, 14}},
+    {0x145, {0, 0, 32, 48}, {0, 2, 32, 48}}, {0x146, {0, 0, 32, 14}, {0, 2, 32, 14}}, {0x148, {0, 0, 32, 96}, {0, 2, 32, 96}}, {0x149, {0, 0, 32, 96}, {0, 2, 32, 96}},
+    {0x14D, {0, 0, 32, 32}, {0, 2, 32, 32}}, {0x159, {0, 0, 32, 16}, {3, 0, 30, 13}}, {0x15A, {0, 0, 32, 128}, {7, 0, 25, 128}}, {0x15B, {0, 0, 32, 128}, {7, 0, 25, 128}},
+    {0x17F, {0, 0, 48, 64}, {1, 0, 47, 64}}, {0x1AE, {0, 0, 32, 16}, {4, 0, 26, 14}}, {0x1B1, {0, 16, 32, 32}, {4, 16, 26, 29}}, {0x1B3, {16, 32, 48, 48}, {16, 32, 46, 47}},
+    {0x1B6, {16, 32, 48, 48}, {17, 32, 46, 46}}, {0x1B9, {32, 0, 64, 16}, {32, 1, 59, 14}}, {0x1BA, {32, 16, 64, 32}, {33, 19, 62, 29}}, {0x1BC, {0, 0, 32, 32}, {1, 0, 30, 30}},
+    {0x1C1, {0, 16, 32, 32}, {1, 17, 31, 30}}, {0x1C2, {0, 0, 32, 16}, {6, 0, 27, 14}}, {0x1C4, {0, 16, 48, 32}, {1, 16, 47, 30}}, {0x1C5, {0, 32, 48, 48}, {1, 32, 45, 47}},
+    {0x1C7, {0, 0, 32, 32}, {1, 0, 30, 30}}, {0x1CA, {0, 16, 32, 32}, {3, 16, 29, 30}}, {0x1CF, {0, 0, 32, 32}, {1, 0, 30, 30}}, {0x1D0, {0, 0, 48, 32}, {1, 0, 44, 30}},
+    {0x1D1, {0, 0, 32, 16}, {1, 0, 31, 14}}, {0x1D4, {16, 16, 48, 32}, {16, 16, 46, 30}}, {0x1D6, {0, 0, 64, 64}, {4, 0, 64, 64}}, {0x1D7, {0, 0, 64, 64}, {2, 3, 62, 64}},
+    {0x1D8, {0, 0, 64, 48}, {3, 0, 61, 45}}, {0x1D9, {0, 0, 48, 16}, {1, 1, 45, 14}}, {0x1DC, {0, 0, 32, 32}, {2, 0, 30, 30}}, {0x1DF, {0, 32, 48, 48}, {1, 32, 45, 45}},
+    {0x1E2, {0, 0, 64, 32}, {0, 1, 64, 19}}, {0x1E3, {0, 0, 32, 64}, {3, 0, 31, 62}}, {0x1E4, {0, 0, 32, 64}, {1, 0, 29, 61}}, {0x1E5, {0, 32, 32, 64}, {4, 34, 28, 63}},
+    {0x1E6, {0, 0, 32, 32}, {7, 0, 25, 31}}, {0x1E7, {0, 16, 64, 32}, {1, 16, 63, 31}}, {0x1E9, {0, 0, 32, 32}, {1, 0, 32, 21}}, {0x1EA, {0, 0, 32, 32}, {7, 4, 25, 26}},
+    {0x1EC, {0, 0, 48, 48}, {0, 0, 48, 47}}, {0x1ED, {0, 0, 32, 80}, {0, 0, 32, 77}}, {0x1F0, {0, 32, 32, 64}, {0, 32, 32, 63}}, {0x1F1, {0, 0, 32, 32}, {0, 0, 32, 31}},
+    {0x1F2, {32, 32, 64, 64}, {33, 32, 63, 60}}, {0x208, {0, 0, 32, 32}, {0, 2, 32, 32}}, {0x21C, {0, 0, 48, 48}, {3, 2, 45, 44}}, {0x21D, {0, 0, 48, 48}, {3, 0, 45, 45}},
+    {0x220, {0, 0, 32, 32}, {1, 0, 31, 29}}, {0x227, {0, 0, 48, 16}, {0, 0, 48, 15}}, {0x22C, {0, 0, 64, 48}, {0, 0, 64, 46}}, {0x22D, {0, 0, 48, 16}, {6, 0, 43, 15}},
+    {0x230, {0, 0, 32, 32}, {1, 0, 31, 32}}, {0x23B, {0, 32, 32, 48}, {3, 32, 32, 45}}, {0x23C, {32, 32, 64, 48}, {32, 32, 63, 46}}, {0x23D, {0, 0, 32, 80}, {0, 0, 32, 79}},
+    {0x23E, {0, 80, 32, 96}, {3, 80, 30, 93}}, {0x242, {0, 0, 32, 48}, {1, 0, 32, 47}}, {0x243, {0, 48, 32, 64}, {3, 48, 32, 62}}, {0x244, {0, 16, 48, 32}, {1, 16, 48, 30}},
+    {0x245, {16, 0, 48, 16}, {16, 0, 46, 16}}, {0x247, {0, 0, 64, 32}, {1, 0, 64, 32}}, {0x248, {0, 32, 32, 64}, {3, 32, 31, 61}}, {0x249, {32, 32, 64, 48}, {32, 32, 62, 46}},
+    {0x24B, {0, 0, 64, 64}, {1, 1, 63, 64}}, {0x24E, {0, 16, 48, 32}, {1, 16, 47, 32}}, {0x253, {0, 0, 64, 16}, {1, 0, 64, 15}}, {0x255, {0, 0, 32, 48}, {0, 3, 32, 48}},
+    {0x256, {0, 0, 32, 16}, {1, 0, 32, 14}}, {0x260, {0, 0, 32, 32}, {0, 0, 32, 30}}, {0x267, {0, 32, 32, 64}, {2, 32, 32, 64}}, {0x2C9, {0, 0, 32, 32}, {0, 0, 31, 32}},
+    {0x32B, {0, 32, 32, 48}, {1, 34, 31, 46}}, {0x348, {0, 0, 48, 16}, {1, 1, 47, 14}}, {0x349, {16, 16, 48, 32}, {16, 17, 47, 30}}, {0x34A, {16, 16, 48, 32}, {16, 17, 47, 30}},
+    {0x36B, {32, 32, 64, 48}, {32, 33, 63, 46}}, {0x36D, {0, 0, 48, 16}, {1, 1, 47, 14}}, {0x382, {32, 0, 64, 16}, {32, 1, 63, 14}}, {0x384, {0, 0, 48, 16}, {1, 1, 47, 14}},
+    {0x3B6, {0, 48, 32, 64}, {1, 48, 31, 62}}, {0x3B9, {0, 80, 32, 96}, {8, 81, 31, 94}}, {0x3E0, {16, 0, 64, 16}, {16, 1, 64, 14}}, {0x41E, {0, 0, 64, 64}, {3, 0, 64, 64}},
+    {0x41F, {0, 0, 64, 48}, {3, 0, 61, 45}}, {0x421, {0, 0, 64, 32}, {1, 1, 63, 30}}, {0x422, {0, 32, 48, 64}, {1, 34, 47, 62}}, {0x425, {0, 0, 48, 64}, {0, 0, 48, 62}},
+    {0x426, {0, 0, 48, 64}, {2, 1, 46, 63}}, {0x427, {0, 0, 32, 32}, {7, 0, 25, 28}}, {0x428, {32, 0, 64, 32}, {34, 1, 62, 30}}, {0x429, {32, 32, 64, 48}, {33, 34, 62, 47}},
+    {0x42A, {0, 32, 32, 48}, {1, 34, 31, 47}}, {0x42C, {0, 0, 32, 64}, {1, 2, 31, 63}}, {0x42F, {0, 0, 64, 48}, {0, 0, 64, 46}}, {0x433, {16, 16, 48, 48}, {23, 20, 41, 43}},
+    {0x439, {16, 0, 48, 16}, {16, 1, 47, 14}}, {0x43A, {16, 16, 48, 32}, {16, 17, 48, 30}},
 };
-// The instructions that stop the camera, the same in every version sold in Europe: each reads an edge, $0874 or $0878,
+// The instructions that stop the camera, the same in every version sold in Europe: each reads an edge, $0874 to $087A,
 // and can have the number in its place. The game's memory is left alone: other things look at the edges there.
-const struct { int at; uint8_t was, number; bool right; } kStops[] = {
-    {0xF826, 0xED, 0xE9, false}, {0xF82F, 0xAD, 0xA9, false}, {0xF83B, 0xCD, 0xC9, true}, {0xF840, 0xAD, 0xA9, true},
-    {0x7900F, 0xED, 0xE9, false}, {0x79018, 0xAD, 0xA9, false}, {0x79024, 0xCD, 0xC9, true}, {0x79029, 0xAD, 0xA9, true},
-    {0xDA1EE, 0xED, 0xE9, false}, {0xDA1F7, 0xAD, 0xA9, false}, {0xDA204, 0xCD, 0xC9, true}, {0xDA209, 0xAD, 0xA9, true},
+const struct { int at; uint8_t was, number, edge; } kStops[] = {
+    {0xF826, 0xED, 0xE9, 0}, {0xF82F, 0xAD, 0xA9, 0}, {0xF83B, 0xCD, 0xC9, 2}, {0xF840, 0xAD, 0xA9, 2},
+    {0xF851, 0xED, 0xE9, 1}, {0xF85A, 0xAD, 0xA9, 1}, {0xF86A, 0xCD, 0xC9, 3}, {0xF86F, 0xAD, 0xA9, 3},
+    {0x7900F, 0xED, 0xE9, 0}, {0x79018, 0xAD, 0xA9, 0}, {0x79024, 0xCD, 0xC9, 2}, {0x79029, 0xAD, 0xA9, 2},
+    {0x79037, 0xED, 0xE9, 1}, {0x79040, 0xAD, 0xA9, 1}, {0x79050, 0xCD, 0xC9, 3}, {0x79055, 0xAD, 0xA9, 3},
+    {0xDA1EE, 0xED, 0xE9, 0}, {0xDA1F7, 0xAD, 0xA9, 0}, {0xDA204, 0xCD, 0xC9, 2}, {0xDA209, 0xAD, 0xA9, 2},
+    {0xDA21B, 0xED, 0xE9, 1}, {0xDA224, 0xAD, 0xA9, 1}, {0xDA235, 0xCD, 0xC9, 3}, {0xDA23A, 0xAD, 0xA9, 3},
 };
 
-const Room* roomOf(int map, int left, int right) {
-  for (const auto& r : kRooms) if (r.map == map && r.left == left && r.right == right) return &r;
-  return nullptr;
+struct Ends {
+  int at[4];
+};
+
+/// Where the camera stops in this place, for the picture of [wide] columns. False: where the game says.
+bool endsOf(int map, Ends& ends) {
+  for (const auto& r : kRooms) {
+    if (r.map != map) continue;
+    for (int i = 0; i < 4; ++i) if (signed16(0x874 + 2 * i) != r.edge[i] * 16) return false;
+    const int least[2] = {kView, 224};
+    for (int i = 0; i < 2; ++i) {
+      int from = r.end[i] * 16, to = r.end[i + 2] * 16;
+      // A small room stays in the middle.
+      if (to - from < least[i]) from = std::max(r.edge[i] * 16, std::min((from + to - least[i]) / 2, r.edge[i + 2] * 16 - least[i])), to = from + least[i];
+      ends.at[i] = from, ends.at[i + 2] = to;
+    }
+    return true;
+  }
+  return false;
 }
 
-/// The camera stops at the edges of [room]; null: where the game says. False if it is still as it was before.
-bool stopAt(const Room* room) {
+/// The camera stops at [ends]; null: where the game says. False if it is still as it was before.
+bool stopAt(const Ends* ends) {
   if (SuperFamicom::cartridge.rom.size() < 0x200000) return false;
   uint8_t* r = rom();
+  const int below = word16(0x866) - 224;  // the game leaves some lines under the picture
   const auto put = [&](bool write) {
     bool same = true;
     for (const auto& s : kStops) {
-      const int value = !room ? (s.right ? 0x878 : 0x874) : s.right ? room->last : room->first;
-      const uint8_t code[3] = {room ? s.number : s.was, (uint8_t)value, (uint8_t)(value >> 8)};
+      const int value = !ends ? 0x874 + 2 * s.edge : ends->at[s.edge] + (s.edge == 3 ? below : 0);
+      const uint8_t code[3] = {ends ? s.number : s.was, (uint8_t)value, (uint8_t)(value >> 8)};
       same &= !memcmp(r + s.at, code, 3);
       if (write) memcpy(r + s.at, code, 3);
     }
@@ -200,7 +250,7 @@ bool stopAt(const Room* room) {
   if (put(false)) return true;
   for (const auto& s : kStops) {
     const uint8_t* b = r + s.at;
-    if (b[0] != s.number && (b[0] != s.was || b[1] != (s.right ? 0x78 : 0x74) || b[2] != 0x08)) return false;  // another game
+    if (b[0] != s.number && (b[0] != s.was || b[1] != 0x74 + 2 * s.edge || b[2] != 0x08)) return false;  // another game
   }
   const uint32_t pc = SuperFamicom::cpu.r.pc.d & 0x3FFFFF;
   for (const auto& s : kStops) if (pc >= (uint32_t)s.at - 4 && pc <= (uint32_t)s.at + 4) return false;  // the next picture will do
@@ -239,8 +289,9 @@ void prepare(bool dark, int mode) {
   else if (dark || hurry || !allowed || ++waited > 25) wide = can, waited = 0;
   if (hurry) --hurry;
   // In the dark, already: the place is about to be put where the camera will be.
-  const Room* room = (wide || (dark && allowed)) && !world ? roomOf(map, left, right) : nullptr;
-  if (stopAt(room) && room) left = room->first, right = room->last;
+  Ends ends;
+  const bool room = (wide || (dark && allowed)) && !world && endsOf(map, ends);
+  if (stopAt(room ? &ends : nullptr) && room) left = ends.at[0], right = ends.at[2];
   if (!wide) {
     letOut(0, 256);
     next = Frame{};

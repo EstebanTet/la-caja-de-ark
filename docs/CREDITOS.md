@@ -19,7 +19,7 @@ Se han leído, sin tomar código, las notas de Quintet-Recomp (ucraneo83) y Terr
 
 Los doce marcos de `assets/borders` los generó con Gemini el autor de esta aplicación; aquí se han recortado y limpiado.
 
-Los dibujos de Ark, el pergamino y el título en grande de `assets/ark` los aportó el autor de esta aplicación (los de Ark, hechos con Gemini); aquí se han recortado. Lo mismo la caja de la magia (`magia.webp`), los 83 personajes y monstruos de `assets/drawn` y los 124 objetos de `assets/icons`. La madera la pinta `tools/taller/madera.py`. Ark y el logotipo de Terranigma son de sus dueños.
+Los dibujos de Ark, el pergamino y el título en grande de `assets/ark` los aportó el autor de esta aplicación (los de Ark, hechos con Gemini); aquí se han recortado. Lo mismo la caja de la magia (`cofre.webp`), los 83 personajes y monstruos de `assets/drawn` y los 124 objetos de `assets/icons`. La madera la pinta `tools/taller/madera.py`. Ark y el logotipo de Terranigma son de sus dueños.
 
 El logotipo de Quintet (`quintet.webp`) está redibujado a partir de una imagen que aportó el autor de esta aplicación. Es de su dueño y sale solo para decir quién hizo el juego.
 

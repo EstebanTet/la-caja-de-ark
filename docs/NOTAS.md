@@ -102,6 +102,12 @@ Los pasos de cada personaje siguen siendo los del juego: lo que gana suavidad es
 El juego corre a 1, 2, 1, 2 puntos por imagen, y cuando es todo el lugar lo que se mueve, tiembla. Por eso cada cosa se dibuja en la media de sus dos últimas posiciones (`Light::back`, con lo que anduvo en la imagen anterior: `groundWas`, `wx`, `wy`): sale 1,5 constante a cambio de 10 ms.
 Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire libre suele ser el segundo, y el primero, nubes o burbujas que van a su aire.
 
+## El pack gráfico
+
+Lo redibujado sobre el juego puede ir aparte. `tools/pack.txt` dice qué es; `tools/pack.py <zip>` lo empaqueta y `tools/apk.sh <apk> -Plimpio` hace la aplicación sin ello y con otro icono (`app/src/limpio`).
+La limpia lo carga en «Opciones», «Pack gráfico» (`Pack.kt`): queda en `no_backup/pack`, entero o nada, y solo entra lo que tiene nombre conocido. Si lo que hay en los archivos cambia de forma, sube `Pack.FORMAT` y el número de `pack.py`.
+`RealGameTest.drawingsApart`, con `-Plimpio` y `ARK_PACK=<zip>`, prueba la limpia sin el pack y con él.
+
 ## Pantalla ancha
 
 `app/src/main/cpp/wide/`. Son copias de los archivos de `ppu-fast` de bsnes-hd con los cambios marcados (`//ark_wide`), y `wide.cpp`, que decide. El submódulo no se toca.
@@ -110,7 +116,7 @@ Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire li
 - Lo decide `prepare` en cada imagen: las salas de menos de 342 puntos, el título y las magias que llenan la pantalla van en 4:3. La forma solo cambia a oscuras, salvo tras cargar un estado (`ark_wide_again`).
 - Los textos y marcadores (BG3) siguen en 256 y se centran.
 - Para que los personajes no desaparezcan en los lados se cambian unos números del código, en la copia de la ROM que hay en memoria. Al volver a 4:3 queda como estaba.
-- En 21 salas el límite del juego incluye el vacío de alrededor: `kRooms` dice dónde acaba lo dibujado y `stopAt` pone ese número en las instrucciones que paran la cámara. La memoria del juego no se toca, porque otras cosas leen ahí los límites. Las medidas salen de `tools/taller/vacio.py`.
+- Dónde se para la cámara: `kRooms` dice dónde acaba lo dibujado y `stopAt` pone ese número en las instrucciones que la paran. La memoria del juego no se toca, porque otras cosas leen ahí los límites. Más, en «La cámara y las llamas».
 - El hueco de la pantalla es siempre de 16:9: las escenas de 4:3 van en medio y `BorderView` pinta encima de los lados.
 
 ## Marcos
@@ -288,3 +294,8 @@ No es un vídeo: la consola dibuja cada escena, y la aplicación pone encima la 
 - La moneda son las gemas: la bolsa de `ark_bag.h` lleva una G.
 
 En el museo, lo primero de cada personaje es su dibujo nuevo; sus movimientos son los puntos del juego tal cual, sin suavizar, cada uno con el mismo número entero de puntos de la pantalla.
+
+## La cámara y las llamas (0.29.0)
+
+- `kRooms` (`wide.cpp`) dice dónde acaba de verdad cada sala, en los cuatro lados: 138 sitios. Alrededor puede haber negro o la misma piedra repetida; lo mide `tools/taller/borde4.py` (pinta las salas) y `borde5.py` (quita lo repetido que toca el borde). La memoria del juego no cambia, solo lo que lee su cámara.
+- Las llamas que ocupan dos bloques se pintan enteras (`tools/taller/lugares/llamas.py`). `reloj.py` recoge del propio juego todos los dibujos de lo que se mueve; la lista de antes se dejaba uno de cada llama.

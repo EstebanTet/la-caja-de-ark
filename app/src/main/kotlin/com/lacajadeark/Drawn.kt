@@ -16,8 +16,8 @@ object Drawn {
 
     private fun file(assets: AssetManager, set: Int): String? {
         if (!on) return null
-        OTHERS[set]?.let { return it }
-        if (names.isEmpty()) names = runCatching { assets.list("drawn")!!.toSet() }.getOrDefault(emptySet())
+        OTHERS[set]?.let { own -> return own.takeIf { Pack.has(assets, it) } }
+        if (names.isEmpty()) names = runCatching { Pack.list(assets, "drawn").toSet() }.getOrDefault(emptySet())
         return "$set.webp".takeIf { it in names }?.let { "drawn/$it" }
     }
 
@@ -29,23 +29,29 @@ object Drawn {
 
     /** A thing of the Box, in assets/icons, by its number in the game. */
     fun thing(assets: AssetManager, id: Int): Bitmap? = if (!on) null else runCatching {
-        assets.open("icons/${SAME[id] ?: id}.webp").use(BitmapFactory::decodeStream)?.also { it.setHasMipMap(true) }
+        Pack.open(assets, "icons/${SAME[id] ?: id}.webp").use(BitmapFactory::decodeStream)?.also { it.setHasMipMap(true) }
     }.getOrNull()
 
     private val kept = object : LruCache<String, Bitmap>(16 shl 20) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
+    /** There are others now. */
+    fun forget() {
+        names = emptySet()
+        kept.evictAll()
+    }
+
     /** Null if there is none. [part]: 2 for half as large, 4 for a quarter. Not from the main thread. */
     fun of(assets: AssetManager, sets: IntArray, part: Int = 1): Bitmap? {
         val file = sets.asSequence().mapNotNull { file(assets, it) }.firstOrNull() ?: return null
         return kept["$part$file"] ?: runCatching {
-            assets.open(file).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = part }) }
+            Pack.open(assets, file).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = part }) }
         }.getOrNull()?.also { kept.put("$part$file", it) }
     }
 
     /** Ark going about, for the maps: seen from the front, from the back and from the right, each one standing and his six steps. */
     fun walking(assets: AssetManager): Bitmap? = kept["walking"] ?: runCatching {
-        assets.open("ark/pasos.webp").use(BitmapFactory::decodeStream)
+        Pack.open(assets, "ark/pasos.webp").use(BitmapFactory::decodeStream)
     }.getOrNull()?.also { it.setHasMipMap(true); kept.put("walking", it) }
 }

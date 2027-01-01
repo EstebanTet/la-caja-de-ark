@@ -69,6 +69,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Pack.home = noBackupFilesDir.resolve("pack")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         surface = SurfaceView(this)
         border = BorderView(this)
@@ -118,14 +119,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setPainted(painted)
         Core.setDressed(peopleNew)
         thread {
-            val reel = assets.list("intro").orEmpty().filter { it.endsWith(".webp") }.sorted()
-            if (reel.isNotEmpty()) Core.setReel(assets.open("intro/intro.bin").use { it.readBytes() }, Array(reel.size) { i -> assets.open("intro/${reel[i]}").use { it.readBytes() } })
-            val names = assets.list("mundo").orEmpty().filter { it.endsWith(".webp") }.sorted()
-            if (names.isNotEmpty()) Core.setSheets(assets.open("mundo/lugares.bin").use { it.readBytes() }, Array(names.size) { i -> assets.open("mundo/${names[i]}").use { it.readBytes() } })
-            val his = assets.list("heroe").orEmpty().filter { it.endsWith(".webp") }.sorted()
-            if (his.isNotEmpty()) Core.setHero(assets.open("heroe/ark.bin").use { it.readBytes() }, Array(his.size) { i -> assets.open("heroe/${his[i]}").use { it.readBytes() } })
-            val theirs = assets.list("gente").orEmpty().filter { it.endsWith(".webp") }.sorted()
-            if (theirs.isNotEmpty()) Core.setCrowd(assets.open("gente/gente.bin").use { it.readBytes() }, Array(theirs.size) { i -> assets.open("gente/${theirs[i]}").use { it.readBytes() } })
+            loadDrawings()
         }
         Core.setLetters(letters.size)
         tell()
@@ -149,6 +143,34 @@ class GameActivity : Activity(), PanelView.Actions {
         showStart()
         tellNews()
         lookAtCloud()
+    }
+
+    /** What is painted over the game, if there is any. Not from the main thread. */
+    private fun loadDrawings() {
+        fun some(folder: String, list: String, give: (ByteArray, Array<ByteArray>) -> Unit) {
+            val sheets = Pack.list(assets, folder).filter { it.endsWith(".webp") }
+            fun read(name: String) = Pack.open(assets, "$folder/$name").use { it.readBytes() }
+            if (sheets.isNotEmpty()) give(read(list), Array(sheets.size) { read(sheets[it]) })
+        }
+        some("intro", "intro.bin", Core::setReel)
+        some("mundo", "lugares.bin", Core::setSheets)
+        some("heroe", "ark.bin", Core::setHero)
+        some("gente", "gente.bin", Core::setCrowd)
+    }
+
+    private fun bringPack(from: Uri) {
+        menu.say(Texts(Say.LOOKING))
+        inBackground({
+            (runCatching { contentResolver.openInputStream(from)?.use(Pack::take) }.getOrNull() == true).also { if (it) loadDrawings() }
+        }) { ok ->
+            if (ok) {
+                Drawn.forget()
+                drawings.clear()
+                take(language)
+                menu.update()
+            }
+            menu.say(Texts(if (ok) Say.PACK_DONE else Say.PACK_BAD))
+        }
     }
 
     /** The place of the picture, as big as the screen allows: 16:9 or 4:3. */
@@ -225,7 +247,7 @@ class GameActivity : Activity(), PanelView.Actions {
             it.timber = drawing("madera.webp")
             it.vellum = drawing("pergamino.webp")
             it.board()?.let(Core::setBoard)
-            it.casket = drawing("magia.webp")
+            it.casket = drawing("cofre.webp")
             it.fittings = { name -> drawing("caja/$name.webp") }
             it.things = { id -> Drawn.thing(assets, id) }
             it.runner = drawing("anda.webp")
@@ -246,7 +268,7 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private val drawings = HashMap<String, Bitmap?>()
-    private fun drawing(name: String) = drawings.getOrPut(name) { runCatching { assets.open("ark/$name").use(BitmapFactory::decodeStream) }.getOrNull() }
+    private fun drawing(name: String) = drawings.getOrPut(name) { runCatching { Pack.open(assets, "ark/$name").use(BitmapFactory::decodeStream) }.getOrNull() }
 
     private fun pickGame() = ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_GAME)
 
@@ -821,11 +843,15 @@ class GameActivity : Activity(), PanelView.Actions {
         get() = prefs.getBoolean("fast_sound", true)
         set(value) = prefs.edit().putBoolean("fast_sound", value).apply()
 
+    private fun kept(key: String): Lettering {
+        val there = Lettering.here(assets)
+        return there.firstOrNull { it.name == prefs.getString(key, Lettering.KRISTA.name) } ?: Lettering.GRENZE
+    }
     private var lettering: Lettering
-        get() = if (untouched) Lettering.AS_MADE else Lettering.entries.firstOrNull { it.name == prefs.getString("lettering", null) } ?: Lettering.KRISTA
+        get() = if (untouched) Lettering.AS_MADE else kept("lettering")
         set(value) = prefs.edit().putString("lettering", value.name).apply()
     private var ownLettering: Lettering
-        get() = if (untouched) Lettering.AS_MADE else Lettering.entries.firstOrNull { it.name == prefs.getString("ownLettering", null) } ?: Lettering.KRISTA
+        get() = if (untouched) Lettering.AS_MADE else kept("ownLettering")
         set(value) = prefs.edit().putString("ownLettering", value.name).apply()
     private var windowColor: WindowColor
         get() = if (untouched) WindowColor.AS_MADE else WindowColor.entries.firstOrNull { it.name == prefs.getString("window", null) } ?: WindowColor.AS_MADE
@@ -869,6 +895,9 @@ class GameActivity : Activity(), PanelView.Actions {
                     add(MenuView.Row(Texts(Say.ADD_VERSION)) { pickGame() })
                 }
             }
+            if (!playing && Pack.apart(assets)) add(MenuView.Row(Texts(Say.PACK), Texts(if (Pack.here()) Say.PACK_ON else Say.PACK_LOAD)) {
+                if (Pack.here()) menu.say(Texts(Say.PACK_ON)) else ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), PACK)
+            })
             add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
                 padWhen = next(PadWhen.entries, padWhen, it)
                 padAwake = !hasPad()
@@ -890,17 +919,18 @@ class GameActivity : Activity(), PanelView.Actions {
                 filter == Filter.LIGHT -> Texts(Say.PIC_DARK)
                 else -> "${Texts(filter.title)} (${Texts(Say.SIMPLER)})"
             }, change = { applyFilter(next(filters, filter, it)) }))
-            if (!untouched) add(MenuView.Row(Texts(Say.STYLE), Texts(if (Drawn.on) Say.STYLE_NEW else Say.STYLE_OLD), change = {
+            val again = !Pack.apart(assets) || Pack.here()
+            if (!untouched && again) add(MenuView.Row(Texts(Say.STYLE), Texts(if (Drawn.on) Say.STYLE_NEW else Say.STYLE_OLD), change = {
                 Drawn.on = !Drawn.on
                 prefs.edit().putBoolean("remastered", Drawn.on).apply()
                 art?.restyle()
                 for (v in listOf(pad, border, over, panel?.view)) v?.invalidate()
             }))
-            if (filter.own) add(MenuView.Row(Texts(Say.GROUNDS), Texts(if (painted) Say.GROUNDS_NEW else Say.GROUNDS_OLD), change = {
+            if (filter.own && again) add(MenuView.Row(Texts(Say.GROUNDS), Texts(if (painted) Say.GROUNDS_NEW else Say.GROUNDS_OLD), change = {
                 painted = !painted
                 Core.setPainted(painted)
             }))
-            if (filter.own) add(MenuView.Row(Texts(Say.FIGURES), Texts(if (peopleNew) Say.FIGURES_NEW else Say.FIGURES_OLD), change = {
+            if (filter.own && again) add(MenuView.Row(Texts(Say.FIGURES), Texts(if (peopleNew) Say.FIGURES_NEW else Say.FIGURES_OLD), change = {
                 peopleNew = !peopleNew
                 Core.setDressed(peopleNew)
             }))
@@ -1013,11 +1043,11 @@ class GameActivity : Activity(), PanelView.Actions {
         menu.open(MenuView.Page(Texts(Say.TALKS)) {
             listOfNotNull(
                 if (filter.own) row(Say.TYPE, lettering.title) {
-                    lettering = next(Lettering.entries, lettering, it)
+                    lettering = next(Lettering.here(assets), lettering, it)
                     dress()
                 } else null,
                 MenuView.Row(Texts(Say.TYPE_HERE), ownLettering.title, picture = ::sample, change = {
-                    ownLettering = next(Lettering.entries, ownLettering, it)
+                    ownLettering = next(Lettering.here(assets), ownLettering, it)
                     writeAs()
                 }),
                 if (filter.own) row(Say.LETTERS, Texts(letters.title)) {
@@ -1343,6 +1373,7 @@ class GameActivity : Activity(), PanelView.Actions {
             PICK_GAME -> bring(data.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data))
             EXPORT -> data.data?.let(::export)
             IMPORT -> data.data?.let(::import)
+            PACK -> data.data?.let(::bringPack)
             CLOUD_FILE -> data.data?.let { file ->
                 syncNow { done ->
                     Cloud.use(this, file) { answer ->
@@ -1816,6 +1847,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val IMPORT = 3
         const val ALLOW = 4
         const val CLOUD_FILE = 5
+        const val PACK = 12
         const val MOST_SPEED = 3
         const val IN_OLD_BOX = 4
         const val IN_VAIN = 8

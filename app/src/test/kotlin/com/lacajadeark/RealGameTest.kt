@@ -50,7 +50,7 @@ class RealGameTest {
         title = drawing("titulo.webp")
         studio = drawing("quintet.webp")
         vellum = drawing("pergamino.webp")
-        casket = drawing("magia.webp")
+        casket = drawing("cofre.webp")
         fittings = { drawing("caja/$it.webp") }
         timber = drawing("madera.webp")
     }
@@ -485,6 +485,45 @@ class RealGameTest {
         until("on") { Core.state() == 1 }
         until("in English") { State.of(Core.text()).let { Core.text().isNotEmpty() && it.language == "en" } }
         assertTrue(Core.reset())
+        Core.stop()
+    }
+
+    /** The app without the drawings (-Plimpio), and once the player has brought them: ARK_PACK is the zip. */
+    @Test
+    @Config(sdk = [34], qualifiers = "es-w960dp-h540dp-land-xhdpi")
+    fun drawingsApart() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val zip = System.getenv("ARK_PACK")?.let(::File)
+        assumeTrue(real != null && zip != null && Pack.apart(app.assets))
+        Updates.setAuto(app, false)
+        Files(app.filesDir, app.noBackupFilesDir.resolve("roms")).let { f -> assertNotNull(File(real, "es.sfc").inputStream().use { f.take(it, Core::look) }) }
+        val control = Robolectric.buildActivity(GameActivity::class.java).setup()
+        val game = control.get()
+        fun settle() = repeat(60) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
+        fun shot(name: String) {
+            settle()
+            val root = game.window.decorView
+            save(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }, name)
+        }
+        fun call(name: String, vararg with: Pair<Class<*>, Any>) =
+            GameActivity::class.java.getDeclaredMethod(name, *with.map { it.first }.toTypedArray()).apply { isAccessible = true }.invoke(game, *with.map { it.second }.toTypedArray())
+        assertFalse(Pack.has(app.assets, "icons/1.webp") || Pack.has(app.assets, "ark/titulo.webp"))
+        assertEquals(listOf(Lettering.AS_MADE, Lettering.GRENZE), Lettering.here(app.assets).take(2))
+        shot("limpio-inicio.png")
+        call("listOptions")
+        shot("limpio-imagen.png")
+        val uri = android.net.Uri.parse("content://pack/zip")
+        shadowOf(app.contentResolver).registerInputStream(uri, zip!!.inputStream())
+        call("bringPack", android.net.Uri::class.java to uri)
+        until("the pack") { shadowOf(Looper.getMainLooper()).idle(); Pack.here() }
+        shot("pack-imagen.png")
+        game.onKeyDown(android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BUTTON_B))
+        shot("pack-inicio.png")
+        assertNotNull(Drawn.thing(app.assets, 1))
+        assertNotNull(Drawn.walking(app.assets))
+        assertEquals(Lettering.KRISTA, Lettering.here(app.assets)[1])
+        java.util.zip.ZipFile(zip).use { z -> for (e in z.entries()) assertTrue(e.name, e.name.endsWith(".txt") || Pack.open(app.assets, e.name).use { it.readBytes() }.contentEquals(z.getInputStream(e).readBytes())) }
+        control.pause().stop().destroy()
         Core.stop()
     }
 }
