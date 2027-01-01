@@ -54,6 +54,8 @@
 #include "ark_type.h"
 #include "ark_caption.h"
 #include "ark_badge.h"
+#include "ark_spark.h"
+#include "ark_price.h"
 #include "ark_reel.h"
 #include "ark_count.h"
 #include "ark_quill.h"
@@ -68,6 +70,8 @@
 #include "light/crowd.h"
 #include "light/guise.h"
 #include "light/painter.h"
+#include "light/carried.h"
+#include "light/things.h"
 #endif
 #endif
 
@@ -838,7 +842,7 @@ std::shared_ptr<const ark_light::Dress> g_dress;  // the last place put on the p
 ark_light::Painter g_painter([](const std::vector<uint8_t>& file) {
   int w = 0, h = 0;
   auto out = openPicture(file, w, h, true);
-  if (w != (int)ark_light::Painter::kFrom || h != w) out.clear();
+  if (h != w) out.clear();  // the box is larger than the others
   return out;
 });  // the places painted again
 std::atomic<bool> g_painted{true};
@@ -932,12 +936,14 @@ struct Village {
   std::vector<uint8_t> list;  // from here to [now], once
   std::vector<std::shared_ptr<const std::vector<uint32_t>>> sheets;
   ark_light::Crowd now;
+  ark_light::Things things;                      // those of the box have the last sheet
   std::unique_ptr<ark::Actors> actors;           // while there is something to learn
   bool there = false;
 
   void cartridge(const ark::Rom& rom) {
     now.forget();
     if (!there || !rom.ok()) return;
+    things.learn(rom, *sheets.back());
     actors = std::make_unique<ark::Actors>(rom);
   }
   void service(const ark::Rom& rom) {
@@ -968,6 +974,8 @@ int findOthers(const ark_wide::Sprite* sprites, const uint16_t* video, const uin
   return g_village.now.find(sprites, video, cgram, base, base2, first, from, to, columns, out, most);
 }
 
+int whichThing(const uint8_t* which, const uint32_t* colors, float* bright) { return g_village.things.of(which, colors, bright); }
+
 /// Those who are not in the picture, the ones behind first.
 std::vector<int> apart() {
   std::vector<int> all;
@@ -993,13 +1001,21 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   const ark::Game g(g_rom, dsnes_wram());
   ark_light::Moment m;
   m.times = (int)times;
-  const int now = g.playing() ? g.map() : -1;
+  const bool box = g.playing() && g.word(0x97C) & 0x8000;
+  const int now = box ? ark_light::Redrawn::kBox : g.playing() ? g.map() : -1;
   m.cut = now != place || g_cut.exchange(false);
   place = now;
   m.flat = now < 0;
   if (m.flat) return m;
   m.scrollX = (int16_t)g.word(0x81E) - (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : (int)side);
   m.scrollY = (int16_t)g.word(0x822);
+  if (box) {  // four torches in each of its rooms
+    static constexpr int kTorch[4][2] = {{35, 30}, {19, 62}, {219, 30}, {235, 62}};
+    const int room[2] = {(int)m.scrollX & ~255, (int)m.scrollY & ~255};
+    for (const auto& t : kTorch) m.glows.push_back({(int16_t)(room[0] + t[0] - (int)m.scrollX), (int16_t)(room[1] + t[1] - (int)m.scrollY), ark_light::Glow::kFlame});
+    m.heroX = m.heroY = -1;
+    return m;
+  }
   if (g.world()) return m;
   static ark::Lamps lamps;
   const int over = m.scrollX - (int16_t)g.word(0x81E), left[2] = {(int)m.scrollX, (int16_t)g.word(0x820) + over}, top[2] = {(int)m.scrollY, (int16_t)g.word(0x824)};
@@ -1237,6 +1253,15 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       }
       if (said.on && tags) m.words = words(line / times, side / times + (g_wideSeen ? ark_wide::kSide : 0));
       else if (said.on) putBack(picture.data(), line, side, times);
+      const int inside = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
+      if (const auto& t = ark_wide::things; t.layer >= 0 && tags && times == 1) {
+        for (int i = 0; i < t.count; ++i) {
+          if (auto g = ark_light::Things::guise(t.all[i].id, Village::kBefore + (int)g_village.sheets.size() - 1, t.all[i].x + inside, t.all[i].y, t.all[i].bright, (int)line, 224)) m.guises.push_back(g);
+        }
+      }
+      if (const auto& c = ark_wide::carried; c.on && c.thing && tags && times == 1) {
+        if (auto g = ark_light::Things::guise(c.thing, Village::kBefore + (int)g_village.sheets.size() - 1, (int)c.x + inside, (int)c.y, c.bright * c.lit, (int)line, 224)) m.guises.push_back(g);
+      }
       if (hidden) {
         for (const int i : apart()) {
           const auto& h = ark_wide::heroes[i];
@@ -1302,6 +1327,27 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         caption.draw(m.hits, ark_wide::caption, game.cutPlace(), game.place(), (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
         caption.flying(m.hits, ark_wide::loose, (int)(side / times) + (g_wideSeen ? ark_wide::kSide : 0), g_rom, g_type, g_face);
       }
+      if (const auto& l = ark_wide::spark; l.on && tags) {
+        static std::shared_ptr<const ark_light::Over> light;
+        static float bright = -1;
+        if (!light || bright != l.bright) light = ark::spark(l.bright), bright = l.bright;
+        ark_light::Hit one;
+        one.ten = light, one.many = 1, one.left = one.top = ark::kSparkHalf;
+        one.x = l.x + (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0), one.y = l.y;
+        one.vx = l.vx, one.vy = l.vy, one.wx = l.wx, one.wy = l.wy;
+        m.hits.push_back(one);
+      }
+      if (const auto& s = ark_wide::price; s.count && tags) {
+        static std::shared_ptr<const ark_light::Over> signs;
+        static float bright = -1;
+        if (!signs || bright != s.bright) signs = ark::priceSigns(bright = s.bright);
+        for (int i = 0; i < s.count; ++i) {
+          ark_light::Hit one;
+          one.ten = signs, one.what = s.all[i].what, one.many = 3;
+          one.x = (float)(s.all[i].x + inside), one.y = (float)s.all[i].y - (one.what == ark_wide::Price::kCoin ? 3 : 0);  // level with the numbers
+          m.hits.push_back(one);
+        }
+      }
       if (ark_wide::marks.on && tags) {
         static ark::Count count;
         static std::shared_ptr<const ark::Count::Seen> last;
@@ -1319,7 +1365,9 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       }
       if (ark_wide::veil.on && tags && times == 1 && !m.flat) m.haze = haze(picture.data(), line, height, side);
       if (g_painted && tags && times == 1 && !m.flat) {
-        const auto place = g_painter.living(g_painter.at(ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram()), dsnes_vram(), dsnes_cgram(), dsnes_wram());
+        const bool box = ark::Game(g_rom, dsnes_wram()).word(0x97C) & 0x8000;
+        const auto still = g_painter.at(box ? ark_light::Redrawn::kBox : ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram());
+        const auto place = box ? still : g_painter.living(still, dsnes_vram(), dsnes_cgram(), dsnes_wram());
         // While the camera moves, the picture is of where it was. The console begins at its second line.
         static ark_light::Redrawn::From before{0, 0};
         const ark_light::Redrawn::From now{(int16_t)ark::Game(g_rom, dsnes_wram()).word(0x81E), (int)m.scrollY + 1};
@@ -1329,6 +1377,35 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         before = now;
         m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, from, g_dress.get());
         g_dress = m.dress;
+        static uint64_t tried = 0, drawn = 0;  // its number, and the sheet it was looked for in
+        static int in = 0;
+        static std::shared_ptr<const ark_light::Over> mine, lit;
+        static float bright = 1;
+        auto& c = ark_wide::carried;
+        if (c.on && !c.thing && place && place->sheet && c.is != drawn && (tried != c.is || in != place->sheet)) {
+          tried = c.is, in = place->sheet;
+          const auto sheet = g_painter.sheet(place->sheet);
+          if (auto o = sheet ? ark_light::carried(c.points, *place, *sheet) : nullptr) mine = lit = o, bright = 1, drawn = c.is;
+        }
+        c.known = drawn;
+        if (c.on && !c.thing && drawn && c.is == drawn) {
+          if (c.bright != bright) {
+            auto o = std::make_shared<ark_light::Over>(*mine);
+            for (auto& v : o->points) {
+              const uint32_t was = v;
+              v &= 0xFF000000;
+              for (int k = 0; k < 3; ++k) v |= (uint32_t)((was >> 8 * k & 255) * c.bright) << 8 * k;
+            }
+            lit = o, bright = c.bright;
+          }
+          ark_light::Hit one;
+          one.ten = lit, one.many = 1, one.left = one.top = ark_light::kCarriedEdge;
+          one.x = c.x + (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0), one.y = c.y;
+          one.vx = c.vx, one.vy = c.vy, one.wx = c.wx, one.wy = c.wy;
+          m.hits.push_back(one);
+        }
+      } else {
+        ark_wide::carried.known = 0;
       }
       dsnes_shader::tell(m);
       dsnes_shader::submit(picture.data(), line, height, line);
@@ -1656,6 +1733,7 @@ void emuThread(std::string romPath) {
     g_village.service(g_rom);
     g_cinema.service();
     ark_wide::films(g_cinema.there && g_painted && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() ? readsTitle : nullptr);
+    ark_wide::isThing = g_painted && g_village.things.count() && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() ? whichThing : nullptr;
     ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::veils(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::counts(g_face && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());

@@ -94,6 +94,10 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       x += 8;
       continue;
     }
+    if(ground && ark_wide::things.layer == (source == Source::BG2) && ark_wide::things.cell[(voffset >> 3 & 31) << 5 | (hoffset >> 3 & 31)]) {  //ark_wide
+      x += 8;
+      continue;
+    }
     uint32_t* apart = nullptr;  //ark_wide: the window with what somebody says goes to its own picture
     if(said) {
       const int c = (int)(hoffset >> 3 & 31) - said->column, r = (int)(voffset >> 3 & 31) - said->row;

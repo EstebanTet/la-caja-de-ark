@@ -5,6 +5,9 @@
 #include "../light/crowd.h"
 #include "../light/figures.h"
 #include "../light/living.h"
+#include "../light/carried.h"
+#include "../light/things.h"
+#include "../ark_price.h"
 #include "../ark_balance.h"
 #include "ark_tell.h"
 #include "ark_type.h"
@@ -749,6 +752,71 @@ void reeling() {
   if (reel.make(f, picture.data(), 342, 43)) bad("nothing");
 }
 
+// The rooms of the box: its things, known by their drawing, as they are and half in the dark; what is lifted; and the signs of a price.
+static void boxes(const char* path) {
+  std::ifstream in(path, std::ios::binary);
+  const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+  const ark::Rom rom(bytes.data(), bytes.size());
+  const auto bad = [](const char* what) { std::printf("box: %s\n", what), std::exit(1); };
+  ark_light::Things t;
+  std::vector<uint32_t> sheet(2048 * 2048);
+  for (int id = 1; id < 200; ++id) if (id != 0x40) for (int i = 0; i < 64 * 64; ++i) sheet[(size_t)(id / 16 * 72 + 4 + i / 64) * 2048 + id % 16 * 72 + 4 + i % 64] = 0xFF808080u;
+  t.learn(rom, sheet);
+  const int ids[] = {0x10, 0x30, 0x80, 0x8C, 0xA4, 0x40};
+  for (const int id : ids) {
+    uint8_t which[256];
+    uint32_t its[16], dark[16];
+    rom.icon(id, which, its);
+    for (int i = 0; i < 16; ++i) dark[i] = (its[i] >> 1 & 0x7F7F7F) | 0xFF000000u;
+    float lit = 0, half = 0;
+    const int as = t.of(which, its, &lit), low = t.of(which, dark, &half);
+    if (id == 0x40 ? as == id : rom.icon(id).rgba != rom.icon(as).rgba || as != low || std::abs(lit - 1) > .02f || std::abs(half - .5f) > .05f) std::printf("%x is %x, %f %f\n", id, as, lit, half), bad("a thing is not known");
+  }
+  uint8_t none[256] = {};
+  uint32_t black[16] = {};
+  float lit = 0;
+  if (t.of(none, black, &lit)) bad("nothing is taken for something");
+  const auto g = ark_light::Things::guise(0x10, 4, -3, 220, .5f, 342, 224);
+  if (!g || !g->thing || g->columns != 13 || g->rows != 4 || g->x != -12 || ark_light::Things::guise(0x10, 4, 342, 0, 1, 342, 224)) bad("a thing at the edge");
+
+  const auto p = ark_light::Redrawn::box(rom);
+  if (p->w != 32 || p->blocks.size() != 1024 || !p->bare || p->looks[0].was == p->looks[1].was) bad("there is no room");
+
+  // What is lifted is a thing of the place: one painted over an even floor, and the console keeps it a point to the right.
+  ark_light::Redrawn::Place place;
+  place.w = place.h = 4;
+  place.looks[0].was.assign(64 * 64, 0xFF306030u);
+  std::vector<uint32_t> sprite(256), painted(2048 * 2048, 0xFF306030u);
+  for (int y = 0; y < 16; ++y) for (int x = 0; x < 16; ++x) if ((x - 8) * (x - 8) + (y - 8) * (y - 8) < 40) {
+    const uint32_t c = 0xFF000000u | (uint32_t)(120 + 7 * x) | (uint32_t)(90 + (x * y * 5) % 90) << 8 | (uint32_t)(60 + 8 * y) << 16;
+    sprite[y * 16 + x] = c, place.looks[0].was[(size_t)(32 + y) * 64 + 16 + x] = c;
+    for (int i = 0; i < 16; ++i) painted[(size_t)((32 + y) * 4 + i / 4) * 2048 + (16 + x) * 4 + i % 4] = c;
+  }
+  for (int i = 0; i < 16; ++i) place.blocks.push_back(i), place.looks[0].cells.push_back((uint16_t)(i / 4 * 32 + i % 4));
+  place.looks[1] = place.looks[0];
+  const auto jar = ark_light::carried(sprite.data(), place, painted);
+  if (!jar || jar->points.size() != (size_t)jar->w * jar->h * 16) bad("what is lifted is not found");
+  const auto middle = jar->points[(size_t)(jar->h * 2) * jar->w * 4 + jar->w * 2];
+  if (middle >> 24 < 250 || jar->points[0] >> 24) bad("what is lifted is not cut out");
+  for (uint32_t& c : sprite) if (c) c ^= 0x5A3C71;
+  if (ark_light::carried(sprite.data(), place, painted)) bad("what is not of the place is found");
+
+  const auto signs = ark::priceSigns(1);
+  for (int n = 0; n < 3; ++n) if (signs->points[(size_t)(32 + (n == 1 ? 5 : 0)) * 192 + n * 64 + 32] >> 24 < 200 || signs->points[(size_t)n * 64] >> 24) bad("the signs of a price");
+}
+
+// What was given up while it could not be had is taken again when all goes well, and later each time.
+static void again() {
+  ark_light::Pace p;
+  double now = 0;
+  const auto goes = [&](int seconds, int of, int expected) {
+    int got = 0;
+    for (int i = 0; i < seconds * 50; ++i) if (const int g = p.given(now += 20, of && i % of == 0)) got = g;
+    if ((got > 0) - (got < 0) != expected) std::printf("pace: %d and not %d\n", got, expected), std::exit(1);
+  };
+  goes(15, 3, 1), goes(25, 0, -1), goes(15, 3, 1), goes(40, 0, 0), goes(40, 0, -1);
+}
+
 int main(int n, char** a) {
   reeling();
   pace();
@@ -757,7 +825,8 @@ int main(int n, char** a) {
   easing();
   unpacking();
   unknown();
+  again();
   nothingPlayed();
-  for (int i = 1; i < n; ++i) real(a[i]), naming(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), living(a[i]), finding(a[i]), crowding(a[i]);
+  for (int i = 1; i < n; ++i) real(a[i]), naming(a[i]), mending(a[i]), dressing(a[i]), telling(a[i]), repainting(a[i]), living(a[i]), finding(a[i]), crowding(a[i]), boxes(a[i]);
   std::puts("ok");
 }

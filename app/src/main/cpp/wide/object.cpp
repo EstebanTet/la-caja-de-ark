@@ -21,7 +21,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   for(uint n : range(128)) {
     ObjectItem item{true, uint8_t(self.first + n & 127)};
     const auto& object = ppu.objects[item.index];
-    if(ark_wide::hits.sprite[item.index] || ark_wide::caption.sprite[item.index] || ark_wide::falls.sprite[item.index] || ark_wide::heading.sprite[item.index] || ark_wide::film.sprite[item.index] || ark_wide::loose.sprite[item.index]) continue;  //ark_wide
+    if(ark_wide::hits.sprite[item.index] || ark_wide::caption.sprite[item.index] || ark_wide::falls.sprite[item.index] || ark_wide::heading.sprite[item.index] || ark_wide::film.sprite[item.index] || ark_wide::loose.sprite[item.index] || ark_wide::spark.sprite[item.index] || ark_wide::carried.sprite[item.index] || ark_wide::price.sprite[item.index]) continue;  //ark_wide
 
     if(object.size == 0) {
       static const uint widths[]  = { 8,  8,  8, 16, 16, 32, 16, 16};

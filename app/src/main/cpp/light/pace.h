@@ -10,7 +10,9 @@ namespace ark_light {
 class Pace {
  public:
   /// A picture comes at [now] (milliseconds); [lost]: the one before was not drawn. When something has to give, how many are
-  /// lost in a hundred; 0 when all is well.
+  /// lost in a hundred; 0 when all is well. And kBack when what was given first can be taken again: what is lost while the
+  /// drawings are being read, at the beginning, says nothing of how the rest will go.
+  static constexpr int kBack = -1;
   int given(double now, bool lost) {
     const double gap = now - came_;
     came_ = now;
@@ -21,8 +23,15 @@ class Pace {
     const bool bad = all_ > 100 && lost_ * 5 > all_;
     start(now);
     bad_ = bad ? bad_ + 1 : 0;
+    good_ = share_ <= 2 ? good_ + 1 : 0;
+    if (given_ == 1 && good_ >= patience_) {
+      given_ = good_ = 0;
+      patience_ = std::min(patience_ * 4, 1 << 20);  // if it goes wrong again, it takes longer each time
+      return kBack;
+    }
     if (bad_ < 2) return 0;
-    bad_ = 0;
+    bad_ = good_ = 0;
+    ++given_;
     return share_;
   }
 
@@ -35,7 +44,7 @@ class Pace {
   void start(double now) { since_ = now, all_ = lost_ = 0; }
 
   double came_ = -1e9, since_ = 0;
-  int all_ = 0, lost_ = 0, bad_ = 0, share_ = -1;
+  int all_ = 0, lost_ = 0, bad_ = 0, share_ = -1, given_ = 0, good_ = 0, patience_ = 3;  // spans
 };
 
 /// When each picture is to begin to be seen. The console gives them now a little before and now a little after: they are
@@ -84,7 +93,8 @@ class Beats {
     const bool bad = all_ > 20 && missed_ * 12 > all_;
     since_ = at, all_ = missed_ = 0;
     bad_ = bad ? bad_ + 1 : 0;
-    if (bad_ >= 2 && each_ == 1 && period_ < 12) each_ = 2, bad_ = 0;
+    if (bad_ >= 2 && each_ == 1 && period_ < 12) each_ = 2, bad_ = 0, good_ = 0;
+    else if (each_ == 2 && (good_ = bad ? 0 : good_ + 1) >= patience_) each_ = 1, patience_ = std::min(patience_ * 4, 1 << 20);  // as in Pace
     return true;
   }
   double period() const { return period_; }
@@ -92,7 +102,7 @@ class Beats {
 
  private:
   double last_ = -1e9, drawn_ = -1e9, since_ = 0, period_ = 17;
-  int each_ = 1, all_ = 0, missed_ = 0, bad_ = 0;
+  int each_ = 1, all_ = 0, missed_ = 0, bad_ = 0, good_ = 0, patience_ = 15;  // seconds
 };
 
 }  // namespace ark_light

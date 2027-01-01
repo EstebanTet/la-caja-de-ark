@@ -22,11 +22,13 @@ class Painter {
   explicit Painter(Open open) : open_(open) {}
   ~Painter() { close(); }
 
-  /// [index]: see Redrawn::read. Each file has 16 x 16 blocks.
+  /// [index]: see Redrawn::read. Each file has 16 x 16 blocks; the one after the last of them, if there is, the rooms of the box.
   void sheets(const std::vector<uint32_t>& index, std::vector<std::vector<uint8_t>> files) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!all_.empty()) return;  // they are always the same
     files_ = std::move(files);
+    const size_t many = index.empty() ? 0 : (index[0] + kEach - 1) / kEach;
+    if (files_.size() > many) box_ = files_.back(), files_.resize(many);
     all_.read(index);
   }
 
@@ -36,7 +38,7 @@ class Painter {
     rom_.assign(data, data + n);
   }
 
-  /// Emulation thread. The place that is seen, once it is ready; [ram]: for what has happened in the story.
+  /// Emulation thread. The place that is seen (or Redrawn::kBox), once it is ready; [ram]: for what has happened in the story.
   std::shared_ptr<const Redrawn::Place> at(int map, bool again, const uint8_t* ram) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (all_.empty() || rom_.empty()) return nullptr;
@@ -77,6 +79,7 @@ class Painter {
 
  private:
   static constexpr int kFlags = 0x200;
+  static constexpr size_t kWide = Redrawn::kSide * kBlock, kEach = Redrawn::kFile * Redrawn::kFile;
 
   void work() {
     const ark::Rom rom(rom_.data(), rom_.size());
@@ -88,8 +91,16 @@ class Painter {
       const int map = asked_;
       std::vector<uint8_t> f(flags_, flags_ + kFlags);
       lock.unlock();
-      auto place = std::make_shared<Redrawn::Place>(*all_.place(rom, map, [&](int n) { return n / 8 < kFlags && f[n / 8] >> (n & 7) & 1; }));
-      const auto points = place->any() ? gather(place->blocks) : nullptr;
+      std::shared_ptr<Redrawn::Place> place;
+      Points points;
+      if (map == Redrawn::kBox) {
+        auto all = box_.empty() ? std::vector<uint32_t>() : open_(box_);
+        place = all.size() == kWide * kWide ? Redrawn::box(rom) : std::make_shared<Redrawn::Place>();
+        if (place->any()) points = std::make_shared<const std::vector<uint32_t>>(std::move(all));
+      } else {
+        place = std::make_shared<Redrawn::Place>(*all_.place(rom, map, [&](int n) { return n / 8 < kFlags && f[n / 8] >> (n & 7) & 1; }));
+        if (place->any()) points = gather(place->blocks);
+      }
       lock.lock();
       if (waiting_ || stop_) continue;  // it is another place already
       if (points) place->sheet = ++last_, sheet_ = last_, points_ = points;
@@ -99,7 +110,6 @@ class Painter {
 
   // The blocks of a place, each from its file. It is four hundredths of a second for each one, so several at a time.
   Points gather(const std::vector<uint32_t>& blocks) const {
-    constexpr size_t kWide = Redrawn::kSide * kBlock, kEach = Redrawn::kFile * Redrawn::kFile;
     std::map<size_t, std::vector<size_t>> of;
     for (size_t i = 0; i < blocks.size(); ++i) if (blocks[i] / kEach < files_.size()) of[blocks[i] / kEach].push_back(i);
     const std::vector<std::pair<size_t, std::vector<size_t>>> files(of.begin(), of.end());
@@ -128,6 +138,7 @@ class Painter {
   Redrawn all_;
   Living living_;
   std::vector<std::vector<uint8_t>> files_;
+  std::vector<uint8_t> box_;
   std::vector<uint8_t> rom_;
   Points points_;
   int sheet_ = 0, last_ = 0;

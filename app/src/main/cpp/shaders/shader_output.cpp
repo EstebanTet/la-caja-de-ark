@@ -364,6 +364,11 @@ class Renderer {
   /* Pictures are being lost, and the game must go smoothly before anything else: one thing less to draw. */
   void ease(int lost) {
     if (!own_) return;
+    if (lost == ark_light::Pace::kBack) {
+      LOGE("no more pictures lost: smooth again");
+      calm_ = false;
+      return;
+    }
     LOGE("%d%% of the pictures lost: simpler from now on", lost);
     if (g_smooth && !calm_) {
       calm_ = true;
@@ -735,6 +740,7 @@ class Output {
           preset = g_preset;
           presetChanged = true;
           forceChain_ = false;
+          pace_ = {};
         }
         std::swap(ease, ease_);
         if (fresh_) {

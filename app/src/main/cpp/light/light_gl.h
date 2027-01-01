@@ -55,6 +55,7 @@ class Light {
       withHim_.assign(picture, picture + (size_t)w * h);
       for (const auto& one : m.guises) {
         const Guise& g = *one;
+        if (g.thing) continue;
         for (int y = 0; y < g.rows; ++y) {
           for (int x = 0; x < g.columns; ++x) {
             uint32_t& p = withHim_[(size_t)(g.top + y) * w + g.left + x];
@@ -831,7 +832,7 @@ class Light {
   Target saidSource_, saidTwice_[2], saidLayer_[2], saidDrawn_, saidOver_;
   Target source_, twice_[2], layer_[2], drawn_, before_, between_, flow_, mask_, shade_, shadeB_, pools_, glow_[4], glowNear_, glowNearB_, glowWide_, glowWideB_;
   Target dressed_, cells_, more_, haze_, sheet_, marks_[4], hits_[2];
-  static constexpr int kGuises = 12, kDressers = 24;  // sheets, and who can be seen at once
+  static constexpr int kGuises = 12, kDressers = 64;  // sheets, and who can be seen at once
   Target guise_[kGuises], seen_[kDressers], how_[kDressers];
   std::shared_ptr<const Over> hitsAre_[2];
   int hitsNext_ = 0;

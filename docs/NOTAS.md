@@ -42,7 +42,9 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - Qué es una luz lo dice la forma del dibujo, no el color: `ark_lamps.inc` guarda la huella de los bloques de 16×16 que son llamas, lámparas, cosas que brillan solas y ventanas. Lo hace `tools/taller/lamparas.cpp` con la lista `lamparas.txt`, y vale igual para las dos ROM. En cada imagen `Lamps::near` busca los que se ven, y solo ellos tienen halo.
 - La luz de cada lámpara en el suelo y las sombras que echa se calculan en pequeño (`kPools`); las ventanas se proyectan en el suelo de día.
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
-- `Pace` (`light/pace.h`) quita cosas (los pasos intermedios, luego la luz) solo si se pierde más de una imagen de cada cinco durante diez segundos. Medir lo que tarda una no vale: una GPU que va sobrada baja su reloj y tarda más.
+- `Pace` (`light/pace.h`) quita cosas (los pasos intermedios, luego la luz) solo si se pierde más de una imagen de cada cinco durante diez segundos. Medir lo que tarda una no vale: una GPU que va sobrada baja su reloj y tarda más. Los pasos intermedios vuelven tras quince segundos sin pérdidas (y si se repite, cada vez más tarde): lo que se pierde al arrancar, leyendo láminas, no dice nada del resto.
+- **Las salas de la Caja** (`0x97C & 0x8000`; el mapa de `0x47E` sigue siendo el de fuera): `mundo/caja.webp`, las cuatro en 2048 x 2048, es un lugar más, `Redrawn::kBox`. Las cosas son fondo, cuatro cuadros seguidos: `shelves()` las quita si `light/things.h` las conoce, por el dibujo y sus colores (el mercader oscurece lo que no se puede pagar), y se ponen con las de `gente/objetos.webp`, la última lámina.
+- **El mostrador del mercader**: lo que vende va en el mismo cuadro (`0x6A`) que lo que Ark levanta; `sell()` da el por, el igual y la moneda, y `ark_price.h` los dibuja. Lo levantado del suelo se recorta del propio lugar repintado (`light/carried.h`).
 
 ## Ark redibujado
 

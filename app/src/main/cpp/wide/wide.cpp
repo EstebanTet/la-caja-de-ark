@@ -329,6 +329,11 @@ Hits hits;
 Falls falls;
 Caption caption;
 Loose loose;
+Spark spark;
+Carried carried;
+Things things;
+Price price;
+int (*isThing)(const uint8_t*, const uint32_t*, float*) = nullptr;
 
 namespace {
 
@@ -538,6 +543,134 @@ void stray() {
   }
   heading.naming = keys > 10;
   if (!heading.naming) l.count -= keys;
+}
+
+void shine() {
+  Spark& s = spark;
+  const Spark was = s;
+  if (s.on) s = Spark{};
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (!counted || word16(0x47E) != 0x24 || io.displayDisable || io.obj.baseSize) return;
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    const int t = o.character;
+    if ((t != 0x24 && t != 0x25 && t != 0x34 && t != 0x50) || o.nameselect || o.size || o.palette != 2 || o.priority != 3 || (o.y >= 224 && o.y < 240) || o.x == 256) continue;
+    s.sprite[i] = true;
+    if (s.on) continue;
+    s.on = true;  // a point alone, or a fourth part of the ball: its middle is in one of its corners
+    s.x = (o.x >= 352 ? o.x - 512 : (int)o.x) + (t == 0x34 ? 4 : o.hflip ? 0 : 8) + (i < now.overlay ? now.shift : 0);
+    s.y = (o.y >= 224 ? o.y - 256 : (int)o.y) - 1 + (t == 0x34 ? 4 : o.vflip ? 0 : 8);
+  }
+  if (!s.on) return;
+  s.bright = io.displayBrightness / 15.f;
+  if (!was.on || std::abs(s.x - was.x) > 24 || std::abs(s.y - was.y) > 24) return;
+  s.vx = s.x - was.x, s.vy = s.y - was.y, s.wx = was.vx, s.wy = was.vy;
+}
+
+// 16 x 16 points from four tiles of 16 colours, [next] words from the upper ones to the lower ones.
+void points(uint8_t* to, uint32_t* its, unsigned at, unsigned next, int colors) {
+  const auto& p = SuperFamicom::ppufast;
+  const auto up = [](unsigned v) { return (uint32_t)(v << 3 | v >> 2); };
+  for (int n = 0; n < 256; ++n) {
+    const int x = n & 15, y = n >> 4, bit = 7 - (x & 7);
+    const unsigned t = at + (x >> 3) * 16 + (y >> 3) * next + (y & 7);
+    const uint16_t a = p.vram[t & 0x7FFF], b = p.vram[(t + 8) & 0x7FFF];
+    to[n] = (a >> bit & 1) | (a >> (bit + 8) & 1) << 1 | (b >> bit & 1) << 2 | (b >> (bit + 8) & 1) << 3;
+  }
+  for (int i = 0; i < 16; ++i) {
+    const uint16_t k = p.cgram[colors + i];
+    its[i] = i ? 0xFF000000u | up(k & 31) | up(k >> 5 & 31) << 8 | up(k >> 10 & 31) << 16 : 0;
+  }
+}
+
+// The rooms of the box have a whole background for them, with four tiles in a row for each one.
+void shelves() {
+  Things& s = things;
+  if (s.layer >= 0) memset(s.cell, 0, sizeof s.cell);
+  s.layer = -1, s.count = 0;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (!isThing || !counted || io.bgMode != 1 || io.displayDisable || !(word16(0x97C) & 0x8000)) return;
+  const float all = io.displayBrightness / 15.f;
+  for (int layer = 0; layer < 2 && s.layer < 0; ++layer) {
+    const auto& bg = layer ? io.bg2 : io.bg1;
+    if (bg.screenSize || bg.tileSize || !(bg.aboveEnable || bg.belowEnable)) continue;
+    const auto tile = [&](int x, int y) { return p.vram[(bg.screenAddress + y * 32 + x) & 0x7FFF]; };
+    for (int y = 0; y < 31; ++y) {
+      for (int x = 0; x < 31 && s.count < Things::kMost; ++x) {
+        const unsigned t = tile(x, y), n = t & 0x3FF;
+        if (!n || n & 3 || t & 0xC000 || tile(x + 1, y) != t + 1 || tile(x, y + 1) != t + 2 || tile(x + 1, y + 1) != t + 3) continue;
+        uint8_t which[256];
+        uint32_t its[16];
+        float lit = 1;
+        points(which, its, bg.tiledataAddress + n * 16, 32, (t >> 10 & 7) * 16);
+        const int id = isThing(which, its, &lit);
+        if (!id) continue;
+        s.all[s.count++] = {id, (int)((x * 8 - bg.hoffset) & 255), (int)((y * 8 - 1 - bg.voffset) & 255), all * lit};
+        for (const int c : {0, 1, 32, 33}) s.cell[y * 32 + x + c] = true;
+        s.layer = layer;
+      }
+    }
+  }
+}
+
+void sell() {
+  Price& s = price;
+  if (s.count) memset(s.sprite, 0, sizeof s.sprite);
+  s.count = 0;
+  if (!isThing || !counted || !carried.on || !carried.thing) return;
+  const auto& p = SuperFamicom::ppufast;
+  int all[Price::kMost], many = 0, row = -1;
+  for (int i = 0; i < 128; ++i) {  // the two signs say that it is that
+    const auto& o = p.objects[i];
+    if (!o.size && !o.nameselect && o.palette == 4 && o.character == 0x5A && o.x < 256) row = o.y;
+  }
+  if (row < 0) return;
+  bool equals = false;
+  for (int i = 0; i < 128 && many < Price::kMost; ++i) {
+    const auto& o = p.objects[i];
+    if (o.size || o.nameselect || o.x >= 256 || o.hflip || o.vflip) continue;
+    const int t = o.character, v = t == 0x5A ? Price::kTimes : t == 0x5B ? Price::kEquals : t == 0x5E ? Price::kCoin : -1;
+    if (v < 0 || (v == Price::kCoin ? o.palette != 2 || std::abs((int)o.y - row) > 6 : o.palette != 4 || o.y != row)) continue;
+    equals |= v == Price::kEquals;
+    s.all[many] = {v, (int)o.x, (int)o.y - 1};
+    all[many++] = i;
+  }
+  if (!equals) return;
+  s.count = many, s.bright = carried.bright;  // the numbers are in hits
+  for (int i = 0; i < many; ++i) s.sprite[all[i]] = true;
+}
+
+void carry() {
+  Carried& c = carried;
+  const Carried was = c;
+  c.on = false;
+  std::fill(c.sprite, c.sprite + 128, false);
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (!counted || io.displayDisable || io.obj.baseSize || io.bgMode == 7) return;
+  for (int i = 0; i < 128; ++i) {
+    const auto& o = p.objects[i];
+    if (o.character != 0x6A || o.nameselect || !o.size || o.palette != 7 || o.hflip || o.vflip || (o.y >= 224 && o.y < 240) || o.x == 256) continue;
+    uint8_t which[256];
+    uint32_t its[16];
+    points(which, its, io.obj.tiledataAddress + 0x6A * 16, 256, 240);
+    for (int n = 0; n < 256; ++n) c.points[n] = its[which[n]];
+    c.is = 0xCBF29CE484222325ull;
+    for (const uint32_t v : c.points) c.is = (c.is ^ v) * 0x100000001B3ull;
+    c.thing = isThing ? isThing(which, its, &c.lit) : 0;
+    c.on = true;
+    c.x = (o.x >= 352 ? o.x - 512 : (int)o.x) + (i < now.overlay ? now.shift : 0);
+    c.y = (o.y >= 224 ? o.y - 256 : (int)o.y) - 1;
+    c.sprite[i] = c.thing || c.known == c.is;
+    break;
+  }
+  c.vx = c.vy = c.wx = c.wy = 0;
+  if (!c.on) return;
+  c.bright = io.displayBrightness / 15.f;
+  if (!was.on || std::abs(c.x - was.x) > 24 || std::abs(c.y - was.y) > 24) return;
+  c.vx = c.x - was.x, c.vy = c.y - was.y, c.wx = was.vx, c.wy = was.vy;
 }
 
 void hit(bool big) {
@@ -848,6 +981,10 @@ void begin(bool big) {
   name();
   reel();
   stray();
+  shine();
+  carry();
+  sell();
+  shelves();
   alone();
   look(big);
   over = veiled && apartFor && !big && SuperFamicom::ppufast.io.bgMode == 1 ? !(SuperFamicom::cpu.wram[0x86A] >> 7) : -1;

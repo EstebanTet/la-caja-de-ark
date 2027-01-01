@@ -230,6 +230,15 @@ class Rom {
   /// The picture of a thing in the box, 16x16; 0 is the empty place.
   Picture icon(int id) const {
     Picture p{16, 16, std::vector<uint32_t>(256, 0)};
+    uint8_t which[256];
+    uint32_t colors[16];
+    icon(id, which, colors);
+    for (int i = 0; i < 256; ++i) if (which[i]) p.rgba[i] = colors[which[i]];
+    return p;
+  }
+
+  /// The same: which of its 16 colours each point has, 0 being none, and those.
+  void icon(int id, uint8_t* which, uint32_t* its) const {
     constexpr uint32_t frames = 0xEA8000;
     const uint32_t list = frames + word(frames + 2 * (id & 0xFF));
     const uint32_t frame = frames + word(list + 2);
@@ -241,12 +250,11 @@ class Rom {
     for (int q = 0; q < 4; ++q) {
       for (int y = 0; y < 8; ++y) {
         for (int x = 0; x < 8; ++x) {
-          const int c = pixel4([&](uint32_t i) { return at(tiles + (q >> 1) * 0x200 + (q & 1) * 32 + i); }, x, y);
-          if (c) p.rgba[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = colors[row * 16 + c];
+          which[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = (uint8_t)pixel4([&](uint32_t i) { return at(tiles + (q >> 1) * 0x200 + (q & 1) * 32 + i); }, x, y);
         }
       }
     }
-    return p;
+    std::copy(&colors[row * 16], &colors[row * 16] + 16, its);
   }
 
   // ---- rooms of the box, the page of the spells and the parchment ----

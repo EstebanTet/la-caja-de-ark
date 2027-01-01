@@ -12,6 +12,7 @@
 
 #include "light/light_gl.h"
 #include "light/painter.h"
+#include "light/things.h"
 
 using namespace ark_light;
 
@@ -47,8 +48,9 @@ int main(int n, char** v) {
   Light light;
   // Las láminas vueltas a dibujar: ARK_LAMINAS=<rom>,<lugares.bin>,<bloques 0 en RGBA de 1152x1152>,<bloques 1>...
   Painter painter([](const std::vector<uint8_t>& name) {
-    std::vector<uint32_t> points(Painter::kFrom * Painter::kFrom);
-    std::ifstream(std::string(name.begin(), name.end()), std::ios::binary).read((char*)points.data(), points.size() * 4);
+    std::ifstream in(std::string(name.begin(), name.end()), std::ios::binary | std::ios::ate);
+    std::vector<uint32_t> points((size_t)in.tellg() / 4);
+    in.seekg(0).read((char*)points.data(), points.size() * 4);
     return points;
   });
   std::string rom;
@@ -112,6 +114,8 @@ int main(int n, char** v) {
       std::vector<uint32_t> over(s.points.size() * 16);  // y si hay más, las letras de otro tipo, a cuatro puntos por cada uno
       if (said.read(reinterpret_cast<char*>(over.data()), over.size() * 4)) s.over = std::make_shared<const std::vector<uint32_t>>(std::move(over));
     }
+    std::ifstream things(std::string(v[i]) + ".cosas");  // qué lámina de ARK_HEROE, y número, x e y de cada cosa de la caja
+    if (int sheet; things >> sheet) for (int id, x, y; things >> id >> x >> y;) if (auto g = Things::guise(id, sheet, x, y, 1, size[0], size[1])) m.guises.push_back(g);
     std::ifstream glows(std::string(v[i]) + ".luces");  // x, y y clase de cada bloque que da luz
     for (int x, y, what; glows >> x >> y >> what;) m.glows.push_back({(int16_t)x, (int16_t)y, (uint8_t)what});
     if (std::ifstream his(std::string(v[i]) + ".ark", std::ios::binary); his) {  // los vueltos a dibujar, los de detrás primero: lo que hay en Guise, y ARK_HEROE=<lámina 0 en RGBA>,<lámina 1>...
@@ -191,7 +195,7 @@ int main(int n, char** v) {
       auto at = painter.at(map, false, nothing.data());
       for (; !at; at = painter.at(map, false, nothing.data())) std::this_thread::sleep_for(std::chrono::milliseconds(2));
       // Lo que se mueve en el sitio: los 64 KB de los dibujos y los 128 primeros colores de la consola.
-      if (const std::string now = file(std::string(v[i]) + ".vivo"); now.size() >= 65792) at = painter.living(at, (const uint8_t*)now.data(), (const uint16_t*)&now[65536], now.size() >= 65792 + 0x20000 ? (const uint8_t*)&now[65792] : nullptr);  // y los 128 KB de la memoria
+      if (const std::string now = file(std::string(v[i]) + ".vivo"); map != Redrawn::kBox && now.size() >= 65792) at = painter.living(at, (const uint8_t*)now.data(), (const uint16_t*)&now[65536], now.size() >= 65792 + 0x20000 ? (const uint8_t*)&now[65792] : nullptr);  // y los 128 KB de la memoria
       m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}, {left, top - 1}, {left, top + 1}}, last.get());
       last = m.dress;
       std::printf("mapa %x: %zu bloques, %s\n", map, at->blocks.size(), m.dress ? "se cambia" : "se queda");

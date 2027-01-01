@@ -56,6 +56,7 @@ struct Guise {
   std::vector<uint32_t> seen;                 // for each: what the console adds to him, and 255, or 0 where something is in front
   std::vector<uint32_t> how;                  // and how much there is of him, 128 being all
   std::vector<uint8_t> covers;                // which of them it covers
+  bool thing = false;                         // it is nobody: a thing of the box, that has no shadow
 };
 
 /// Numbers and small words over all, four points for each one of the picture, their colour as much as their alpha.

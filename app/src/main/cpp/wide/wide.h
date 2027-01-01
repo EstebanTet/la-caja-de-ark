@@ -109,6 +109,48 @@ struct Hits {
   bool sprite[128] = {};  // those that are not drawn
 };
 extern Hits hits;
+/// The light that goes round the tower before the game begins: the console shows another drawing of it in each picture.
+struct Spark {
+  bool on = false;
+  float x = 0, y = 0, bright = 1;      // its middle, in points of the console; 0-1
+  float vx = 0, vy = 0, wx = 0, wy = 0;  // how far it has gone since the picture before, and how far then
+  bool sprite[128] = {};
+};
+extern Spark spark;
+/// The little pictures of the things of the box, in its rooms, where they are a background of their own.
+struct Things {
+  static constexpr int kMost = 48;
+  int count = 0;
+  struct Thing { int id = 0, x = 0, y = 0; float bright = 1; } all[kMost];  // its corner, in points of the console; 0-1
+  int layer = -1;        // in which background
+  bool cell[1024] = {};  // and which of its tiles are not drawn
+};
+extern Things things;
+/// Who knows which thing it is, see light/things.h; 0, none. Null: they are not looked for.
+extern int (*isThing)(const uint8_t* which, const uint32_t* colors, float* bright);
+/// What goes with what is sold: how many, what it costs and a coin, all of them sprites. The numbers are in Hits.
+struct Price {
+  enum : int { kTimes, kEquals, kCoin };
+  static constexpr int kMost = 8;
+  int count = 0;
+  struct One { int what = 0, x = 0, y = 0; } all[kMost];  // its corner, in points of the console
+  float bright = 1;
+  bool sprite[128] = {};
+};
+extern Price price;
+/// What Ark has over his head, which is a piece of the place, or what is sold: the console always keeps it in the same tiles.
+struct Carried {
+  bool on = false;
+  float x = 0, y = 0, bright = 1;        // its corner, in points of the console; 0-1
+  float vx = 0, vy = 0, wx = 0, wy = 0;  // as in Spark
+  uint32_t points[256] = {};             // R in the low byte, 0 where there is nothing
+  uint64_t is = 0;                       // the number of its drawing
+  uint64_t known = 0;                    // the one that somebody else draws: written from out of here
+  int thing = 0;                         // it is one of those of the box
+  float lit = 1;                         // and how bright it is, as well
+  bool sprite[128] = {};
+};
+extern Carried carried;
 /// The name of a place, that comes down letter by letter when one gets there: sprites as well.
 struct Caption {
   static constexpr int kMost = 24;

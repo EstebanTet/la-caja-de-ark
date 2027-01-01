@@ -42,6 +42,7 @@ class Redrawn {
     ark::Rom::Loaded from;  // what it is made of
     Turns turns[128] = {};
     float ran = 0;          // how far the water has gone, in points
+    bool bare = false;      // nothing shines over it: what is different is not added
     bool any() const { return !blocks.empty(); }
     uint16_t cell(uint32_t key) const {
       const auto f = key ? where.find(key) : where.end();
@@ -139,6 +140,23 @@ class Redrawn {
     if (!p->any()) return p;
     if (known != known_.end()) for (const uint32_t key : known->second.more) if (const auto f = where_.find(key); f != where_.end()) take(key, f->second);
     p->from = l;
+    return p;
+  }
+
+  static constexpr int kBox = 0x1000;  // instead of the number of a place: the rooms of the box
+  /// They are painted whole, and their sheet is the place itself. Behind them there is a dark blue, or nothing at all.
+  static std::shared_ptr<Place> box(const ark::Rom& rom) {
+    auto p = std::make_shared<Place>();
+    const auto all = rom.box();
+    if (all.rgba.size() != 512 * 512) return p;
+    p->map = kBox, p->w = p->h = kSide, p->bare = true;
+    for (int i = 0; i < kSide * kSide; ++i) p->blocks.push_back(i);
+    for (int both = 0; both < 2; ++both) {
+      auto& l = p->looks[both];
+      l.was = all.rgba, l.cells.resize(p->blocks.size());
+      for (size_t i = 0; i < l.cells.size(); ++i) l.cells[i] = (uint16_t)i;
+      for (uint32_t& c : l.was) if (c |= 0xFF000000u; both && (c == 0xFF181010u || c == 0xFF181018u || c == 0xFF000021u)) c = 0xFF000000u;
+    }
     return p;
   }
 
@@ -282,7 +300,7 @@ class Redrawn {
             const int ix = (left + x) & 15, iy = (top + y) & 15;
             d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | 1u << 24 | water;
             const uint32_t c = picture[i], o = was[(size_t)(top + y) * wide + left + x];
-            if (!ground(c) || !(o >> 24) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
+            if (p.bare || !ground(c) || !(o >> 24) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
             uint32_t more = 0;
             for (int k = 0; k < 3; ++k) more |= (uint32_t)std::min(std::max((int)std::lround((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k]) / 2 + 128, 0), 255) << 8 * k;
             d->more[i] = more;
