@@ -638,6 +638,7 @@ class Rom {
         const uint8_t what = at(p++);
         const bool returns = what == 0xF8 || ((what == 0xFE || what == 0xFF) && !back.empty() && back.back().second);
         if (returns) {
+          if (back.empty() && what == 0xF8 && !m.w[0]) continue;  // nobody asked only for what goes before this, and the place is still to come
           if (back.empty()) break;
           p = back.back().first;
           back.pop_back();

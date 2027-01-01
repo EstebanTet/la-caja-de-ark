@@ -4,7 +4,9 @@
 #include <cassert>
 #include <cstdio>
 
+#include "ark_bag.h"
 #include "light/enlarge.h"
+#include "light/guise.h"
 #include "light/scene.h"
 
 using namespace ark_light;
@@ -92,6 +94,41 @@ static void lamps() {
   for (const auto& l : s.lamps) assert(l.much >= 0 && l.much <= 1);
 }
 
+/// A place that comes out of the dark is as bright as it will be; and what is nearly black says nothing.
+static void fades() {
+  const int w = 64, h = 64;
+  const auto picture = [&](float much) { return std::vector<uint32_t>(w * h, dot(120 * much, 110 * much, 90 * much, 1)); };
+  Scene whole, dim;
+  whole.look(picture(1).data(), w, h, 1, true);
+  dim.look(picture(.1f).data(), w, h, 1, true, {}, {}, nullptr, {}, .1f);
+  assert(dim.day == 0);
+  dim.look(picture(.5f).data(), w, h, 1, false, {}, {}, nullptr, {}, .5f);  // the first that is seen counts whole
+  assert(whole.day > .3f && std::abs(whole.day - dim.day) < .03f);
+  dim.look(picture(.1f).data(), w, h, 1, false, {}, {}, nullptr, {}, .1f);
+  assert(std::abs(whole.day - dim.day) < .03f);
+}
+
+/// What is painted as it is seen is left as it is.
+static void asSeen() {
+  const uint32_t none[16] = {}, his[16] = {0, 0x102030, 0x405060}, now[16] = {0, 0x302010, 0x605040};
+  ark_light::Guise g;
+  ark_light::wears(none, his, now, g);
+  assert(!g.other && g.gain[0] == 1 && g.add[0] == 0);
+  ark_light::wears(his, none, now, g);
+  assert(g.other);
+}
+
+/// The bag of the gems: yellow, with its line round it, and nothing at the corners or outside.
+static void bag() {
+  std::vector<uint32_t> p(80 * 80);
+  ark::bag::draw(p.data(), 80, 80, 8, 8);
+  assert(!p[0] && !p[79 * 80 + 79]);
+  const uint32_t skin = p[(8 + 12 * 4 + 2) * 80 + 8 + 13 * 4];  // at the right of the G
+  assert((skin & 255) > 200 && (skin >> 8 & 255) > 200 && (skin >> 16 & 255) < 90);
+  for (int x = 0; x < 80; ++x) assert(!p[x] && !p[79 * 80 + x] && !p[x * 80 + 79]);
+  ark::bag::draw(p.data(), 80, 80, 70, -60);  // cut by the edge
+}
+
 static void larger() {
   // A flat colour stays; what is not there is not there; and all sizes will do.
   const std::vector<uint32_t> flat(50 * 3, 0xFF4080C0u);
@@ -120,6 +157,9 @@ static void larger() {
 }
 
 int main() {
+  fades();
+  asSeen();
+  bag();
   shadows();
   lamps();
   larger();

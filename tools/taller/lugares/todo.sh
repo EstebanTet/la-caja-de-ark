@@ -13,3 +13,5 @@ python3 peces.py final fin peceras.bin
 python3 cofre_abierto.py fin todos
 python3 empaca.py todos paq 82
 python3 crudo.py paq
+# Después, sobre lo cosido (cada uno: <horno de entrada> <de salida>): finales.py (balanzas y pez), vivos.py (lo animado, con su fondo
+# siempre igual), barandas.py (lo de delante de las torres), fachada.py (las torres por fuera) y puntadas.py + puntadas2.py. Y se vuelve a empaquetar.

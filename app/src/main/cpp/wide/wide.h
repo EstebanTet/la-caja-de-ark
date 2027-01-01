@@ -51,6 +51,10 @@ struct Motion {
 };
 extern Motion motion;
 
+/// The picture is of a room of the box. The sign of the game for that is also there while a door opens or one goes to
+/// another place; in the box, besides, both backgrounds have changed places.
+extern bool boxed;
+
 /// The background that is seen through over the ground (bubbles, clouds) goes at its own pace, and both are one in the
 /// picture. While they do not go together, here is what each point of the ground is without it, and what it adds.
 struct Veil {
@@ -74,6 +78,7 @@ struct Letters {
   bool plain = false;    // without a frame: only letters
   bool crumbs = false;   // and the game has left pieces of some other letter out of its place: they are not seen
   bool menu = false;     // the screen of what is saved
+  float bright = 1;      // how much there is to see of all, 0-1
   int column = 0, row = 0, columns = 0, rows = 0;  // on the map of the third background, in tiles of 8, with the frame
   int left = 0, top = 0; // where the console shows it, in points
   uint32_t point[kW * kH];  // as in the picture, and the top byte 255 where there is something
@@ -257,6 +262,7 @@ struct Found {
   int from = 0, to = 0;  // his sprites
   int figure = 0, step = 0;
   int palette = -1;  // his, if it is not that of the first of them
+  int arm = -1;      // and that of what he has in his hands
   bool mirrored = false;
   bool stays = false;  // nobody draws him: he stays in the picture
   int standsX = 0, standsY = 0;    // the point of him that all his drawings share, in points of the console: where he is, also in the air
@@ -273,6 +279,7 @@ struct Hero {
   Found found;
   int left = 0, top = 0, right = 0, bottom = 0;  // the points round him, in the picture
   uint32_t colors[16] = {};  // his, as the console has them now
+  uint32_t arm[16] = {};     // and those of what he has in his hands
   bool less = false;  // the console takes away what is in [seen], and does not add it
   // For each of those points: what is added to who is there, and in the top byte 255, or 0 where something is in front.
   uint32_t seen[224][kView];

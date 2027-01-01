@@ -110,6 +110,8 @@ class Figures {
           out.to = from + count;
           out.figure = s.figure;
           out.palette = a.palette;
+          out.arm = -1;
+          for (int i = 0; i < count; ++i) if (l.parts[i].palette == 1) out.arm = sprites[from + i].palette;
           for (int i = count - 1; i >= 0; --i) if (!l.parts[i].palette) out.palette = sprites[from + i].palette;  // what he has in his hands has others
           out.standsX = signedX(a.x) - l.parts[0].x;
           out.standsY = signedY(a.y) - l.parts[0].y;

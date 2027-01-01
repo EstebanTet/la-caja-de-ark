@@ -99,6 +99,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     @Volatile private var page = Page.MAP
     private var chosen = HashMap<Page, Int>()
 
+    /** At the page where [other] is. */
+    fun follow(other: PanelView) = show(other.page)
+
     fun show(what: Page) {
         page = what
         picking = null
@@ -117,14 +120,14 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     // ---- what the thread brings ----
 
     /** [chart]: the place where one is. [names]: those of the last world that was seen. */
-    private class Pictures(val hero: Bitmap?, val world: Bitmap?, val worldTimes: Int, val worldUnder: Boolean, val chart: Chart?, val names: Chart?, val foe: Bitmap? = null)
+    private class Pictures(val hero: Bitmap?, val walks: Boolean, val world: Bitmap?, val worldTimes: Int, val worldUnder: Boolean, val chart: Chart?, val names: Chart?, val foe: Bitmap? = null)
 
     /** Somebody has been somewhere. Not on the main thread. */
     @Volatile var onTravel: (State) -> Unit = {}
     /** Where what is said in a language is kept. Not only on the main thread. */
     @Volatile var sayings: (String) -> Sayings? = { null }
 
-    @Volatile private var pictures = Pictures(null, null, 1, false, null, null)
+    @Volatile private var pictures = Pictures(null, false, null, 1, false, null, null)
     private var worldAt = 0 to 0
     private var thread: HandlerThread? = null
     private var asker: Handler? = null
@@ -207,10 +210,10 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             if (a != null && s.world) worldAt = a.x to a.y
             if (a != null && page == Page.MAP && (!over || open) && (s.map != saidOf || SystemClock.uptimeMillis() - saidAt > PLAN_MS) && plan(s)) news = true
             val now = if (a != null && !Drawn.on && (hero == null || heroDrawn)) game.picture("hero") else null
-            // On the map he is a mark: always the same one, standing, whatever he does.
+            // On the map he stands or walks (Walk), whatever he does.
             val drawn = Drawn.on
             if (hero == null || heroDrawn != drawn) {
-                val stands = if (drawn) Drawn.standing(context.assets) else if (now != null && now.sameAs(heroAsIs)) game.large("hero") ?: now else null
+                val stands = if (drawn) Drawn.walking(context.assets) else if (now != null && now.sameAs(heroAsIs)) game.large("hero") ?: now else null
                 heroAsIs = now
                 if (stands != null) {
                     hero = stands
@@ -231,11 +234,12 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 }
             }
             if (!news) return
-            val brought = Pictures(hero, world, worldTimes, worldUnder, chart, names, foe.takeIf { Foe.of(s.foes)?.look == foeOf })
+            val brought = Pictures(hero, heroDrawn, world, worldTimes, worldUnder, chart, names, foe.takeIf { Foe.of(s.foes)?.look == foeOf })
             val at = worldAt
             post {
                 if (s.map != state.map) dragged = null
                 state = s
+                s.area?.let { walk.to(s.map, it.x, it.y, SystemClock.uptimeMillis()) }
                 pictures = brought
                 this@PanelView.worldAt = at
                 invalidate()
@@ -683,14 +687,28 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         c.restore()
     }
 
+    private val walk = Walk()
+
     private fun hero(c: Canvas, art: Art, x: Float, y: Float, size: Float) {
         val picture = pictures.hero ?: return
-        // That of the game comes with room around him.
-        val redrawn = picture.width * 5 != picture.height * 4
-        val tall = (if (redrawn) 34 else 40) * size
-        val half = tall * picture.width / picture.height / 2
-        val end = y + (if (redrawn) 2 else 4) * size
-        art.picture(c, picture, null, x - half, end - tall, x + half, end, soft = picture.width > 32)
+        if (!pictures.walks) {
+            // That of the game comes with room around him.
+            val tall = 40 * size
+            val half = tall * picture.width / picture.height / 2
+            art.picture(c, picture, null, x - half, y + 4 * size - tall, x + half, y + 4 * size, soft = picture.width > 32)
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        val w = picture.width / 7
+        val h = picture.height / 3
+        val column = walk.step(now) * w
+        val row = minOf(walk.way.ordinal, 2) * h
+        val half = 12 * size
+        c.save()
+        if (walk.way == Walk.Way.LEFT) c.scale(-1f, 1f, x, y)
+        art.picture(c, picture, Rect(column, row, column + w, row + h), x - half, y - 33 * size, x + half, y + 3 * size, soft = true)
+        c.restore()
+        if (walk.goes(now)) postInvalidateDelayed(Walk.STEP_MS / 2)
     }
 
     /** [points]: pixels of the game in each one of the picture. [room]: what is shown of it. [least]: points of the panel for each pixel of the game. */
@@ -948,7 +966,7 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         art.halo(c, middle, base * .5f, left * 1.25f, base * 1.05f)
         val look = Look.entries.getOrElse(actions.look) { Look.STANDING }
         val floor = base - 24
-        val picture = if (Drawn.on) art.looks.getOrNull(look.ordinal) else pictures.hero
+        val picture = if (Drawn.on) art.looks.getOrNull(look.ordinal) else pictures.hero.takeIf { !pictures.walks }
         if (picture != null && Drawn.on && look == Look.PORTRAIT) {
             // It is cut at its sides: in a frame.
             val k = minOf((left - WALL - 16) / picture.width, (floor - 34) / picture.height)

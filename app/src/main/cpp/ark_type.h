@@ -107,7 +107,16 @@ class Type {
   /// Puts its colours, and with a [face] takes the letters from it: they are given apart, four points for each one,
   /// 0xAABBGGRR with the colour already as much as its alpha. [coming]: somebody is speaking, and this is left of the word
   /// that is being written (Talk::coming): the lines go one after another, without the ends that the game gives them.
-  std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face, bool menu = false, const std::vector<int>* coming = nullptr) {
+  std::shared_ptr<const Points> dress(uint32_t* p, int line, int w, int h, bool plain, const Dye& how, const std::shared_ptr<const Face>& face, bool menu = false, const std::vector<int>* coming = nullptr, float bright = 1) {
+    if (bright <= 0) return nullptr;
+    // While all goes dark it is read as if it were not, and then it is as dark as the rest.
+    const auto times = [](uint32_t c, float much) {
+      uint32_t out = c & 0xFF000000;
+      for (int k = 0; k < 24; k += 8) out |= std::min((uint32_t)std::lround((c >> k & 255) * much), 255u) << k;
+      return out;
+    };
+    const auto all = [&](float much) { for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) p[(size_t)y * line + x] = times(p[(size_t)y * line + x], much); };
+    if (bright < 1) all(1 / bright);
     const bool paper = how.paper && (!plain || menu);
     const uint32_t ink = how.paper && !paper ? 0xFFFFFF : how.ink;  // over the scene there is no paper
     std::vector<One> said;
@@ -150,6 +159,11 @@ class Type {
     }
     for (One& o : said) o.color = dye(o.color);
     if (more.fold > 0) more.color = dye(more.color);
+    if (bright < 1) {
+      all(bright);
+      for (One& o : said) o.color = times(o.color, bright);
+      more.color = times(more.color, bright);
+    }
     if (!face) return nullptr;
     if (drawn_ && said == last_ && more == more_ && face == face_ && paper == paper_ && menu == menu_ && w == w_ && h == h_) return drawn_;
     last_ = said, more_ = more, face_ = face, paper_ = paper, menu_ = menu, w_ = w, h_ = h;

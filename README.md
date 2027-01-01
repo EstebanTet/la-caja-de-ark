@@ -77,7 +77,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 
 1. Descarga el `.apk` de la [última versión](https://github.com/EstebanTet/la-caja-de-ark/releases/latest) y ábrelo en la consola. Hace falta Android 11 o posterior, de 64 bits.
 2. Abre la aplicación, **La caja de Ark**, y elige tu copia del juego.
-3. A jugar. **Select** abre la Caja, **L3** retrocede y **R2** acelera. Todo se puede cambiar en «Opciones».
+3. A jugar. **Select** abre la Caja, **Start** la pone en la pantalla principal, **L3** retrocede y **R2** acelera. Todo se puede cambiar en «Opciones».
 
 ## In English
 

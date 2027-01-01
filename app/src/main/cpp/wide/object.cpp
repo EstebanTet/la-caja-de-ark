@@ -150,6 +150,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     const uint own = self.priority[his.priority & 3], base = 128 + ((h.found.palette < 0 ? his.palette : h.found.palette) << 4);
     const int margin = ppufast.widescreen(), first = margin ? margin - ark_wide::now.crop : 0;
     for(uint c : range(16)) h.colors[c] = luma[cgram[base + c]];
+    for(uint c : range(h.found.arm < 0 ? 0 : 16)) h.arm[c] = luma[cgram[128 + (h.found.arm << 4) + c]];
     for(int x : range(h.right - h.left)) {
       const int at = h.left + x, column = at - first;
       const uint mine = priority[column & 511];

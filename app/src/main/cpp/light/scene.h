@@ -37,10 +37,20 @@ class Scene {
   static constexpr size_t kLamps = 10, kWindows = 4;
 
   struct Box { int left, top, right, bottom; };
-  /// [picture]: R, G, B and the tag. [whose], if it is known: for each point, 1 + which of [people] is there, or 0. [times]: points of it for each one of the console. [cut]: nothing of before counts.
-  void look(const uint32_t* picture, int w, int h, int times, bool cut, const std::vector<Glow>& glows = {}, const std::vector<Fall>& falls = {}, const uint8_t* whose = nullptr, const std::vector<Box>& people = {}) {
+  /// [picture]: R, G, B and the tag. [whose], if it is known: for each point, 1 + which of [people] is there, or 0. [times]: points of it for each one of the console. [cut]: nothing of before counts. [bright]: how much of the screen's light there is, 0-1: a place is as bright while it comes out of the dark.
+  void look(const uint32_t* picture, int w, int h, int times, bool cut, const std::vector<Glow>& glows = {}, const std::vector<Fall>& falls = {}, const uint8_t* whose = nullptr, const std::vector<Box>& people = {}, float bright = 1) {
     width = std::min(w / times, kMostW);
     height = std::min(h / times, kMostH);
+    new_ = new_ || cut;
+    if (bright < .99f && bright >= kDim) {
+      lifted_.resize((size_t)w * h);
+      for (size_t i = 0; i < lifted_.size(); ++i) {
+        uint32_t o = picture[i] & 0xFF000000;
+        for (int s = 0; s < 24; s += 8) o |= std::min<uint32_t>(255, (uint32_t)((picture[i] >> s & 255) / bright)) << s;
+        lifted_[i] = o;
+      }
+      picture = lifted_.data();
+    }
     const size_t n = (size_t)width * height;
     mask.assign(n * 4, 0);
     actor_.assign(n, 0);
@@ -64,18 +74,24 @@ class Scene {
     }
     shadows(falls, times == 1 && w == width ? whose : nullptr, people);
     lights(picture, w, times, cut, glows);
+    if (bright < kDim) return;       // there is hardly anything to see
     if (seen * 5 < (long)n) return;  // a text or a black screen says nothing of the place
     const float l = light / (float)seen / 255;
     float lit = 0;  // under a roof, with lamps, it is them that light
     for (const Lamp& a : lamps) lit += a.much * (a.flame ? .8f : .5f);
     const float nowOpen = smooth(.18f, .38f, (green + pale) / (float)seen) * smooth(.12f, .25f, l) * (1 - smooth(.10f, .20f, black / (float)seen));  // round a room all is black
     const float nowDay = smooth(.16f, .40f, l) * (1 - .62f * std::min(1.f, lit) * (1 - nowOpen) * (windows.empty() ? 1.f : .5f));
-    const float k = cut ? 1 : .03f;
+    const float k = new_ ? 1 : .03f;
+    new_ = false;
     day += (nowDay - day) * k;
     open += (nowOpen - open) * k;
   }
 
  private:
+  static constexpr float kDim = .3f;
+  bool new_ = true;              // of this place nothing is known yet
+  std::vector<uint32_t> lifted_;
+
   /// How much a point of a light shines: its flame, its lampshade, its panes; not the wall round it.
   static float shines(int r, int g, int b, int what) {
     const float top = std::max({r, g, b}) / 255.f, low = std::min({r, g, b}) / 255.f;

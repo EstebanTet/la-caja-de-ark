@@ -281,6 +281,7 @@ bool saving() {
 void window() {
   Letters& l = letters;
   l.on = l.menu = l.crumbs = false;
+  l.bright = SuperFamicom::ppufast.io.displayBrightness / 15.f;
   const bool menu = saving();
   const uint8_t* w = SuperFamicom::cpu.wram;
   const auto& io = SuperFamicom::ppufast.io;
@@ -972,8 +973,14 @@ void look(bool big) {
 void draws(Hero::Find find) { finds = find; }
 void drawsOthers(Others find) { findsOthers = find; }
 
+bool boxed = false;
+
 void begin(bool big) {
   now = next;
+  {
+    const auto& io = SuperFamicom::ppufast.io;
+    boxed = io.bgMode == 1 && io.bg1.screenAddress == 0x3800 && io.bg2.screenAddress == 0x3C00 && word16(0x97C) & 0x8000;
+  }
   std::copy(seatsNext, seatsNext + kActors, seats);
   window();
   mark();

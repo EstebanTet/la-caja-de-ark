@@ -8,6 +8,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -32,6 +33,13 @@ class Redrawn {
     std::vector<uint8_t> colors;  // the number of the colour of each point, once it is known that some turn (living.h)
   };
   enum Turns : uint8_t { kStill, kTurns, kRuns };  // a colour: always the same, changing, or one of those of the water
+  /// How a block was until a moment ago: the game changes it in its memory before the picture shows it.
+  struct Before {
+    int look = 0, block = 0, left = 0;  // for how many pictures more
+    uint16_t cell = kNowhere;
+    std::array<uint32_t, 256> was{};
+  };
+
   struct Place {
     int map = -1, w = 0, h = 0;  // in blocks
     int sheet = 0;                // the number of this set of blocks, never the same for another
@@ -41,6 +49,7 @@ class Redrawn {
     Look looks[2];
     ark::Rom::Loaded from;  // what it is made of
     Turns turns[128] = {};
+    std::vector<Before> before;
     float ran = 0;          // how far the water has gone, in points
     bool bare = false;      // nothing shines over it: what is different is not added
     bool any() const { return !blocks.empty(); }
@@ -162,6 +171,33 @@ class Redrawn {
 
   using From = std::pair<int, int>;  // left, top
 
+  /// Of what goes up and down in the picture, how much goes the same way in the place, 0-1; -1 if it is too dark to say.
+  /// The colours do not count, so that it does for a place that is going dark.
+  static float sure(const Place& p, const uint32_t* picture, int w, int h, const std::vector<From>& from) {
+    const int wide = p.w * 16, high = p.h * 16;
+    const auto bright = [](uint32_t c) { return (int)((c & 255) + (c >> 8 & 255) + (c >> 16 & 255)); };
+    float most = -1;
+    for (const auto& f : from) {
+      for (const auto& look : p.looks) {
+        int same = 0, all = 0;
+        for (int y = 2; y < h; y += 3) {
+          for (int x = 1; x + 1 < w; x += 3) {
+            const int px = f.first + x, py = f.second + y;
+            if (px < 0 || py < 0 || px + 1 >= wide || py >= high) continue;
+            const uint32_t* c = picture + (size_t)y * w + x;
+            if (!ground(c[0]) || !ground(c[1])) continue;
+            const uint32_t* o = &look.was[(size_t)py * wide + px];
+            const int a = bright(c[1]) - bright(c[0]), b = bright(o[1]) - bright(o[0]);
+            if (!a) continue;
+            ++all, same += a * b > 0;
+          }
+        }
+        if (all > 60) most = std::max(most, (float)same / all);
+      }
+    }
+    return most;
+  }
+
   /// What is to be changed in a picture with its tags, seen from one of [from] of the place on. More than one, since the
   /// picture may be of before or after the camera has been moved: the one that fits is taken. [last] is what came out for the
   /// picture before: what was changed does not go back to how it was for little, or it would flicker.
@@ -265,30 +301,54 @@ class Redrawn {
     d->cells.assign((size_t)w * h, 0);
     d->more.assign((size_t)w * h, 0x808080);
     bool some = false;
+    std::unordered_map<int, const Before*> olds;  // the last one of each
+    for (const Before& b : p.before) if (b.look == look && b.cell != kNowhere) olds[b.block] = &b;
     const auto down = [](int v) { return v >= 0 ? v / 16 : (v - 15) / 16; };
     for (int by = std::max(0, down(top)); by <= std::min(p.h - 1, down(top + h - 1)); ++by) {
       for (int bx = std::max(0, down(left)); bx <= std::min(p.w - 1, down(left + w - 1)); ++bx) {
-        const uint16_t cell = cells[(size_t)by * p.w + bx];
-        if (cell == kNowhere) continue;
-        const int x0 = std::max(0, bx * 16 - left), x1 = std::min(w, bx * 16 + 16 - left), y0 = std::max(0, by * 16 - top), y1 = std::min(h, by * 16 + 16 - top);
-        int all = 0, other = 0, sum[3] = {};
-        for (int y = y0; y < y1; ++y) {
-          for (int x = x0; x < x1; ++x) {
-            const uint32_t c = picture[(size_t)y * w + x];
-            const uint32_t o = was[(size_t)(top + y) * wide + left + x];
-            if (!ground(c) || !(o >> 24)) continue;
-            ++all;
-            if (misty[look]) for (int k = 0; k < 3; ++k) sum[k] += (int)((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k] - over[look][k]);
-            if (turns(p.looks[look], (size_t)(top + y) * wide + left + x)) continue;
-            if (far(c, o, d->gain, over[look]) < near[look] * 1.2f) continue;
-            bool light = true;  // it is lighter all over: something that shines over it
-            for (int k = 0; k < 3; ++k) light &= (int)(c >> 8 * k & 255) + 8 >= (o >> 8 * k & 255) * d->gain[k] + over[look][k];
-            other += !light;
-          }
+        const int block = by * p.w + bx;
+        uint16_t cell = cells[block];
+        const uint32_t* of = &was[((size_t)by * wide + bx) * 16];
+        size_t pitch = wide;
+        const Before* old = nullptr;
+        if (const auto o = olds.find(block); o != olds.end()) old = o->second;
+        if (cell == kNowhere) {
+          if (!old) continue;
+          cell = old->cell, of = old->was.data(), pitch = 16, old = nullptr;
         }
-        // The drawing of what is over it is as light as dark: together they say whether the block is the same.
+        const int x0 = std::max(0, bx * 16 - left), x1 = std::min(w, bx * 16 + 16 - left), y0 = std::max(0, by * 16 - top), y1 = std::min(h, by * 16 + 16 - top);
         const bool had = last && last->blocks[(size_t)by * p.w + bx];
-        if (other * (!had ? 8 : misty[look] ? 4 : 5) > all || std::abs(sum[0]) + std::abs(sum[1]) + std::abs(sum[2]) > (had ? 72 : 48) * all) continue;
+        const auto point = [&](int x, int y) { return of[(size_t)(top + y - by * 16) * pitch + (left + x - bx * 16)]; };
+        const auto same = [&]() -> int64_t {  // how different it is, or -1 if it is another drawing
+          int all = 0, other = 0, sum[3] = {};
+          int64_t off = 0;
+          for (int y = y0; y < y1; ++y) {
+            for (int x = x0; x < x1; ++x) {
+              const uint32_t c = picture[(size_t)y * w + x];
+              const uint32_t o = point(x, y);
+              if (!ground(c) || !(o >> 24)) continue;
+              ++all;
+              off += (int64_t)far(c, o, d->gain, over[look]);
+              if (misty[look]) for (int k = 0; k < 3; ++k) sum[k] += (int)((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k] - over[look][k]);
+              if (turns(p.looks[look], (size_t)(top + y) * wide + left + x)) continue;
+              if (far(c, o, d->gain, over[look]) < near[look] * 1.2f) continue;
+              bool light = true;  // it is lighter all over: something that shines over it
+              for (int k = 0; k < 3; ++k) light &= (int)(c >> 8 * k & 255) + 8 >= (o >> 8 * k & 255) * d->gain[k] + over[look][k];
+              other += !light;
+            }
+          }
+          // The drawing of what is over it is as light as dark: together they say whether the block is the same.
+          return other * (!had ? 8 : misty[look] ? 4 : 5) <= all && std::abs(sum[0]) + std::abs(sum[1]) + std::abs(sum[2]) <= (had ? 72 : 48) * all ? off : -1;
+        };
+        const int64_t now = same();
+        if (old) {
+          cell = old->cell, of = old->was.data(), pitch = 16;
+          const int64_t then = same();
+          if (then < 0 || (now >= 0 && now <= then)) cell = cells[block], of = &was[((size_t)by * wide + bx) * 16], pitch = wide;
+          if (then < 0 && now < 0) continue;
+        } else if (now < 0) {
+          continue;
+        }
         some = true;
         d->blocks[(size_t)by * p.w + bx] = 1;
         int runs = 0;
@@ -299,7 +359,7 @@ class Redrawn {
             const size_t i = (size_t)y * w + x;
             const int ix = (left + x) & 15, iy = (top + y) & 15;
             d->cells[i] = (cell & 31) | (cell >> 5 & 31) << 8 | (uint32_t)(iy << 4 | ix) << 16 | 1u << 24 | water;
-            const uint32_t c = picture[i], o = was[(size_t)(top + y) * wide + left + x];
+            const uint32_t c = picture[i], o = point(x, y);
             if (p.bare || !ground(c) || !(o >> 24) || far(c, o, d->gain) < 24 || turns(p.looks[look], (size_t)(top + y) * wide + left + x) == kRuns) continue;
             uint32_t more = 0;
             for (int k = 0; k < 3; ++k) more |= (uint32_t)std::min(std::max((int)std::lround((c >> 8 * k & 255) - (o >> 8 * k & 255) * d->gain[k]) / 2 + 128, 0), 255) << 8 * k;
@@ -393,6 +453,30 @@ class Redrawn {
   };
   std::unordered_map<uint32_t, uint32_t> where_;  // each block, by its number
   std::unordered_map<int, Known> known_;
+};
+
+/// What is to be changed, one picture after another. When one goes to another place the game has it already in its memory,
+/// and the picture is still of the one before, going dark: until it has gone, that is the one.
+class Follow {
+ public:
+  using Place = std::shared_ptr<const Redrawn::Place>;
+  /// [place]: the one of the game now, or nothing if it is not ready. [from], [last]: as in Redrawn::dress.
+  std::shared_ptr<const Dress> dress(const Place& place, const uint32_t* picture, int w, int h, const std::vector<Redrawn::From>& from) {
+    if (was_ && (!place || place->map != was_->map)) {
+      if (std::none_of(picture, picture + (size_t)w * h, [](uint32_t c) { return c & 0xFFFFFF; })) return was_ = nullptr, last_ = nullptr;
+      const float old = Redrawn::sure(*was_, picture, w, h, from_), now = place && place->any() ? Redrawn::sure(*place, picture, w, h, from) : -1;
+      if (old < 0 ? now < 0 : old > .75f && old >= now) return last_ = Redrawn::dress(was_, picture, w, h, from_, last_.get());
+      was_ = nullptr;
+    }
+    last_ = Redrawn::dress(place, picture, w, h, from, last_.get());
+    if (last_) was_ = place, from_ = from;
+    return last_;
+  }
+
+ private:
+  Place was_;
+  std::vector<Redrawn::From> from_;
+  std::shared_ptr<const Dress> last_;
 };
 
 }  // namespace ark_light

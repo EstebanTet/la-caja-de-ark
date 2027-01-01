@@ -87,7 +87,7 @@ class Crowd {
   /// Learns a few more of the pieces, at most [sets] actors: unpacking them all at once would be noticed. False: that was all.
   bool learn(const ark::Actors& all, int sets) {
     if (colors_.empty()) {
-      colors_.resize(ark::Actors::kSets + 1);
+      colors_.resize(ark::Actors::kSets + 2);  // the last ones, all nothing, are of who is painted as he is seen
       for (int i = 0; i < ark::Actors::kSets; ++i) all.colors(i, colors_[i].c);
       all.colorsAt(looseColors_[all.spanish() ? 0 : 1], colors_[ark::Actors::kSets].c);
       for (const Look& l : loose_) keep(l);

@@ -26,6 +26,7 @@ def giros():
                         r=sum(cur[k]==antes[k-1] for k in range(a+1,b+1));T[i]=max(T[i],2 if b-a>=5 and r>=b-a else 1)
                 cur=antes
         G[m]=T
+    for m in (0x100,0x107,0x10E,0x115): G.setdefault(m,[0]*128)   # las fachadas: nada gira
     return G
 if __name__=='__main__':
     G=giros();print(sum(any(t) for t in G.values()),'lugares con colores que giran;',sum(2 in t for t in G.values()),'con agua')

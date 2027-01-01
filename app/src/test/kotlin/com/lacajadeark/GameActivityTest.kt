@@ -560,6 +560,59 @@ class GameActivityTest {
         assertEquals(android.view.View.GONE, over.visibility)
     }
 
+    private fun lower(): PanelView {
+        fun find(v: android.view.View): PanelView? = v as? PanelView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        return find(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView)!!
+    }
+
+    /** Start brings what the lower screen has to the main one, with the same page, and gives it back. */
+    @Test
+    fun startBringsThePanelUp() {
+        withGame()
+        begin()
+        panelReads()
+        val start = KeyEvent.KEYCODE_BUTTON_START
+        val over = views().filterIsInstance<PanelView>().single()
+        val below = lower()
+        said()
+        key(start)
+        said().let { assertTrue("$it", it.last() == "pause" && it.none { l -> l.startsWith("buttons") && l != "buttons 0" }) }
+        assertTrue(over.open && over.visibility == android.view.View.VISIBLE && !below.open && below.visibility == android.view.View.INVISIBLE)
+        key(r1)
+        key(a)
+        key(a)
+        assertTrue(said().let { it.contains("act 0 16") && it.last() == "go" })
+        assertTrue(!over.open && over.visibility == android.view.View.GONE && below.visibility == android.view.View.VISIBLE)
+        // The same button closes it; Select goes on opening it below.
+        key(start)
+        key(start)
+        assertEquals("go", said().last())
+        key(select)
+        assertTrue(below.open && !over.open)
+        key(b)
+        // It was up when the app was left: it comes back open, and nothing stays over the game.
+        key(start)
+        control.pause().stop()
+        control.restart().start().resume()
+        settle()
+        assertTrue(!over.open && over.visibility == android.view.View.GONE && lower().open)
+        key(b)
+    }
+
+    @Test
+    fun startWithOneScreen() {
+        alone()
+        val over = views().filterIsInstance<PanelView>().single()
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        assertTrue(over.open && over.visibility == android.view.View.VISIBLE)
+        control.pause().stop()
+        control.restart().start().resume()
+        settle()
+        assertTrue(over.open && over.visibility == android.view.View.VISIBLE)
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        assertEquals(android.view.View.GONE, over.visibility)
+    }
+
     private fun finger(pad: TouchPad, action: Int, vararg at: Pair<Float, Float>) {
         val p = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = i } }
         val c = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = at[i].first; y = at[i].second } }

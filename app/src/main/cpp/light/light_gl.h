@@ -79,7 +79,7 @@ class Light {
         c = to;
       }
     }
-    scene_.look(picture, w, h, t, m.cut, m.glows, m.falls, people_.empty() ? nullptr : whose_.data(), people_);
+    scene_.look(picture, w, h, t, m.cut, m.glows, m.falls, people_.empty() ? nullptr : whose_.data(), people_, m.bright);
     if (!light || m.flat) return;
     load(mask_, scene_.width, scene_.height, reinterpret_cast<const uint32_t*>(scene_.mask.data()));
     softly(mask_, shade_, shadeB_, .55f);
@@ -525,6 +525,8 @@ class Light {
     glUniform3f(where(p, "add"), g.add[0], g.add[1], g.add[2]);
     glUniform1f(where(p, "sign"), g.less ? -1.f : 1.f);
     glUniform1i(where(p, "other"), g.other);
+    glUniform1i(where(p, "armed"), g.armed);
+    if (g.armed) glUniform3fv(where(p, "arm"), 8, g.arm);
     if (g.other) glUniform3fv(where(p, "painted"), 15, g.painted), glUniform3fv(where(p, "wears"), 15, g.wears);
     triangle();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, dressed_.fbo);

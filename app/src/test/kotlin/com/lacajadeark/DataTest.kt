@@ -13,6 +13,33 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class DataTest {
+    /** On the map he walks while he changes of place, and otherwise stands, looking where he went. */
+    @Test
+    fun walk() {
+        val walk = Walk()
+        walk.to(1, 100, 100, 0)
+        assertEquals(0, walk.step(0))
+        walk.to(1, 104, 100, 100)
+        assertEquals(Walk.Way.RIGHT, walk.way)
+        assertEquals(1, walk.step(100))
+        walk.to(1, 108, 103, 200)  // aslant: he goes on looking to the right
+        walk.to(1, 111, 107, 300)
+        assertEquals(Walk.Way.RIGHT, walk.way)
+        assertEquals(2, walk.step(100 + Walk.STEP_MS))
+        assertEquals(1, walk.step(100 + 6 * Walk.STEP_MS - Walk.STEP_MS * 6))
+        walk.to(1, 111, 101, 400)
+        assertEquals(Walk.Way.UP, walk.way)
+        // He strikes: he does not move.
+        walk.to(1, 111, 101, 500)
+        assertEquals(0, walk.step(400 + Walk.REST_MS + 1))
+        // A door is not a step.
+        walk.to(2, 300, 101, 1000)
+        assertFalse(walk.goes(1000))
+        walk.to(2, 300, 300, 1100)
+        assertFalse(walk.goes(1100))
+        assertEquals(Walk.Way.UP, walk.way)
+    }
+
     /** The towns are not spoken of before they are known; then, what they lack, and at the end that it is all done. */
     @Test
     fun towns() {

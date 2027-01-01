@@ -37,6 +37,7 @@ inline bool tint(const uint32_t* his, const uint32_t* now, float* gain, float* a
 /// Whose colours a drawing was painted with is not always who wears it: the same person with other clothes.
 /// [as]: those it was painted with, [his]: those he has in the cartridge, R in the low byte, and [now], as the console has them.
 inline void wears(const uint32_t* as, const uint32_t* his, const uint32_t* now, Guise& g) {
+  if (std::all_of(as + 1, as + 16, [](uint32_t c) { return !(c & 0xFFFFFF); })) return;  // painted as it is seen, with colours that are not those of its own
   if (std::equal(as + 1, as + 16, his + 1) && tint(his, now, g.gain, g.add)) return;
   const bool known = tint(his, now, g.gain, g.add, .04f);
   if (!known) std::fill(g.gain, g.gain + 3, 1.f), std::fill(g.add, g.add + 3, 0.f);
@@ -49,6 +50,12 @@ inline void wears(const uint32_t* as, const uint32_t* his, const uint32_t* now, 
   }
 }
 
+/// The weapons are one drawing with the colours of each: the console has them from dark to light, from 1 to 7, and white.
+inline void arms(const ark_wide::Hero& h, Guise& g) {
+  g.armed = h.found.arm >= 0;
+  for (int i = 0; g.armed && i < 8; ++i) for (int c = 0; c < 3; ++c) g.arm[i * 3 + c] = (h.arm[i < 7 ? i + 1 : 15] >> (16 - 8 * c) & 255) / 255.f;
+}
+
 /// [f]: his drawing. [painted]: null if they are [his]. [before]: how many sheets there are before those of [sheets].
 /// [side]: columns of the picture before the first one of the console's. [sheets]: the points of each one, 2048 x 2048.
 /// The points of [m.actors] that the new drawing covers go where he goes.
@@ -58,6 +65,7 @@ inline std::shared_ptr<const Guise> guise(const ark_wide::Hero& h, const Figures
   if (f.sheet >= sheets.size() || !sheets[f.sheet] || f.x + f.w > 2048 || f.y + f.h > 2048) return nullptr;
   auto g = std::make_shared<Guise>();
   wears(painted ? painted : his, his, h.colors, *g);  // always: the console has not drawn him, and he would not be there
+  arms(h, *g);
   g->sheet = before + f.sheet;
   g->from[0] = f.x, g->from[1] = f.y;
   g->w = f.w, g->h = f.h;

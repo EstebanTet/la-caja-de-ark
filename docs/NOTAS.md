@@ -16,7 +16,7 @@ Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor c
 Es la Caja por dentro: `Art.lining` (terciopelo), `cell` (huecos), `plate` (latón), `corner`, `compass` y `fitting`, con las piezas de `assets/ark/caja`. El arte de los iconos de las pestañas sale de los objetos redibujados; el mapa y el cofre son propios, con la misma técnica.
 Al lado del mapa solo va lo que es del mapa: brújula, Zona y Mundo, cofres y el siguiente paso (se apaga en Trucos: «Pistas en el mapa»). En una pantalla alta todo eso, y el pergamino de cada objeto, va debajo.
 La brújula señala el sitio del paso de la Guía desde Ark, o desde la entrada del lugar donde está; si es ahí mismo, o no hay pistas, el norte.
-Es uno solo: Select no llega al juego si ya se tiene la caja. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
+Es uno solo: Select no llega al juego si ya se tiene la caja. Start lo lleva a la pantalla principal (`raise`), con la de abajo a oscuras; solo es el del juego, la pausa, antes de empezar, dentro de su propia caja y en la versión original. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
 Rocas Mágicas: las que quedan, en `$07ED` (BCD, hasta 999). Las 73 que hay por los mapas son del guion `$84DD63` (`$84DD38` en inglés), y cada una enciende su bandera desde la `$900`.
 Cómo se mezclan las capas de cada mapa: el segundo byte de la lista de quién hay (6 bits) lleva a `$99:C2D4` (`$99:C2AE`), con los registros `$212C`, `$212D`, `$2130` y `$2131`. En vivo, en `$0468`.
 Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden: siempre se busca por número.
@@ -273,3 +273,14 @@ No es un vídeo: la consola dibuja cada escena, y la aplicación pone encima la 
 - Las agujas son tres piezas sueltas dibujadas por programa a juego con el reloj, sobre los dos relojes ya sin ellas. La Tierra es la foto del Apolo 17, la misma que usó el juego.
 - La portada va sin título, porque el logo sube solo hasta su sitio: lo que había debajo sale del fondo de la consola.
 - Las láminas se abren en otro hilo, las de la escena y las de la siguiente; si una no ha llegado, se ve la del juego.
+
+## Transiciones, animaciones y fachadas (0.27.0)
+
+- `0x97C & 0x8000` no quiere decir solo «dentro de la Caja»: el juego lo pone también en las puertas, los escalones y los fundidos. Para saberlo está `ark_wide::boxed`, que mira además dónde tiene los fondos. Tomarlo por lo mismo quitaba los dibujos en cada transición y la luz y el movimiento fluido en las escaleras.
+- `Scene::look` recibe cuánto brilla la pantalla (`letters.bright`): un sitio que sale del negro tiene desde el primer cuadro la luz que va a tener.
+- Lo animado del suelo (peces, llamas, balanzas) se pinta con un solo fondo para todos sus dibujos (`tools/taller/lugares/vivos.py`), y encima solo lo que se mueve.
+- Las fachadas de las torres (0x100, 0x107, 0x10E, 0x115) piden su segunda capa antes que la primera: `Rom` sigue leyendo en vez de pararse.
+- `gente.bin`: el juego de colores 522 es «pintado como se ve» (`wears` no lo toca). Lo usa lo que no es nadie: puertas, cadenas, pilares (`tools/taller/cosas.py`).
+- La lanza lleva los colores de cada arma, leídos de la consola (`Guise::arm`).
+- En el mapa del panel Ark anda o está de pie según dónde esté (`Walk`), con `assets/ark/pasos.webp`; lo que haga en el juego no cuenta.
+- La moneda son las gemas: la bolsa de `ark_bag.h` lleva una G.

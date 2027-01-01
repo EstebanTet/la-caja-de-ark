@@ -18,6 +18,7 @@ class Living {
  public:
   static constexpr int kTiles = 1024;
   static constexpr int kHalfWay = 4;   // pictures
+  static constexpr int kLate = 3;      // and for how many more a block that has changed may still be seen as it was
   static constexpr int kSure = 6;      // and those that a drawing has to stay to be believed again
   static constexpr float kRun = .19f;  // points of a river for each picture
 
@@ -40,6 +41,9 @@ class Living {
     }
     const size_t before[2] = {blocks[0].size(), blocks[1].size()};
     if (ram) for (int l = 0; l < 2; ++l) others(l, ram + kWords[l], blocks);
+    auto& old = now_->before;
+    for (auto& b : old) --b.left;
+    old.erase(std::remove_if(old.begin(), old.end(), [](const auto& b) { return b.left < 1; }), old.end());
     std::set<int> swapped[2];  // these start again, whatever they were
     if (ram) for (int both = 0; both < 2; ++both) swapped[both].insert(blocks[both].begin() + before[both], blocks[both].end());
     for (int both = 0; both < 2; ++both) {
@@ -50,7 +54,14 @@ class Living {
       const auto m = Redrawn::layers(now_->from, both, now_->from.colors.data());
       for (const int i : b) {
         const auto p = ark::drawLayers(m, i % m.w, i / m.w, 1, 1).rgba;
-        for (int y = 0; y < 16; ++y) std::copy(&p[y * 16], &p[y * 16] + 16, &look.was[((size_t)(i / m.w) * 16 + y) * m.w * 16 + i % m.w * 16]);
+        uint32_t* to = &look.was[((size_t)(i / m.w) * 16 * m.w + i % m.w) * 16];
+        if (look.cells[i] != Redrawn::kNowhere) {
+          Redrawn::Before b;
+          b.look = both, b.block = i, b.left = kLate, b.cell = look.cells[i];
+          for (int y = 0; y < 16; ++y) std::copy(to + (size_t)y * m.w * 16, to + (size_t)y * m.w * 16 + 16, &b.was[y * 16]);
+          old.push_back(b);
+        }
+        for (int y = 0; y < 16; ++y) std::copy(&p[y * 16], &p[y * 16] + 16, to + (size_t)y * m.w * 16);
         if (!look.colors.empty()) number(both, i);
         const auto gone = lost_[both].find(i);
         if (look.cells[i] == Redrawn::kNowhere && gone == lost_[both].end() && !swapped[both].count(i)) continue;

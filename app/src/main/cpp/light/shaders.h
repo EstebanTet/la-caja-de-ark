@@ -58,6 +58,17 @@ void main() {
   to = vec4(c, tag == 3 || tag == 8 || tag == 0 ? 1. : tag == 5 || tag == 6 ? .5 : tag == 2 || tag == 4 ? .2 : tag == 7 ? .28 : 0.);
 })";
 
+/// What lets the ground through comes with the few points of the console, and half of them only to mix colours: here as
+/// if it were drawn with a soft brush (a cubic spline, in four readings that the card already mixes).
+#define ARK_SOFT R"(
+vec4 soft(sampler2D s, vec2 at) {
+  vec2 size = vec2(textureSize(s, 0)), p = at * size - .5, f = fract(p), i = p - f;
+  vec2 a = (1. - f) * (1. - f) * (1. - f) / 6., b = (4. - 6. * f * f + 3. * f * f * f) / 6., d = f * f * f / 6., c = 1. - a - b - d;
+  vec2 l = a + b, r = c + d, x = (i - .5 + b / l) / size, y = (i + 1.5 + d / r) / size;
+  return (texture(s, x) * l.x + texture(s, vec2(y.x, x.y)) * r.x) * l.y + (texture(s, vec2(x.x, y.y)) * l.x + texture(s, y) * r.x) * r.y;
+}
+)"
+
 /// The ground that somebody has painted again, instead of what the network made of it. It is seen up to the edge of who
 /// stands on it, softly.
 inline const char* const kDressed = R"(
@@ -65,6 +76,7 @@ uniform sampler2D drawn, big, cells, more, blocks;
 uniform vec3 gain;
 uniform float ran;  // how far the water has run
 out vec4 to;
+)" ARK_SOFT R"(
 vec4 art(ivec4 c, ivec2 in_) { return texelFetch(blocks, c.xy * 64 + in_, 0); }  // it can be seen through
 ivec2 inside(ivec4 c, ivec2 q) { return ivec2(c.z & 15, c.z >> 4) * 4 + (q & 3); }
 // The same water, from further up: that of the block above if there is more there, or the same block again.
@@ -100,7 +112,7 @@ void main() {
   } else {
     d = art(c, inside(c, q));
   }
-  d.rgb = d.rgb * gain + (texture(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
+  d.rgb = d.rgb * gain + (soft(more, (vec2(q) + .5) / vec2(most + 1)).rgb * 255. - 128.) * 2. / 255.;
   to.rgb = mix(to.rgb, clamp(d.rgb, 0., 1.), much / 9. * d.a);
 })";
 
@@ -115,6 +127,9 @@ uniform vec3 gain, add;
 uniform float sign;
 uniform int other;
 uniform vec3 painted[15], wears[15];
+uniform int armed;
+uniform vec3 arm[8];
+const float kLight[8] = float[8](.06, .17, .29, .42, .53, .7, .87, 1.);  // of those colours in the cartridge, more or less
 out vec4 to;
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy), p = q - place.xy;
@@ -123,7 +138,13 @@ void main() {
   if (mirrored == 1) p.x = place.z - 1 - p.x;
   vec4 c = texelFetch(sheet, from + p, 0);
   if (c.a == 0.) return;
-  if (other == 1) {
+  bool his = armed == 0 || (int(c.a * 255. + .5) & 1) == 1;
+  if (!his) {
+    float light = dot(c.rgb, vec3(.299, .587, .114));
+    vec3 is = arm[0];
+    for (int i = 1; i < 8; ++i) is = mix(is, arm[i], clamp((light - kLight[i - 1]) / (kLight[i] - kLight[i - 1]), 0., 1.));
+    c.rgb = is;
+  } else if (other == 1) {
     vec3 more = vec3(0.);
     float all = 0.;
     for (int i = 0; i < 15; ++i) {
@@ -138,7 +159,7 @@ void main() {
   vec2 at = clamp((vec2(q) + .5) * .25 - box.xy, vec2(.5), box.zw - .5) / vec2(textureSize(seen, 0));
   vec4 s = texture(seen, at);
   float much = c.a * smoothstep(.3, .7, s.a);
-  vec3 d = clamp(c.rgb * gain + add, 0., 1.) * (texture(how, at).r * 255. / 128.) + sign * s.rgb;
+  vec3 d = (his ? clamp(c.rgb * gain + add, 0., 1.) : c.rgb) * (texture(how, at).r * 255. / 128.) + sign * s.rgb;
   to.rgb = mix(to.rgb, clamp(d / max(s.a, .01), 0., 1.), much);
   if (much > .15) to.a = .5;
 })";
@@ -162,6 +183,7 @@ uniform vec4 rest;      // and how far on from the picture before
 uniform int walked;     // which of them is walked on: where there is nothing at all, it is with it
 uniform vec3 veil;      // where what is seen through is taken from, and whether it adds or takes away; 0: there is none
 out vec4 to;
+)" ARK_SOFT R"(
 ivec2 most;
 bool out_(vec2 p) { return any(lessThan(p, vec2(-.5))) || any(greaterThan(p, vec2(most) + .5)); }
 vec4 one(sampler2D s, vec2 p) { return texelFetch(s, clamp(ivec2(floor(p + .5)), ivec2(0), most), 0); }
@@ -202,7 +224,7 @@ void main() {
   if (b.a > .8) b = back(before, p + rest.xy, 0);
   if (b.a < .8) to = b;
   if (veil.z != 0. && to.a < .35) {
-    vec4 h = texture(haze, ((p + .5) * .25 + veil.xy) / vec2(textureSize(haze, 0)));
+    vec4 h = soft(haze, ((p + .5) * .25 + veil.xy) / vec2(textureSize(haze, 0)));
     to.rgb = clamp(to.rgb * h.a + h.rgb * veil.z, 0., 1.);
   }
 })";

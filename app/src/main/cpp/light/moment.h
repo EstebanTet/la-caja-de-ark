@@ -52,6 +52,8 @@ struct Guise {
   float gain[3] = {1, 1, 1}, add[3] = {};     // how the game shows its colours now
   bool other = false;                         // before that, those of [painted] become those of [wears]
   float painted[45] = {}, wears[45] = {};
+  bool armed = false;                         // what he has in his hands, whose points have an even alpha, goes from dark to light by [arm]
+  float arm[24] = {};
   int left = 0, top = 0, columns = 0, rows = 0;  // the points of the picture round it
   std::vector<uint32_t> seen;                 // for each: what the console adds to him, and 255, or 0 where something is in front
   std::vector<uint32_t> how;                  // and how much there is of him, 128 being all
@@ -104,6 +106,7 @@ struct Moment {
   float heroX = -1, heroY = -1;   // 0-1; -1: nobody
   bool flat = false;              // a place without ground: menus, titles, the whole world
   bool cut = false;               // another place
+  float bright = 1;               // how much of its light the screen has, 0-1
   // How far everything has gone since the picture before, in points of the console; without it nothing is drawn in between.
   bool moves = false;
   int ground[2][2] = {};          // the scroll of both backgrounds

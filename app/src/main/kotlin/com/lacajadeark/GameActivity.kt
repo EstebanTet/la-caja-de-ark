@@ -54,7 +54,10 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The menu of the game: on the lower screen, or over the game when there is no other. */
     private lateinit var over: PanelView
     private var panel: Panel? = null
-    private val board get() = panel?.view ?: over
+    private val board get() = panel?.view?.takeUnless { raised } ?: over
+
+    /** What the lower screen has is over the game now, and the lower one is dark. */
+    private var raised = false
 
     /** "es" or "en"; null while there is no game. */
     private var language: String? = null
@@ -530,7 +533,7 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The menu was open on the lower screen when the app was left. */
     private var openBelow = false
 
-    private fun openMenu(page: PanelView.Page? = null) {
+    private fun openMenu(page: PanelView.Page? = null, above: Boolean = false) {
         if (!playing || busy) return
         val now = SystemClock.uptimeMillis()
         if (now - menuAt < 250) return  // the same press, told twice
@@ -538,10 +541,22 @@ class GameActivity : Activity(), PanelView.Actions {
         if (stopped) return closeMenu()
         stopKeys()
         Core.pause(true)
+        if (above) raise(true)
         page?.let { board.show(it) }
         board.open = true
         if (board === over) over.visibility = View.VISIBLE else menu.waits = true
         showPad()
+    }
+
+    private fun raise(up: Boolean) {
+        val below = panel?.view
+        if (raised == up || below == null) return
+        raised = up
+        val (from, to) = if (up) below to over else over to below
+        from.stop()
+        to.follow(from)
+        to.start()
+        below.visibility = if (up) View.INVISIBLE else View.VISIBLE
     }
 
     private fun shutBoard() {
@@ -549,6 +564,7 @@ class GameActivity : Activity(), PanelView.Actions {
         border.border = side
         over.open = false
         over.visibility = View.GONE
+        raise(false)
         panel?.view?.open = false
         menu.waits = false
     }
@@ -1447,9 +1463,13 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.WEAPON -> if (down) nextWeapon()
             Button.ITEM_1 -> if (down) take(0)
             Button.ITEM_2 -> if (down) take(1)
+            Button.START -> if (down && startOpens()) openMenu(above = true) else push()
             else -> push()
         }
     }
+
+    /** Start brings the panel to the main screen. It is the console's before the game has begun, in its own box, and when all is as it was made. */
+    private fun startOpens() = !untouched && Core.signs() and (BEGUN or IN_OLD_BOX) == BEGUN
 
     /** One menu for all: this one, but inside the game's own box, that is left with the same button. */
     private fun menuButton() {
@@ -1599,6 +1619,7 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             Button.MENU -> openMenu(PanelView.Page.MORE)
             Button.SELECT -> if (Core.signs() and (HAS_BOX or IN_OLD_BOX) == HAS_BOX) openMenu() else push()
+            Button.START -> if (startOpens()) openMenu(above = true) else push()
             Button.SPELL -> castNow()
             Button.WEAPON -> nextWeapon()
             Button.ITEM_1 -> take(0)
@@ -1693,7 +1714,13 @@ class GameActivity : Activity(), PanelView.Actions {
         val had = board.open
         panel?.dismiss()
         panel = null
+        val up = raised
+        raised = false
         menu.waits = false
+        if (up && !visible) {  // it is the lower one that comes back open
+            over.open = false
+            over.visibility = View.GONE
+        }
         if (!visible) return
         over.start()
         // The menu was there: it goes on here.
@@ -1745,7 +1772,7 @@ class GameActivity : Activity(), PanelView.Actions {
         box?.rest()
         hum()
         displays.unregisterDisplayListener(displayNews)
-        openBelow = panel?.view?.open == true
+        openBelow = panel != null && board.open
         hidePanel()
         over.stop()
         // Android may close the app from here on: this very moment stays for "Continue".

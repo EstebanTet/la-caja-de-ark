@@ -838,7 +838,7 @@ std::vector<uint32_t> openPicture(const std::vector<uint8_t>& file) {
   return out;
 }
 
-std::shared_ptr<const ark_light::Dress> g_dress;  // the last place put on the picture
+ark_light::Follow g_follow;  // the places put on the picture
 ark_light::Painter g_painter([](const std::vector<uint8_t>& file) {
   int w = 0, h = 0;
   auto out = openPicture(file, w, h, true);
@@ -1001,7 +1001,8 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   const ark::Game g(g_rom, dsnes_wram());
   ark_light::Moment m;
   m.times = (int)times;
-  const bool box = g.playing() && g.word(0x97C) & 0x8000;
+  m.bright = ark_wide::letters.bright;
+  const bool box = g.playing() && ark_wide::boxed;
   const int now = box ? ark_light::Redrawn::kBox : g.playing() ? g.map() : -1;
   m.cut = now != place || g_cut.exchange(false);
   place = now;
@@ -1229,7 +1230,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       dye.paper = tags && g_face && g_board && ark_wide::heading.alone;
       dye.ink = dye.paper ? ark::look::mix(0, 0x3A2412, ark_wide::heading.bright) : 0xFFFFFF;
     }
-    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, dye, tags ? g_face : nullptr, said.menu, &g_coming);
+    const auto over = g_type.dress(said.point, ark_wide::Letters::kW, said.columns * 8, said.rows * 8, said.plain, dye, tags ? g_face : nullptr, said.menu, &g_coming, said.menu ? 1 : said.bright);
 #ifdef DSNES_SHADERS
     g_over = over;
 #endif
@@ -1365,7 +1366,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
       }
       if (ark_wide::veil.on && tags && times == 1 && !m.flat) m.haze = haze(picture.data(), line, height, side);
       if (g_painted && tags && times == 1 && !m.flat) {
-        const bool box = ark::Game(g_rom, dsnes_wram()).word(0x97C) & 0x8000;
+        const bool box = ark_wide::boxed;
         const auto still = g_painter.at(box ? ark_light::Redrawn::kBox : ark::Game(g_rom, dsnes_wram()).map(), m.cut, dsnes_wram());
         const auto place = box ? still : g_painter.living(still, dsnes_vram(), dsnes_cgram(), dsnes_wram());
         // While the camera moves, the picture is of where it was. The console begins at its second line.
@@ -1375,8 +1376,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         std::vector<ark_light::Redrawn::From> from{{now.first + over, now.second}};
         if (before != now) from.push_back({before.first + over, before.second});
         before = now;
-        m.dress = ark_light::Redrawn::dress(place, picture.data(), (int)line, (int)height, from, g_dress.get());
-        g_dress = m.dress;
+        m.dress = g_follow.dress(place, picture.data(), (int)line, (int)height, from);
         static uint64_t tried = 0, drawn = 0;  // its number, and the sheet it was looked for in
         static int in = 0;
         static std::shared_ptr<const ark_light::Over> mine, lit;

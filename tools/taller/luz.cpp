@@ -125,6 +125,9 @@ int main(int n, char** v) {
       his.read(reinterpret_cast<char*>(g->add), 12);
       g->other = is[9];
       if (g->other) his.read(reinterpret_cast<char*>(g->painted), 180), his.read(reinterpret_cast<char*>(g->wears), 180);
+      int armed = 0;
+      his.read(reinterpret_cast<char*>(&armed), 4), g->armed = armed;
+      if (armed) his.read(reinterpret_cast<char*>(g->arm), 96);
       g->sheet = is[0], g->from[0] = is[1], g->from[1] = is[2], g->w = is[3], g->h = is[4], g->x = is[5], g->y = is[6];
       g->mirrored = is[7], g->less = is[8], g->left = is[10], g->top = is[11], g->columns = is[12], g->rows = is[13];
       g->seen.resize((size_t)g->columns * g->rows);
@@ -190,15 +193,16 @@ int main(int n, char** v) {
     }
     std::ifstream place(std::string(v[i]) + ".sitio");  // mapa y punto del mapa que se ve arriba a la izquierda
     if (int map, left, top; !painted.empty() && place >> map >> left >> top) {
+      std::vector<Redrawn::From> seen{{left, top}, {left, top - 1}, {left, top + 1}};
+      if (int l, t; place >> l >> t) seen.push_back({l, t}), seen.push_back({l, t - 1});  // y dónde estaba en el cuadro de antes
       static const std::vector<uint8_t> nothing(0x2000);
-      static std::shared_ptr<const Dress> last;
+      static Follow follow;
       auto at = painter.at(map, false, nothing.data());
       for (; !at; at = painter.at(map, false, nothing.data())) std::this_thread::sleep_for(std::chrono::milliseconds(2));
       // Lo que se mueve en el sitio: los 64 KB de los dibujos y los 128 primeros colores de la consola.
       if (const std::string now = file(std::string(v[i]) + ".vivo"); map != Redrawn::kBox && now.size() >= 65792) at = painter.living(at, (const uint8_t*)now.data(), (const uint16_t*)&now[65536], now.size() >= 65792 + 0x20000 ? (const uint8_t*)&now[65792] : nullptr);  // y los 128 KB de la memoria
-      m.dress = Redrawn::dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], {{left, top}, {left, top - 1}, {left, top + 1}}, last.get());
-      last = m.dress;
-      std::printf("mapa %x: %zu bloques, %s\n", map, at->blocks.size(), m.dress ? "se cambia" : "se queda");
+      m.dress = follow.dress(at, reinterpret_cast<const uint32_t*>(&raw[8]), size[0], size[1], seen);
+      std::printf("mapa %x: %zu bloques, %s %x, %d en pantalla\n", map, at->blocks.size(), m.dress ? "se cambia" : "se queda", m.dress ? m.dress->place : 0, m.dress ? (int)std::count(m.dress->blocks.begin(), m.dress->blocks.end(), 1) : 0);
     }
     if (std::ifstream veil(std::string(v[i]) + ".velo", std::ios::binary); veil) {  // si quita, seis medidas (moment.h) y los puntos
       auto z = std::make_shared<Haze>();
