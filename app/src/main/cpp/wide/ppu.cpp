@@ -178,9 +178,9 @@ auto PPU::refresh() -> void {
     //previous video frames may have drawn data here that would now be stale otherwise.
     if(!latch.overscan && pitch != frame.pitch && width != frame.width && height != frame.height) {
       for(uint y : range(240)) {
-        if(y >= 8 && y <= 230) continue;  //these scanlines are always rendered.
-        auto output = this->output + (!hd() ? (y * 1024 + (interlace() && field() ? 512 : 0)) : (y * 256 * hdScale() * hdScale()));
-        auto width = (!hd() ? (!hires() ? 256 : 512) : (256 * hdScale() * hdScale()));
+        if(y >= 8 && y <= 231) continue;  //these scanlines are always rendered.
+        auto output = this->output + (!hd() ? (y * 1024 + (interlace() && field() ? 512 : 0)) : (y * (256+2*widescreen()) * hdScale() * hdScale()));  //ark_wide: the sides count too, or what goes black is a band in the middle
+        auto width = (!hd() ? (!hires() ? 256 : 512) : ((256+2*widescreen()) * hdScale() * hdScale()));
         memory::fill<uint32>(output, width);
       }
     }

@@ -153,6 +153,7 @@ struct Carried {
   uint64_t known = 0;                    // the one that somebody else draws: written from out of here
   int thing = 0;                         // it is one of those of the box
   float lit = 1;                         // and how bright it is, as well
+  bool flip = false;                     // seen the other way round: he looks to the left
   bool sprite[128] = {};
 };
 extern Carried carried;

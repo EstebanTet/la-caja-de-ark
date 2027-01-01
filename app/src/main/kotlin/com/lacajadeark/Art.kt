@@ -287,6 +287,7 @@ class Art(private val game: Game?, private val letters: Typeface?, private val s
 
     /** In lines no wider than [most], cut between words. */
     fun lines(text: String, most: Float): List<String> {
+        if ('\n' in text) return text.split('\n').flatMap { lines(it, most) }
         val out = mutableListOf("")
         for (word in text.split(' ')) {
             val longer = if (out.last().isEmpty()) word else "${out.last()} $word"

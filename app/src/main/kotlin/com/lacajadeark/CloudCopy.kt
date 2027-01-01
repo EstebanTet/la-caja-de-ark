@@ -62,7 +62,7 @@ class CloudCopy private constructor(val file: ByteArray, val entries: Map<String
         private const val FORMAT = 1
         private const val MOST_MARKS = 200
         private const val MOST = 64 shl 20
-        private val OURS = Regex("""saves/terranigma-(es|en)\.srm|states/(es|en)\.(quick|s[1-6]|auto[0-2]|last)(\.pic|\.sram)?|(travels|sayings)-(es|en)""")
+        private val OURS = Regex("""saves/terranigma-(es|en)\.srm|states/(es|en)\.(quick|s[1-6]|auto[0-2]|last)(\.pic|\.place|\.sram)?|(travels|sayings)-(es|en)""")
 
         /** What goes in a copy, of all there is in [root]. */
         fun here(root: File): List<File> = (listOf("saves", "states").flatMap { File(root, it).listFiles().orEmpty().toList() } + root.listFiles().orEmpty())
@@ -140,7 +140,7 @@ class CloudCopy private constructor(val file: ByteArray, val entries: Map<String
 
         private fun isPlayed(path: String, bytes: ByteArray) = when {
             path.startsWith("saves/") -> Files.saveIn(bytes) != null
-            path.startsWith("states/") -> !path.endsWith(".pic") && !path.endsWith(".sram")
+            path.startsWith("states/") -> !path.endsWith(".pic") && !path.endsWith(".place") && !path.endsWith(".sram")
             else -> false
         }
 

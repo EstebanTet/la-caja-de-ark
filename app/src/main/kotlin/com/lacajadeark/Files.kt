@@ -22,6 +22,12 @@ class Files(private val root: File, private val private: File) {
 
     fun picture(state: File) = File("${state.path}.pic")
 
+    /** Where he was at that moment; empty when it is not known, as in what was kept before 0.30. */
+    fun place(state: File): String {
+        val name = runCatching { File("${state.path}.place").readText() }.getOrDefault("")
+        return if (name == "*") Texts(Say.WORLD) else name
+    }
+
     /** Going on from the last time would undo what has been saved in the cartridge since then, if anything has. */
     fun canContinue(language: String): Boolean {
         val last = state(language, Slot.LAST)

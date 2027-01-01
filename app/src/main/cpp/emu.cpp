@@ -410,6 +410,20 @@ void saveSram(const std::string& statePath) {
   std::fclose(f);
 }
 
+// Where he was at that moment, in "<state>.place": what the game calls it, or "*" in the world outside.
+void savePlace(const std::string& statePath) {
+  const std::string path = statePath + ".place";
+  const ark::Game game(g_rom, dsnes_wram());
+  const std::string name = game.world() ? "*" : game.place();
+  FILE* f = name.empty() ? nullptr : std::fopen(path.c_str(), "wb");
+  if (!f) {
+    std::remove(path.c_str());
+    return;
+  }
+  std::fwrite(name.data(), 1, name.size(), f);
+  std::fclose(f);
+}
+
 bool saveState(const std::string& path) {
   size_t size = retro_serialize_size();
   if (size == 0) return false;
@@ -425,6 +439,7 @@ bool saveState(const std::string& path) {
     return false;
   }
   savePicture(path);
+  savePlace(path);
   saveSram(path);
   return true;
 }
@@ -1243,6 +1258,9 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
 #else
   const bool tags = false;
 #endif
+#ifdef DSNES_SHADERS
+  dsnes_shader::setTape(g_rewind ? (float)side / (float)line : -1);
+#endif
   std::vector<uint32_t>& picture = g_presenter.buffer();
   picture.assign((size_t)line * height, 0xFF000000u);
   for (unsigned y = 0; y < height; ++y) {
@@ -1410,22 +1428,24 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
         static int in = 0;
         static std::shared_ptr<const ark_light::Over> mine, lit;
         static float bright = 1;
+        static bool flip = false;
         auto& c = ark_wide::carried;
         if (c.on && !c.thing && place && place->sheet && c.is != drawn && (tried != c.is || in != place->sheet)) {
           tried = c.is, in = place->sheet;
           const auto sheet = g_painter.sheet(place->sheet);
-          if (auto o = sheet ? ark_light::carried(c.points, *place, *sheet) : nullptr) mine = lit = o, bright = 1, drawn = c.is;
+          if (auto o = sheet ? ark_light::carried(c.points, *place, *sheet) : nullptr) mine = lit = o, bright = 1, flip = false, drawn = c.is;
         }
         c.known = drawn;
         if (c.on && !c.thing && drawn && c.is == drawn) {
-          if (c.bright != bright) {
+          if (c.bright != bright || c.flip != flip) {
             auto o = std::make_shared<ark_light::Over>(*mine);
             for (auto& v : o->points) {
               const uint32_t was = v;
               v &= 0xFF000000;
               for (int k = 0; k < 3; ++k) v |= (uint32_t)((was >> 8 * k & 255) * c.bright) << 8 * k;
             }
-            lit = o, bright = c.bright;
+            for (int y = 0, n = o->w * 4; c.flip && y < n; ++y) std::reverse(o->points.begin() + y * n, o->points.begin() + (y + 1) * n);
+            lit = o, bright = c.bright, flip = c.flip;
           }
           ark_light::Hit one;
           one.ten = lit, one.many = 1, one.left = one.top = ark_light::kCarriedEdge;

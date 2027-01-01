@@ -261,7 +261,7 @@ class MenuView(context: Context) : View(context) {
         val head = 26f + named + lines * LINE + if (note.isEmpty()) 0 else 4
         most = ((room - head - 26) / ROW).toInt()
         val shown = minOf(rows.size, most)
-        val tall = maxOf(head + shown * ROW + 28, if (pictured) 160f else 0f)
+        val tall = maxOf(head + shown * ROW + 28, if (pictured) maxOf(160f, head + 84 + 30) else 0f)
         val x0 = Math.round((w - wide) / 2).toFloat()
         val y0 = Math.round(if (title) 66 + (188 - tall) / 2 else (H - tall) / 2).toFloat()
         if (title && art.title(c, Math.round(w / 2 - 84).toFloat(), 5f, 168f) == 0f) {

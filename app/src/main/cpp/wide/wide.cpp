@@ -761,7 +761,7 @@ void carry() {
   if (!counted || io.displayDisable || io.obj.baseSize || io.bgMode == 7) return;
   for (int i = 0; i < 128; ++i) {
     const auto& o = p.objects[i];
-    if (o.character != 0x6A || o.nameselect || !o.size || o.palette != 7 || o.hflip || o.vflip || (o.y >= 224 && o.y < 240) || o.x == 256) continue;
+    if (o.character != 0x6A || o.nameselect || !o.size || o.palette != 7 || o.vflip || (o.y >= 224 && o.y < 240) || o.x == 256) continue;
     uint8_t which[256];
     uint32_t its[16];
     points(which, its, io.obj.tiledataAddress + 0x6A * 16, 256, 240);
@@ -769,7 +769,8 @@ void carry() {
     c.is = 0xCBF29CE484222325ull;
     for (const uint32_t v : c.points) c.is = (c.is ^ v) * 0x100000001B3ull;
     c.thing = isThing ? isThing(which, its, &c.lit) : 0;
-    c.on = true;
+    if (c.thing && o.hflip) continue;  // those are never turned
+    c.on = true, c.flip = o.hflip;
     c.x = (o.x >= 352 ? o.x - 512 : (int)o.x) + (i < now.overlay ? now.shift : 0);
     c.y = (o.y >= 224 ? o.y - 256 : (int)o.y) - 1;
     c.sprite[i] = c.thing || c.known == c.is;

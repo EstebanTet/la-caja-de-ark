@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -24,6 +25,7 @@
 
 #include "../light/light_gl.h"
 #include "../light/pace.h"
+#include "../light/tape.h"
 #include "third_party/librashader_ld.h"
 
 #define LOG_TAG "DsnesShader"
@@ -72,6 +74,7 @@ double nowMs() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 std::atomic<bool> g_smooth{true};
+std::atomic<float> g_tape{-1};  // running back: what is empty at each side of the picture, of its width; -1: it does not
 std::mutex g_sheetsMutex;
 ark_light::Light::Sheets g_sheets, g_guises;
 ark_light::Light::Arts g_arts;
@@ -322,6 +325,7 @@ class Renderer {
   void release() {
     freeChain();
     light_.release();
+    tape_.release();
     buffers_.clear();
     GLuint fbos[2] = {srcFbo_, outFbo_};
     GLuint textures[2] = {srcTex_, outTex_};
@@ -458,10 +462,13 @@ class Renderer {
     EGLint surfaceW = 0, surfaceH = 0;
     eglQuerySurface(display, surface, EGL_WIDTH, &surfaceW);
     eglQuerySurface(display, surface, EGL_HEIGHT, &surfaceH);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glBlitFramebuffer(0, 0, (GLint)readW, (GLint)readH, 0, surfaceH, surfaceW, 0,
-                      GL_COLOR_BUFFER_BIT, filter);
+    const float tape = g_tape;
+    if (tape < 0 || !tape_.draw(readFbo, (int)readW, (int)readH, filter, surfaceW, surfaceH, (float)std::fmod(nowMs() / 1000, 600.), tape)) {
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+      glBlitFramebuffer(0, 0, (GLint)readW, (GLint)readH, 0, surfaceH, surfaceW, 0,
+                        GL_COLOR_BUFFER_BIT, filter);
+    }
     // The alpha of a picture may hold its layers: the window is always solid.
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
     glClearColor(0, 0, 0, 1);
@@ -547,6 +554,7 @@ class Renderer {
   unsigned srcW_ = 0, srcH_ = 0, outW_ = 0, outH_ = 0;
   BufferTextures buffers_;
   ark_light::Light light_;
+  ark_light::Tape tape_;
   double came_ = 0, due_ = 0, every_ = 20;  // ms
   bool going_ = false;
   bool own_ = false, lit_ = false;  // the app's own drawing, and with light
@@ -887,6 +895,7 @@ bool wantsTags() {
 }
 
 void setSmooth(bool on) { g_smooth = on; }
+void setTape(float side) { g_tape = side; }
 
 void setSheets(ark_light::Light::Sheets from) {
   std::lock_guard<std::mutex> lock(g_sheetsMutex);

@@ -601,6 +601,10 @@ class ScreensTest {
             })
             menu.say("${Texts(Say.SAVED)}: ${Slot.QUICK.title}")
             shoot(menu, 1920, 1080, "menu-cargar-$language")
+            menu.only(MenuView.Page(Texts(Say.SURE_LOAD), "Crysta · 30/12/26 18:42\n${Texts(Say.SURE_LOAD_NOTE)}") {
+                listOf(Say.NO, Say.YES_LOAD).map { MenuView.Row(Texts(it), picture = { game.picture("box") }) }
+            })
+            shoot(menu, 1920, 1080, "menu-volver-$language")
         }
         val art = Art(game, null, true).apply { refine(); dress() }
         for (b in Border.entries) {

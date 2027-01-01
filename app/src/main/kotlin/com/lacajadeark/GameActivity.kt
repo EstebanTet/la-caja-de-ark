@@ -718,9 +718,15 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun slotRow(slot: Slot, act: () -> Unit): MenuView.Row {
         val file = files.state(language ?: "es", slot)
         val day = if (file.exists()) DATE.format(Date(file.lastModified())) else Texts(Say.EMPTY)
+        return MenuView.Row(slot.title, day, picture = pictureOf(slot), act = act)
+    }
+
+    /** What was seen at that moment. It is read once, and made finer a little later. */
+    private fun pictureOf(slot: Slot): () -> Bitmap? {
+        val file = files.state(language ?: "es", slot)
         var read = false
         var picture: Bitmap? = null
-        return MenuView.Row(slot.title, day, picture = {
+        return {
             if (!read) {
                 val from = files.picture(file)
                 picture = pictureOf(from)
@@ -730,7 +736,7 @@ class GameActivity : Activity(), PanelView.Actions {
             }
             read = true
             picture
-        }, act = act)
+        }
     }
 
     private fun pictureOf(file: java.io.File): Bitmap? {
@@ -775,7 +781,22 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     override fun quickSave() = keep(true, Slot.QUICK)
-    override fun quickLoad() = keep(false, Slot.QUICK)
+
+    /** What one has now would be gone: first it says where, when and how it was. */
+    override fun quickLoad() {
+        if (!playing || busy) return
+        val file = files.state(language ?: return, Slot.QUICK)
+        if (!file.exists()) return menu.say(Texts(Say.NONE_SAVED))
+        val going = !stopped
+        if (going) openMenu()
+        if (!stopped) return
+        val picture = pictureOf(Slot.QUICK)
+        val no = { if (going) closeMenu() else menu.back() }
+        val note = listOf(files.place(file), DATE.format(Date(file.lastModified()))).filter { it.isNotEmpty() }.joinToString(" · ") + "\n" + Texts(Say.SURE_LOAD_NOTE)
+        menu.open(MenuView.Page(Texts(Say.SURE_LOAD), note, leave = if (going) ({ closeMenu() }) else null) {
+            listOf(MenuView.Row(Texts(Say.NO), picture = picture, act = no), MenuView.Row(Texts(Say.YES_LOAD), picture = picture) { keep(false, Slot.QUICK) })
+        })
+    }
 
     // ---- options ----
 

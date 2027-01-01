@@ -59,6 +59,10 @@ bool wantsTags();
    screen can show. What is seen is then up to one picture late. */
 void setSmooth(bool on);
 
+/* The picture as a video tape that runs back (light/tape.h), whatever the preset. [side]: what is empty at each side of it,
+   of its width; -1: as it is. */
+void setTape(float side);
+
 /* True once this GPU has turned out to be too slow or too old for the preset in use, which is
    then drawn more simply. */
 bool tooMuch();

@@ -44,7 +44,9 @@ Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no ll
 - `tools/taller/luz.cpp` lo dibuja todo en el ordenador, sin consola.
 - `Pace` (`light/pace.h`) quita cosas (los pasos intermedios, luego la luz) solo si se pierde más de una imagen de cada cinco durante diez segundos. Medir lo que tarda una no vale: una GPU que va sobrada baja su reloj y tarda más. Los pasos intermedios vuelven tras quince segundos sin pérdidas (y si se repite, cada vez más tarde): lo que se pierde al arrancar, leyendo láminas, no dice nada del resto.
 - **Las salas de la Caja** (`0x97C & 0x8000`; el mapa de `0x47E` sigue siendo el de fuera): `mundo/caja.webp`, las cuatro en 2048 x 2048, es un lugar más, `Redrawn::kBox`. Las cosas son fondo, cuatro cuadros seguidos: `shelves()` las quita si `light/things.h` las conoce, por el dibujo y sus colores (el mercader oscurece lo que no se puede pagar), y se ponen con las de `gente/objetos.webp`, la última lámina.
-- **El mostrador del mercader**: lo que vende va en el mismo cuadro (`0x6A`) que lo que Ark levanta; `sell()` da el por, el igual y la moneda, y `ark_price.h` los dibuja. Lo levantado del suelo se recorta del propio lugar repintado (`light/carried.h`).
+- **Carga rápida**: pregunta antes de volver, con la imagen, el lugar y la fecha. El nombre del lugar se guarda al lado de la partida (`.place`; `*` es el mundo).
+- **Rebobinar**: `light/tape.h` pinta la cinta encima de todo mientras `g_rewind`; se ve en el ordenador con `tools/taller/cinta.cpp`. La banda negra que cruzaba era de bsnes: al cambiar de tamaño borraba los bordes con el ancho sin los lados (`wide/ppu.cpp`, `refresh`).
+- **El mostrador del mercader**: lo que vende va en el mismo cuadro (`0x6A`) que lo que Ark levanta; `sell()` da el por, el igual y la moneda, y `ark_price.h` los dibuja. Lo levantado del suelo se recorta del propio lugar repintado (`light/carried.h`). A la izquierda el juego le da la vuelta a lo que lleva: `Carried::flip`.
 
 ## Ark redibujado
 

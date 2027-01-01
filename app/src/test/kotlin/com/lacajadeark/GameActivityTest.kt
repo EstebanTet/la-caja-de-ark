@@ -167,6 +167,33 @@ class GameActivityTest {
         assertTrue(said().let { it.contains("start terranigma-es.sfc") && it.contains("load es.last") && it.last() == "go" })
     }
 
+    /** One press would take away all that has been played since: it asks, and the first answer is no. */
+    @Test
+    fun quickLoadAsks() {
+        withGame()
+        begin()
+        game.quickLoad()  // nothing kept yet
+        settle()
+        assertTrue(said().none { it.startsWith("load") || it == "pause" })
+        game.quickSave()
+        settle()
+        assertTrue("save es.quick" in said())
+        for (times in 0..1) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+            game.quickLoad()
+            settle()
+            assertEquals(listOf("pause"), said().filter { it == "pause" || it.startsWith("load") })
+            key(if (times == 0) a else b)
+            assertTrue(said().let { all -> all.last() == "go" && all.none { it.startsWith("load") } })
+        }
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        game.quickLoad()
+        settle()
+        down(1)
+        key(a)
+        assertTrue(said().let { it.contains("load es.quick") && it.last() == "go" })
+    }
+
     @Test
     fun theSamePressToldTwice() {
         withGame()
