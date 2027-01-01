@@ -110,6 +110,7 @@ Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire li
 - Lo decide `prepare` en cada imagen: las salas de menos de 342 puntos, el título y las magias que llenan la pantalla van en 4:3. La forma solo cambia a oscuras, salvo tras cargar un estado (`ark_wide_again`).
 - Los textos y marcadores (BG3) siguen en 256 y se centran.
 - Para que los personajes no desaparezcan en los lados se cambian unos números del código, en la copia de la ROM que hay en memoria. Al volver a 4:3 queda como estaba.
+- En 21 salas el límite del juego incluye el vacío de alrededor: `kRooms` dice dónde acaba lo dibujado y `stopAt` pone ese número en las instrucciones que paran la cámara. La memoria del juego no se toca, porque otras cosas leen ahí los límites. Las medidas salen de `tools/taller/vacio.py`.
 - El hueco de la pantalla es siempre de 16:9: las escenas de 4:3 van en medio y `BorderView` pinta encima de los lados.
 
 ## Marcos

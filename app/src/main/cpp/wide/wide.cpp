@@ -154,6 +154,60 @@ void letOut(int left, int width) {
   memcpy(r + kNumbers, jump, sizeof jump);
 }
 
+// ---- where the camera stops ----
+
+// The edges of a room count the nothing that there is around it. Wider than it was, the picture would show more of that
+// than of the room: in these ones it stops where there is something drawn.
+struct Room {
+  int map, left, right;  // the edges for the game
+  int first, last;       // and those of what is drawn, 342 columns at least
+};
+const Room kRooms[] = {
+    {0x66, 0, 512, 69, 411}, {0x69, 0, 512, 69, 411}, {0x6B, 256, 768, 264, 728}, {0x1AE, 0, 512, 64, 416},
+    {0x1B1, 0, 512, 64, 416}, {0x1B3, 256, 768, 264, 728}, {0x1B6, 256, 768, 272, 736}, {0x1B9, 512, 1024, 512, 944},
+    {0x1BA, 512, 1024, 528, 992}, {0x1BC, 0, 512, 16, 480}, {0x1C1, 0, 512, 16, 496}, {0x1C2, 0, 512, 89, 431},
+    {0x1C4, 0, 768, 16, 744}, {0x1C5, 0, 768, 16, 720}, {0x1C7, 0, 512, 16, 480}, {0x1CA, 0, 512, 48, 464},
+    {0x1CF, 0, 512, 16, 480}, {0x1D0, 0, 768, 16, 704}, {0x1D1, 0, 512, 16, 496}, {0x1D4, 256, 768, 256, 736},
+    {0x22D, 0, 768, 104, 680},
+};
+// The instructions that stop the camera, the same in every version sold in Europe: each reads an edge, $0874 or $0878,
+// and can have the number in its place. The game's memory is left alone: other things look at the edges there.
+const struct { int at; uint8_t was, number; bool right; } kStops[] = {
+    {0xF826, 0xED, 0xE9, false}, {0xF82F, 0xAD, 0xA9, false}, {0xF83B, 0xCD, 0xC9, true}, {0xF840, 0xAD, 0xA9, true},
+    {0x7900F, 0xED, 0xE9, false}, {0x79018, 0xAD, 0xA9, false}, {0x79024, 0xCD, 0xC9, true}, {0x79029, 0xAD, 0xA9, true},
+    {0xDA1EE, 0xED, 0xE9, false}, {0xDA1F7, 0xAD, 0xA9, false}, {0xDA204, 0xCD, 0xC9, true}, {0xDA209, 0xAD, 0xA9, true},
+};
+
+const Room* roomOf(int map, int left, int right) {
+  for (const auto& r : kRooms) if (r.map == map && r.left == left && r.right == right) return &r;
+  return nullptr;
+}
+
+/// The camera stops at the edges of [room]; null: where the game says. False if it is still as it was before.
+bool stopAt(const Room* room) {
+  if (SuperFamicom::cartridge.rom.size() < 0x200000) return false;
+  uint8_t* r = rom();
+  const auto put = [&](bool write) {
+    bool same = true;
+    for (const auto& s : kStops) {
+      const int value = !room ? (s.right ? 0x878 : 0x874) : s.right ? room->last : room->first;
+      const uint8_t code[3] = {room ? s.number : s.was, (uint8_t)value, (uint8_t)(value >> 8)};
+      same &= !memcmp(r + s.at, code, 3);
+      if (write) memcpy(r + s.at, code, 3);
+    }
+    return same;
+  };
+  if (put(false)) return true;
+  for (const auto& s : kStops) {
+    const uint8_t* b = r + s.at;
+    if (b[0] != s.number && (b[0] != s.was || b[1] != (s.right ? 0x78 : 0x74) || b[2] != 0x08)) return false;  // another game
+  }
+  const uint32_t pc = SuperFamicom::cpu.r.pc.d & 0x3FFFFF;
+  for (const auto& s : kStops) if (pc >= (uint32_t)s.at - 4 && pc <= (uint32_t)s.at + 4) return false;  // the next picture will do
+  put(true);
+  return true;
+}
+
 }  // namespace
 
 unsigned word(int background, unsigned hoffset, unsigned voffset, int x, int y) {
@@ -169,7 +223,7 @@ void prepare(bool dark, int mode) {
   const bool playing = w[0x656] >= 1 && w[0x656] <= 60 && word16(0x657) > 0 && map > 1 && map != 4;
   const bool world = playing && mode == 7 && w[0x48B] & 0x40;
   const bool swapped = w[0x86A] & 0x80;
-  const int left = signed16(0x874), right = signed16(0x878);
+  int left = signed16(0x874), right = signed16(0x878);
   bool can = false;
   if (allowed && playing && known()) {
     if (world) {
@@ -184,6 +238,9 @@ void prepare(bool dark, int mode) {
   if (can == wide) waited = 0;
   else if (dark || hurry || !allowed || ++waited > 25) wide = can, waited = 0;
   if (hurry) --hurry;
+  // In the dark, already: the place is about to be put where the camera will be.
+  const Room* room = (wide || (dark && allowed)) && !world ? roomOf(map, left, right) : nullptr;
+  if (stopAt(room) && room) left = room->first, right = room->last;
   if (!wide) {
     letOut(0, 256);
     next = Frame{};
