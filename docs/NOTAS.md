@@ -244,3 +244,9 @@ La luz de las ventanas es lo que la imagen tiene de más sobre el suelo redibuja
 - Cerca de los bordes la cámara ancha se para antes que la del juego: lo que se mueve el suelo se cuenta con ese margen (`pan` en `wide.cpp`).
 - `light/pace.h`: `Clock` reparte las imágenes a la misma distancia, lleguen cuando lleguen; `Beats` dice en qué latidos de la pantalla se dibuja (todos, o uno de cada dos si no da tiempo). `shader_output.cpp` los pide a `AChoreographer` y guarda hasta tres imágenes en fila.
 - Hay quien lleva las manos con otra paleta que el cuerpo (255, 256, 302, 303, 323, 324, 428, 429): en `crowd.h` se compara la paleta de cada pieza con la de las demás, no que sean todas iguales; `Found.palette` es la del cuerpo.
+
+## Los objetos sueltos
+
+`gente.bin` lleva al final, tras `SUE1`, los que no son de ningún personaje: monedas, cristales, explosiones, el libro de la mesa de Ark. La consola los tiene siempre cargados, así que no se sacan del cartucho: cada pieza va con la huella de su dibujo (`Crowd::mix`), y la paleta, con su sitio en cada cartucho. Cuentan como el actor `Actors::kSets`.
+
+El sedal del pescador (255) es un trazo aparte sobre el mismo cuerpo en todas las posturas.

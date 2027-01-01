@@ -24,6 +24,7 @@ class Crowd {
     figures_.clear();
     painted_.clear();
     steps_.clear();
+    loose_.clear();
     const auto word = [&](size_t a) { return a + 1 < list.size() ? list[a] | list[a + 1] << 8 : 0; };
     if (list.size() < 8 || std::memcmp(list.data(), "GEN1", 4)) return;
     const int many = word(4), steps = word(6);
@@ -36,6 +37,42 @@ class Crowd {
     for (int i = 0; i < steps; ++i, a += 14) {
       const Step s{word(a), word(a + 2), word(a + 4), word(a + 6), (int16_t)word(a + 8), (int16_t)word(a + 10), word(a + 12)};
       if (s.set < ark::Actors::kSets && s.figure < many) steps_.push_back(s);
+    }
+    actors_ = steps_.size();
+    // Those of nobody: coins, crystals, the book on a table. The console always has them, and the list says what they are made of.
+    if (a + 14 > list.size() || std::memcmp(&list[a], "SUE1", 4)) return;
+    for (int i = 0; i < 2; ++i) looseColors_[i] = word(a + 4 + 4 * i) | (uint32_t)word(a + 6 + 4 * i) << 16 | 0xC00000;
+    const int loose = word(a + 12);
+    a += 14;
+    for (int i = 0; i < loose && a + 12 <= list.size(); ++i) {
+      const int pieces = list[a + 11];
+      const Step s{ark::Actors::kSets, 0, word(a), word(a + 2), (int16_t)word(a + 4), (int16_t)word(a + 6), word(a + 8)};
+      const int palette = list[a + 10] & 7;
+      a += 12;
+      if (s.figure >= many || !pieces || a + 18 * (size_t)pieces > list.size()) return;
+      for (int flip = 0; flip < 2; ++flip) {
+        Look l;
+        l.step = (int)steps_.size();
+        l.flip = flip;
+        l.palette = palette;
+        for (int n = 0; n < pieces; ++n) {
+          const size_t p = a + 18 * (size_t)n;
+          Part q;
+          q.x = (int16_t)word(p + 2 * flip);
+          q.y = (int16_t)word(p + 4);
+          q.big = list[p + 6];
+          q.turned = list[p + 7] ^ flip;
+          q.palette = list[p + 8];
+          q.tiles = 0;
+          for (int b = 7; b >= 0; --b) q.tiles = q.tiles << 8 | list[p + 10 + b];
+          l.parts.push_back(q);
+          l.left = n ? std::min<int>(l.left, q.x) : q.x;
+          l.top = n ? std::min<int>(l.top, q.y) : q.y;
+        }
+        loose_.push_back(std::move(l));
+      }
+      steps_.push_back(s);
+      a += 18 * (size_t)pieces;
     }
   }
 
@@ -50,14 +87,16 @@ class Crowd {
   /// Learns a few more of the pieces, at most [sets] actors: unpacking them all at once would be noticed. False: that was all.
   bool learn(const ark::Actors& all, int sets) {
     if (colors_.empty()) {
-      colors_.resize(ark::Actors::kSets);
+      colors_.resize(ark::Actors::kSets + 1);
       for (int i = 0; i < ark::Actors::kSets; ++i) all.colors(i, colors_[i].c);
+      all.colorsAt(looseColors_[all.spanish() ? 0 : 1], colors_[ark::Actors::kSets].c);
+      for (const Look& l : loose_) keep(l);
     }
-    for (; sets > 0 && next_ < steps_.size(); --sets) {
+    for (; sets > 0 && next_ < actors_; --sets) {
       const int set = steps_[next_].set;
       ark::Bytes tiles;
       const ark::Bytes f = all.pieces(set, &tiles);
-      for (; next_ < steps_.size() && steps_[next_].set == set; ++next_) {
+      for (; next_ < actors_ && steps_[next_].set == set; ++next_) {
         const size_t at = steps_[next_].at;
         const int count = at + 16 < f.size() ? f[at + 16] : 0;
         if (count < 1 || count > 100 || at + 17 + 7 * (size_t)count > f.size()) continue;
@@ -86,14 +125,11 @@ class Crowd {
           int much[8] = {};
           for (const Part& p : l.parts) much[p.palette] += p.big ? 4 : 1;
           l.palette = (int)(std::max_element(much, much + 8) - much);
-          const int n = (int)looks_.size();
-          // It may begin by any of them: those before can be out of the picture.
-          for (int i = 0; i < count; ++i) first_[key(l.parts[i])].push_back({n, i});
-          looks_.push_back(std::move(l));
+          keep(std::move(l));
         }
       }
     }
-    return next_ < steps_.size();
+    return next_ < actors_;
   }
 
   bool ready() const { return !looks_.empty(); }
@@ -187,6 +223,12 @@ class Crowd {
     std::vector<Part> parts;
   };
 
+  void keep(Look l) {
+    // It may begin by any of them: those before can be out of the picture.
+    for (int i = 0; i < (int)l.parts.size(); ++i) first_[key(l.parts[i])].push_back({(int)looks_.size(), i});
+    looks_.push_back(std::move(l));
+  }
+
   static uint64_t mix(uint64_t h, unsigned v) { return (h ^ v ^ h >> 29) * 0x100000001B3ull; }
   static uint64_t key(const Part& p) { return p.tiles ^ (uint64_t)(p.big | p.turned << 1) << 61; }
 
@@ -220,7 +262,9 @@ class Crowd {
   std::vector<Figures::Figure> figures_;
   std::vector<int> painted_;
   std::vector<Step> steps_;
-  std::vector<Look> looks_;
+  size_t actors_ = 0;  // how many of them are of somebody
+  std::vector<Look> looks_, loose_;
+  uint32_t looseColors_[2] = {};  // in the Spanish cartridge, and in the English one
   std::vector<Colors> colors_;  // of each actor
   std::unordered_map<uint64_t, std::vector<std::pair<int, int>>> first_;
   size_t next_ = 0;

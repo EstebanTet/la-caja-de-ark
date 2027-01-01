@@ -140,9 +140,13 @@ class Actors {
   /// Its sixteen colours, R in the low byte.
   bool colors(int set, uint32_t* out) const {
     if (set < 0 || set >= (int)sets_.size() || !sets_[set].colors) return false;
-    for (int i = 0; i < 16; ++i) out[i] = Rom::rgb(rom_.word(sets_[set].colors + 2 * i));
+    return colorsAt(sets_[set].colors, out);
+  }
+  bool colorsAt(uint32_t a, uint32_t* out) const {
+    for (int i = 0; i < 16; ++i) out[i] = Rom::rgb(rom_.word(a + 2 * i));
     return true;
   }
+  bool spanish() const { return rom_.language() == Language::kSpanish; }
 
  private:
   struct Set {

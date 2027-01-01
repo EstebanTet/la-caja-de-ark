@@ -604,7 +604,7 @@ static void crowding(const char* file) {
   std::vector<uint16_t> video(0x8000);
   const int many = list[4] | list[5] << 8, steps = list[6] | list[7] << 8;
   int right = 0, cut = 0, tried = 0, parted = 0;
-  for (int i = 0; i < steps; i += 3) {
+  for (int i = 0; i < steps; i += i < 50 ? 1 : 3) {
     const uint8_t* s = &list[8 + many * 18 + i * 14];
     const int at = s[2] | s[3] << 8, figure = s[4] | s[5] << 8, flip = i & 1;
     ark::Bytes tiles;
