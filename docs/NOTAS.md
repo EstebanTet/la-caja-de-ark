@@ -340,3 +340,7 @@ A quien tiene dibujo nuevo la consola ya no lo pinta, así que sin su lámina no
 - Una lámina para pintar se da **lisa** (pasada por la red y `kuwa.py`), nunca con los puntos del juego ampliados a cuadros: quien la pinta copia la cuadrícula.
 - `tools/taller/lugares/torres_*.py`: `salva` se queda con las partes bien pintadas de una lámina con cuadrícula; `zona` las reparte por los bloques que usan el mismo dibujo y hace lo demás desde el original, sin tocar lo animado, los cofres ni lo que ya estaba mejor; `horno16` lo mete todo en el horno; `agua16` iguala el color de base del agua al del cartucho, porque la app la oscurece a partir de él.
 - Solo cuentan las capas que la app enseña de cada lugar: las demás se ven a cuadros en un volcado, pero no salen nunca.
+
+## Para la próxima versión
+
+- Botones en pantalla: sobra uno de los dos de arriba, porque «Menú» y «Start» abren lo mismo. Tienen que quedar **Start (o Menú) y Select**, que es el que abre la Caja del juego y ahora no está en la pantalla táctil (`PadLayout` y `LONELY`, en `TouchPad.kt`). Hay que mirar antes `startOpens()`: donde Start todavía es del juego, tiene que seguir llegándole, y el menú no puede quedarse sin entrada.
