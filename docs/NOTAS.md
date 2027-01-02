@@ -334,3 +334,9 @@ El mundo de arriba (salas 2 y 5) y el de abajo (3 y 0x23) se componen de 256 blo
 ## Si una lámina no cabe en la gráfica (1.1)
 
 A quien tiene dibujo nuevo la consola ya no lo pinta, así que sin su lámina no se vería a nadie. `ark_light::missing` guarda las que la gráfica no ha podido coger (`light_gl.h`, `guise`): mientras tanto vuelve el dibujo del juego, y se prueba otra vez al segundo y medio. La prueba `drawingsWhilePlaying` carga los dibujos con la partida en marcha.
+
+## Torres 2, 3 y 4, abetos y selva
+
+- Una lámina para pintar se da **lisa** (pasada por la red y `kuwa.py`), nunca con los puntos del juego ampliados a cuadros: quien la pinta copia la cuadrícula.
+- `tools/taller/lugares/torres_*.py`: `salva` se queda con las partes bien pintadas de una lámina con cuadrícula; `zona` las reparte por los bloques que usan el mismo dibujo y hace lo demás desde el original, sin tocar lo animado, los cofres ni lo que ya estaba mejor; `horno16` lo mete todo en el horno; `agua16` iguala el color de base del agua al del cartucho, porque la app la oscurece a partir de él.
+- Solo cuentan las capas que la app enseña de cada lugar: las demás se ven a cuadros en un volcado, pero no salen nunca.
