@@ -435,9 +435,26 @@ class ScreensTest {
         assumeTrue(moments.isNotEmpty())
         val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true).apply { refine(); dress() } }
         shoot(pad, 1920, 1080, "mando")
-        pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 500f, 700f, 0))
-        pad.dispatchTouchEvent(MotionEvent.obtain(0, 9, MotionEvent.ACTION_MOVE, 580f, 640f, 0))
+        val (x, y) = pad.layout.restX to pad.layout.restY
+        pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y - 120, 0))
+        shoot(pad, 1920, 1080, "mando-arriba")
+        pad.dispatchTouchEvent(MotionEvent.obtain(0, 9, MotionEvent.ACTION_MOVE, x + 100, y - 100, 0))
         shoot(pad, 1920, 1080, "mando-tocado")
+        pad.release()
+        // While its looks are chosen, at the sides of the list.
+        val drawn = pad.art!!
+        for ((shape, w, h) in listOf(Triple("169", 1920, 1080), Triple("209", 2400, 1080), Triple("43", 1440, 1080))) for ((name, look) in listOf("normal" to PadLook(), "mayor" to PadLook(140, 120, 60, 100, 100))) {
+            val one = TouchPad(activity, { _, _ -> }, {}).apply { art = drawn; inMenu = true; onTrial = true; this.look = look }
+            val menu = MenuView(activity).apply { art = drawn; start = true; onPlace = { one.covered = it } }
+            val all = android.widget.FrameLayout(activity).apply { addView(menu); addView(one) }
+            menu.open(MenuView.Page("") { emptyList() })
+            menu.open(MenuView.Page(Texts(Say.TOUCH), pad = true) {
+                listOf(Say.TOUCH_WHEN to Say.AUTOMATIC).map { MenuView.Row(Texts(it.first), Texts(it.second)) } +
+                    listOf(Say.TOUCH_CROSS, Say.TOUCH_SIZE, Say.TOUCH_SOLID, Say.TOUCH_HIGH, Say.TOUCH_INSIDE).map { MenuView.Row(Texts(it), "100 %") } +
+                    listOf(MenuView.Row(Texts(Say.TOUCH_BUZZ), Texts(Say.ON)), MenuView.Row(Texts(Say.TOUCH_FIRST)))
+            })
+            shoot(all, w, h, "mando-opciones-$shape-$name")
+        }
     }
 
     /** The menu before the game with the buttons on the screen: they go at the sides of the list, not over it. */
@@ -445,9 +462,9 @@ class ScreensTest {
     fun padInTheMenu() {
         assumeTrue(moments.isNotEmpty())
         val game = Saved(moments[0])
-        for ((shape, w, h) in listOf(Triple("169", 1920, 1080), Triple("209", 2400, 1080), Triple("43", 1440, 1080))) for (size in PadSize.entries) {
+        for ((shape, w, h) in listOf(Triple("169", 1920, 1080), Triple("209", 2400, 1080), Triple("43", 1440, 1080))) for (size in listOf(80, 100, 120)) {
             val drawn = Art(game, null, true).apply { refine(); dress() }
-            val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = drawn; inMenu = true; this.size = size }
+            val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = drawn; inMenu = true; look = PadLook(keys = size) }
             val menu = MenuView(activity).apply { art = drawn; start = true; aside = { pad.layout.side } }
             val border = BorderView(activity).apply { art = drawn; roomy = true; border = Border.TREE }
             val all = android.widget.FrameLayout(activity).apply { addView(border); addView(menu); addView(pad) }
@@ -496,8 +513,8 @@ class ScreensTest {
         art.dress(Lettering.AS_MADE, activity.assets)
         for (language in listOf("es", "en")) {
             Texts.language = language
-            val rows = Filter.entries.map { Say.FILTER to it.title } + (Say.FILTER to Say.PIC_DARK) + PadWhen.entries.map { Say.TOUCH to it.title } +
-                PadSize.entries.map { Say.TOUCH_SIZE to it.title } + Border.entries.map { Say.BORDER to it.title } +
+            val rows = Filter.entries.map { Say.FILTER to it.title } + (Say.FILTER to Say.PIC_DARK) + PadWhen.entries.map { Say.TOUCH_WHEN to it.title } +
+                Border.entries.map { Say.BORDER to it.title } +
                 listOf(Say.STYLE to Say.STYLE_NEW, Say.STYLE to Say.STYLE_OLD, Say.SHAPE to Say.WIDE, Say.SHAPE to Say.NARROW, Say.CLIMB to Say.CLIMB_EVEN)
             for ((label, value) in rows) assertTrue("$label $value", art.width(Texts(label)) + 8 + art.width(Texts(value)) <= 224)
         }

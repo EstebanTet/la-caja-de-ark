@@ -21,8 +21,8 @@ class MenuView(context: Context) : View(context) {
     /** [foot]: on the cover it goes below, small, by the number of the version. */
     class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val done: Boolean = false, val act: () -> Unit = {})
 
-    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in four lines at most. */
-    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val rows: () -> List<Row>) {
+    /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in four lines at most. [pad]: the buttons of the screen are seen at its sides. */
+    class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val pad: Boolean = false, val rows: () -> List<Row>) {
         var index = 0
         /** How far down its note is, when it is longer than the parchment. */
         var down = 0f
@@ -52,6 +52,14 @@ class MenuView(context: Context) : View(context) {
     private val pages = ArrayList<Page>()
     private var rows = emptyList<Row>()
     val isOpen get() = pages.isNotEmpty()
+    internal val chosen get() = pages.lastOrNull()?.let { rows.getOrNull(it.index) }?.label
+    val onPad get() = pages.lastOrNull()?.pad == true
+
+    /** Where the list is, in pixels, when there are buttons around it. */
+    var onPlace: (RectF) -> Unit = {}
+
+    /** There is another list, or it says something else. */
+    var onUpdate: () -> Unit = {}
 
     /** B on the first page, when it does not say itself what to do. */
     var onClose: () -> Unit = {}
@@ -90,6 +98,7 @@ class MenuView(context: Context) : View(context) {
         rows = page?.rows?.invoke().orEmpty()
         deepest = 0f  // until it is drawn
         if (page != null) page.index = page.index.coerceIn(0, maxOf(0, rows.size - 1))
+        onUpdate()
         invalidate()
     }
 
@@ -168,7 +177,7 @@ class MenuView(context: Context) : View(context) {
         }
         pages.lastOrNull()?.let {
             val wide = if (rows.any { r -> r.picture != null }) 430f else 300f
-            zoom = ((w - 2 * aside() / scale) / wide).coerceIn(.5f, 1f)
+            zoom = if (it.pad) .75f else ((w - 2 * aside() / scale) / wide).coerceIn(.5f, 1f)
             if (start && pages.size == 1 && it.note.isEmpty()) {
                 zoom = 1f
                 titles(canvas, art, it, w)
@@ -272,6 +281,11 @@ class MenuView(context: Context) : View(context) {
             c.restore()
         }
         art.parchment(c, x0, y0, x0 + wide, y0 + tall)
+        if (page.pad) onPlace(RectF(x0, y0, x0 + wide, y0 + tall).apply {
+            offset(-w / 2, -H / 2)
+            val k = zoom * scale
+            set((left * k + width / 2f), top * k + height / 2f, right * k + width / 2f, bottom * k + height / 2f)
+        })
         val listed = if (pictured) wide - 128 else wide
         art.centred(c, page.title, x0 + wide / 2, y0 + 25, Art.Ink.RED)
         val y1 = y0 + 26 + named

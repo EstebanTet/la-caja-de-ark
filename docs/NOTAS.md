@@ -7,7 +7,7 @@
 - `ark_game.h`: lee la memoria del juego. Es igual en los dos idiomas.
 - `ark_hands.h`: lo que el menú hace en el juego. Usar un objeto es ponerlo en X y pulsar X; lanzar una magia, arrancar el mismo guion que la caja del juego.
 - `ark_panel.h`: las dos cosas anteriores, en líneas de texto y dibujos con nombre.
-- `Art.kt` pinta con esos dibujos; `PanelView.kt` es el menú (abajo o sobre el juego), `MenuView.kt` las listas y los marcos, `TouchPad.kt` el mando de la pantalla, `GameActivity.kt` lo demás.
+- `Art.kt` pinta con esos dibujos; `PanelView.kt` es el menú (abajo o sobre el juego), `MenuView.kt` las listas y los marcos, `TouchPad.kt` el mando de la pantalla (`PadLook`: lo que se elige de él; la cruceta es un círculo fijo, con 54° para cada flecha y 36° para cada diagonal), `GameActivity.kt` lo demás.
 
 Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor cada uno) y 270 de alto arriba.
 
@@ -16,7 +16,7 @@ Todo se mide en puntos del juego: 310 × 270 abajo (cuatro píxeles de la Thor c
 Es la Caja por dentro: `Art.lining` (terciopelo), `cell` (huecos), `plate` (latón), `corner`, `compass` y `fitting`, con las piezas de `assets/ark/caja`. El arte de los iconos de las pestañas sale de los objetos redibujados; el mapa y el cofre son propios, con la misma técnica.
 Al lado del mapa solo va lo que es del mapa: brújula, Zona y Mundo, cofres y el siguiente paso (se apaga en Trucos: «Pistas en el mapa»). En una pantalla alta todo eso, y el pergamino de cada objeto, va debajo.
 La brújula señala el sitio del paso de la Guía desde Ark, o desde la entrada del lugar donde está; si es ahí mismo, o no hay pistas, el norte.
-Select es siempre el del juego: abre su propia Caja, como enseña Yomi. El nuestro es con L2 o con Start, que lo lleva a la pantalla principal (`raise`), con el juego parado en la de abajo (`StillView`, una copia de la ventana con `PixelCopy`); solo es el del juego, la pausa, antes de empezar, dentro de su propia caja y en la versión original. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
+Select es siempre el del juego: abre su propia Caja, como enseña Yomi. El nuestro es con Start, que lo lleva a la pantalla principal (`raise`), con el juego parado en la de abajo (`StillView`, una copia de la ventana con `PixelCopy`); solo es el del juego, la pausa, antes de empezar, dentro de su propia caja y en la versión original, donde L2 abre el nuestro. Las cosas a mano (`Hand`) van con L2 y R2, `Button.PREVIOUS` y `NEXT`: R1 es cubrirse. Mientras está abierto el juego espera; al usar algo se cierra, para que se vea.
 Rocas Mágicas: las que quedan, en `$07ED` (BCD, hasta 999). Las 73 que hay por los mapas son del guion `$84DD63` (`$84DD38` en inglés), y cada una enciende su bandera desde la `$900`.
 Cómo se mezclan las capas de cada mapa: el segundo byte de la lista de quién hay (6 bits) lleva a `$99:C2D4` (`$99:C2AE`), con los registros `$212C`, `$212D`, `$2130` y `$2131`. En vivo, en `$0468`.
 Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden: siempre se busca por número.
@@ -106,7 +106,7 @@ Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire li
 
 ## Dibujos aparte
 
-Los dibujos de `heroe/`, `gente/`, `mundo/`, `intro/`, `video/`, `drawn/` e `icons/` no están en este repositorio: sin ellos la aplicación enseña los del juego, aumentados. Quien tenga un pack gráfico puede cargarlo (`Pack.kt`): se pregunta una vez, con el juego ya elegido, y después está en «Opciones».
+Los dibujos de `heroe/`, `gente/`, `mundo/`, `intro/`, `video/`, `drawn/` e `icons/` no están en este repositorio: sin ellos la aplicación enseña los del juego, aumentados. Quien tenga un pack gráfico puede cargarlo (`Pack.kt`): se pregunta una vez, con el juego ya elegido, y después está en «Opciones». Al cargarlo se ponen HD-2D con luz, el movimiento fluido y los dibujos nuevos, tuviera lo que tuviera puesto; después se cambian como siempre. Una aplicación que los lleve dentro deja una copia en el mismo sitio (`Pack.keep`): así siguen ahí cuando se le instala encima la de GitHub.
 
 ## Los vídeos y los mundos pintados
 
@@ -317,7 +317,7 @@ En el museo, lo primero de cada personaje es su dibujo nuevo; sus movimientos so
 
 ## Lo que se lleva a mano y otras correcciones (0.30.1)
 
-- `Hand.kt` enseña los objetos del acceso rápido en tres círculos fijos; el juego deja de dibujar el suyo (`wide::hands`, `Slot`), y con él se va su sombra. L pasa al anterior; R, pulsado un instante, al siguiente, y mantenido sigue siendo la guardia.
+- `Hand.kt` enseña los objetos del acceso rápido en tres círculos fijos; el juego deja de dibujar el suyo (`wide::hands`, `Slot`), y con él se va su sombra. Van a la izquierda. L2 pasa al anterior y R2 al siguiente, y también sirve tocarlos.
 - La ficha del enemigo (`Fight`, en `Foe.kt`) se queda un rato tras el último golpe y se va al vencerlo.
 - Exportar guarda la partida entera: la del cartucho, el guardado rápido y los automáticos.
 - Los nombres de los guardados llevan el sitio, la fecha y la hora.
@@ -330,3 +330,7 @@ En el museo, lo primero de cada personaje es su dibujo nuevo; sus movimientos so
 Son la sala 7, y el número de RAM 0x4CC dice cuál: 0 a 4 los continentes (Eurasia, Sudamérica, África, Norteamérica y Australia), 5 la planta, 6 las aves, 7 los animales. Antes de los de las torres va el planetario (sala 0x106). Los créditos vuelan en la 0x26.
 
 El mundo de arriba (salas 2 y 5) y el de abajo (3 y 0x23) se componen de 256 bloques de 16x16 cada uno: 170 y 141 en uso.
+
+## Si una lámina no cabe en la gráfica (1.1)
+
+A quien tiene dibujo nuevo la consola ya no lo pinta, así que sin su lámina no se vería a nadie. `ark_light::missing` guarda las que la gráfica no ha podido coger (`light_gl.h`, `guise`): mientras tanto vuelve el dibujo del juego, y se prueba otra vez al segundo y medio. La prueba `drawingsWhilePlaying` carga los dibujos con la partida en marcha.

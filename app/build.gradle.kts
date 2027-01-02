@@ -11,8 +11,8 @@ android {
         applicationId = "com.lacajadeark"
         minSdk = 30
         targetSdk = 36
-        versionCode = 46
-        versionName = "1.0"
+        versionCode = 47
+        versionName = "1.1"
         ndk { abiFilters += "arm64-v8a" }  // the AYN Thor
     }
 
@@ -36,7 +36,6 @@ android {
     if (own.isDirectory && !project.hasProperty("limpio")) {
         for (type in listOf("debug", "release")) {
             sourceSets.getByName(type).assets.srcDir(own.resolve("assets"))
-            sourceSets.getByName(type).res.srcDir(own.resolve("res"))
         }
     }
 

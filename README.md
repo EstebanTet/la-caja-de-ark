@@ -32,7 +32,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 - **Guía.** Qué toca hacer ahora, con más detalle solo si lo pides, y avisos de lo que se puede perder.
 - **Próximo jefe.** Quién espera al final y con qué nivel conviene llegar.
 - **Ciudades.** Qué le falta a cada una para crecer, sacado de lo que mira el propio juego.
-- **Tres objetos a mano.** El del botón X y otros dos que eliges tú, con cuántos te quedan. Pasan a X con un toque o con un botón.
+- **Tres objetos a mano.** El del botón X y otros dos que eliges tú, con cuántos te quedan. Pasan a X con un toque, y con L2 y R2 pasas por todos los que llevas.
 - **Enemigo a la vista.** Junto al mapa sale quién tienes delante, con su nombre, su nivel y la vida que le queda.
 - **Diálogos.** Las últimas doscientas frases, con quién las dijo, por si se te escapa algo.
 - **La ficha de Ark.** Con el nivel, la vida, lo que lleva puesto y sus números.
@@ -67,7 +67,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 - **Letras y colores a tu gusto:** la letra del juego y otras siete para los diálogos y los menús, con OpenDyslexic entre ellas, y otros colores para el texto y los cuadros. El texto, lento, rápido o al instante, y sin sonido si molesta.
 - **¿Por dónde iba?** Si vuelves después de unos días, te lo recuerda.
 - **Tu partida en la nube,** en la carpeta que elijas, para seguir en otra consola.
-- **Botones a tu gusto**, y mando en la pantalla con joystick flotante.
+- **Botones a tu gusto**, y mando en la pantalla con una cruceta redonda que puedes cambiar de tamaño, de sitio y de opacidad.
 - **Avisa de las versiones nuevas** y las instala. Las partidas se conservan.
 - Trae y saca la partida del cartucho (`.srm`).
 
@@ -76,7 +76,7 @@ En las consolas de dos pantallas, el menú está siempre abajo. En las de una, y
 1. Descarga el `.apk` de la [última versión](https://github.com/EstebanTet/la-caja-de-ark/releases/latest) y ábrelo en la consola. Hace falta Android 11 o posterior, de 64 bits.
 2. Abre la aplicación, **La caja de Ark**, y elige tu copia del juego.
 3. Si tienes un pack gráfico, puedes añadirlo ahí mismo. Es opcional, y el juego va igual sin él.
-4. A jugar. **Select** abre la Caja del juego, **Start** pone el menú en la pantalla principal, **L3** retrocede y **R2** acelera. Todo se puede cambiar en «Opciones».
+4. A jugar. **Select** abre la Caja del juego, **Start** pone el menú en la pantalla principal, **L2** y **R2** cambian el objeto del botón X, **L3** retrocede y **R3** acelera. Todo se puede cambiar en «Opciones».
 
 ## In English
 

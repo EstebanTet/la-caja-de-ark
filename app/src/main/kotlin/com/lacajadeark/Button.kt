@@ -18,9 +18,11 @@ enum class Button(val bit: Int, val label: Say?, val key: Int) {
     LEFT(6, Say.LEFT, KeyEvent.KEYCODE_DPAD_LEFT),
     RIGHT(7, Say.RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT),
     REWIND(-1, Say.REWIND, KeyEvent.KEYCODE_BUTTON_THUMBL),
-    FAST(-1, Say.FAST, KeyEvent.KEYCODE_BUTTON_R2),
-    MENU(-1, Say.MENU, KeyEvent.KEYCODE_BUTTON_L2),
-    SPELL(-1, Say.SPELL, KeyEvent.KEYCODE_BUTTON_THUMBR),
+    FAST(-1, Say.FAST, KeyEvent.KEYCODE_BUTTON_THUMBR),
+    MENU(-1, Say.MENU, 0),
+    PREVIOUS(-1, Say.PREVIOUS_ITEM, KeyEvent.KEYCODE_BUTTON_L2),
+    NEXT(-1, Say.NEXT_ITEM, KeyEvent.KEYCODE_BUTTON_R2),
+    SPELL(-1, Say.SPELL, 0),
     WEAPON(-1, Say.SWAP_WEAPON, 0),
     ITEM_1(-1, Say.ITEM_1, 0),
     ITEM_2(-1, Say.ITEM_2, 0),
@@ -33,7 +35,20 @@ enum class Button(val bit: Int, val label: Say?, val key: Int) {
 
 /** Which key does what: one key for each thing, and one thing for each key. */
 class Keys(private val prefs: SharedPreferences) {
-    private var keys = Button.entries.associateWith { prefs.getInt("key_${it.name}", it.key) }
+    private var keys = renewed(Button.entries.associateWith { prefs.getInt("key_${it.name}", it.key) })
+
+    /** Whoever had chosen his own before there were [Button.PREVIOUS] and [Button.NEXT]: they take L2 and R2 from what those had by themselves, and nothing from what he put there. */
+    private fun renewed(all: Map<Button, Int>): Map<Button, Int> {
+        if (!prefs.contains("key_A") || prefs.contains("key_NEXT")) return all
+        val new = all.toMutableMap()
+        if (all[Button.MENU] == KeyEvent.KEYCODE_BUTTON_L2) new[Button.MENU] = 0
+        if (all[Button.FAST] == KeyEvent.KEYCODE_BUTTON_R2) {
+            if (all[Button.SPELL] == KeyEvent.KEYCODE_BUTTON_THUMBR) new[Button.SPELL] = 0
+            new[Button.FAST] = if (new.values.any { it == KeyEvent.KEYCODE_BUTTON_THUMBR }) 0 else KeyEvent.KEYCODE_BUTTON_THUMBR
+        }
+        for (b in listOf(Button.PREVIOUS, Button.NEXT)) if (new.any { it.key != b && it.value == b.key }) new[b] = 0
+        return new
+    }
     private var things = byKey()
 
     private fun byKey() = keys.entries.filter { it.value != 0 }.associate { it.value to it.key }

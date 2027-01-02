@@ -15,7 +15,9 @@ object Pack {
     private const val MARK = "la-caja-de-ark.txt"
     private const val FORMAT = "1"
     private const val MOST = 300L shl 20
-    private val NAME = Regex("""(heroe|gente|mundo|intro|video|drawn|icons|ark|letras)/[a-z0-9-]+\.(webp|bin|ttf)""")
+    private const val FROM = "version.txt"
+    private val FOLDERS = listOf("heroe", "gente", "mundo", "intro", "video", "drawn", "icons", "ark", "letras")
+    private val NAME = Regex("""(${FOLDERS.joinToString("|")})/[a-z0-9-]+\.(webp|bin|ttf)""")
 
     @Volatile var home: File? = null
 
@@ -34,6 +36,28 @@ object Pack {
     fun has(assets: AssetManager, name: String) = runCatching { open(assets, name).close() }.isSuccess
 
     fun typeface(assets: AssetManager, name: String): Typeface = file(name)?.takeIf { apart(assets) }?.let(Typeface::createFromFile) ?: Typeface.createFromAsset(assets, name)
+
+    /**
+     * The app that has them inside leaves a copy in the same place, so that they are still there when the clean one, that
+     * is the one with the new versions, is installed over it. [version]: once for each. Not from the main thread.
+     */
+    fun keep(assets: AssetManager, version: String): Boolean {
+        val to = home ?: return false
+        if (apart(assets) || here() && File(to, FROM).let { it.exists() && it.readText() == version }) return false
+        val new = File(to.path + ".new").apply { deleteRecursively() }
+        val fine = runCatching {
+            for (folder in FOLDERS) for (one in assets.list(folder).orEmpty()) if (NAME.matches("$folder/$one")) {
+                val out = File(new, "$folder/$one").apply { parentFile!!.mkdirs() }
+                assets.open("$folder/$one").use { from -> out.outputStream().use(from::copyTo) }
+            }
+            File(new, FROM).writeText(version)
+            File(new, MARK).writeText(FORMAT)
+            to.deleteRecursively()
+            check(new.renameTo(to))
+        }.isSuccess
+        new.deleteRecursively()
+        return fine
+    }
 
     /** Takes the pack out of [from] and puts it in its place, whole or not at all. */
     fun take(from: InputStream): Boolean {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -15,18 +16,28 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-enum class PadSize(val title: Say, val times: Float) { SMALL(Say.SMALL, .85f), NORMAL(Say.NORMAL, 1f), BIG(Say.BIG, 1.2f) }
+/** How one wants the buttons on the screen, all of it in hundredths. [high]: from the bottom, [inside]: from the edges, of the room that there is. */
+data class PadLook(val cross: Int = 100, val keys: Int = 100, val solid: Int = 100, val high: Int = 0, val inside: Int = 0, val buzz: Boolean = true) {
+    companion object {
+        val CROSS = (70..140 step 10).toList()
+        val KEYS = (80..120 step 10).toList()
+        val SOLID = (20..100 step 10).toList()
+        val PLACE = (0..100 step 10).toList()
+    }
+}
 
 enum class PadWhen(val title: Say) { AUTOMATIC(Say.AUTOMATIC), ALWAYS(Say.ALWAYS), NEVER(Say.NEVER) }
 
 /** A stick, of a pad or of the screen, as the cross of the console: it knows eight ways and no more. */
 object Stick {
-    /** Bits of [Button]. [before]: what it said last; it is not left for a thumb that trembles. */
-    fun ways(x: Float, y: Float, dead: Float, before: Int = 0): Int {
+    /** Bits of [Button]. [before]: what it said last; it is not left for a thumb that trembles. [half]: degrees at each side of up, down, left and right that are theirs; the rest is of the slants. */
+    fun ways(x: Float, y: Float, dead: Float, before: Int = 0, half: Double = 22.5): Int {
         if (hypot(x, y) < (if (before == 0) dead else dead * .8f)) return 0
         val angle = Math.toDegrees(atan2(y.toDouble(), x.toDouble()))
-        if (before != 0) MIDDLE[before]?.let { if (abs(turn(angle - it)) < 22.5 + STAY) return before }
-        return WAYS[Math.floorMod(Math.round(angle / 45).toInt(), 8)]
+        if (before != 0) MIDDLE[before]?.let { if (abs(turn(angle - it)) < (if (it % 90 == 0.0) half else 45 - half) + STAY) return before }
+        val straight = Math.round(angle / 90).toInt()
+        if (abs(angle - straight * 90) <= half) return WAYS[Math.floorMod(straight * 2, 8)]
+        return WAYS[Math.floorMod(Math.floor(angle / 90).toInt() * 2 + 1, 8)]
     }
 
     private fun turn(a: Double) = (a + 540).mod(360.0) - 180
@@ -41,16 +52,30 @@ object Stick {
 }
 
 /**
- * Where things are on a screen of [w] by [h] pixels. The left half has no fixed place for the thumb: wherever it comes
- * down is the middle of the stick. Menu and Start are up in the middle, far from both thumbs and from each other.
+ * Where things are on a screen of [w] by [h] pixels. The cross is a circle that does not move: where the thumb comes down
+ * says the way. Menu and Start are up in the middle, far from both thumbs and from each other.
  */
-class PadLayout(val w: Float, val h: Float, size: Float, private val inMenu: Boolean = false) {
+class PadLayout(val w: Float, val h: Float, look: PadLook = PadLook(), private val inMenu: Boolean = false) {
     class Key(val button: Button, val x: Float, val y: Float, val halfW: Float, val halfH: Float)
 
-    val unit = minOf(h / 9f, w / 17f) * size
+    private val base = minOf(h / 9f, w / 17f)
+    val unit = base * look.keys / 100
+    private val inside = look.inside / 100f * 2 * base
 
     /** In the menu before the game: only what it needs, in a strip at each side of the list. */
     val side = 2.8f * unit
+
+    /** The cross. */
+    val reach = if (inMenu) 1.25f * unit else 1.7f * base * look.cross / 100
+    val restX = if (inMenu) side / 2 else minOf(.6f * base + reach + inside, w * .45f - reach)
+    val restY = lift(h - (if (inMenu) 1.35f * unit else .7f * base) - reach, reach, look.high)
+
+    private val faceX = w - 2.35f * unit - inside
+    private val faceY = lift(h - 2.6f * unit, 1.88f * unit, look.high)
+
+    /** What is at the top stays there. */
+    private fun lift(y: Float, half: Float, high: Int) = y - maxOf(0f, y - half - 2.85f * unit) * high / 100
+
     val keys = buildList {
         val u = unit
         if (inMenu) {
@@ -58,10 +83,8 @@ class PadLayout(val w: Float, val h: Float, size: Float, private val inMenu: Boo
             add(Key(Button.B, w - 2.05f * u, h - 1.4f * u, .68f * u, .68f * u))
             return@buildList
         }
-        val x = w - 2.35f * u
-        val y = h - 2.6f * u
         for ((b, dx, dy) in listOf(Triple(Button.A, 1.2f, 0f), Triple(Button.B, 0f, 1.2f), Triple(Button.X, 0f, -1.2f), Triple(Button.Y, -1.2f, 0f))) {
-            add(Key(b, x + dx * u, y + dy * u, .68f * u, .68f * u))
+            add(Key(b, faceX + dx * u, faceY + dy * u, .68f * u, .68f * u))
         }
         add(Key(Button.L, 1.35f * u, .75f * u, 1.05f * u, .45f * u))
         add(Key(Button.R, w - 1.35f * u, .75f * u, 1.05f * u, .45f * u))
@@ -78,20 +101,17 @@ class PadLayout(val w: Float, val h: Float, size: Float, private val inMenu: Boo
         keys.map { it to maxOf(abs(x - it.x) - it.halfW, abs(y - it.y) - it.halfH) }.minBy { it.second }
             .takeIf { (k, far) -> far <= if (k.button == Button.MENU || k.button == Button.START) 0f else unit * .25f }?.first?.button
 
-    fun steers(x: Float, y: Float) = x < (if (inMenu) side else w * .45f) && y > h * .2f
+    /** On the cross, or a little past its edge. */
+    fun steers(x: Float, y: Float) = hypot(x - restX, y - restY) <= reach * 1.25f
+
+    /** The way of a thumb there, in bits of [Button]. In the very middle there is none. */
+    fun way(x: Float, y: Float, before: Int) = Stick.ways(x - restX, y - restY, reach * .2f, before, 27.0)
 
     /** What is not of these buttons is of the list. */
     fun ours(x: Float) = !inMenu || x < side || x > w - side
-
-    /** How far the thumb takes the stick; past it, the stick goes along. */
-    val reach = 1.15f * unit
-
-    /** Where the stick waits to be found. */
-    val restX = (if (inMenu) 1.4f else 2.5f) * unit
-    val restY = h - 2.6f * unit
 }
 
-/** The buttons on the screen, for whoever has no pad. [onKey] gets each button when it goes down and up; [onStick], the ways of the stick. */
+/** The buttons on the screen, for whoever has no pad. [onKey] gets each button when it goes down and up; [onStick], the ways of the cross. */
 @SuppressLint("ViewConstructor")
 class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, private val onStick: (Int) -> Unit) : View(context) {
     var art: Art? = null
@@ -99,8 +119,25 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
             field = value
             invalidate()
         }
-    var size = PadSize.NORMAL
+    var look = PadLook()
         set(value) {
+            field = value
+            arrange()
+        }
+
+    /** What is over it meanwhile. */
+    var covered = RectF()
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** While its looks are chosen: as it will be in the game, and it lights up but does nothing. */
+    var onTrial = false
+        set(value) {
+            if (field == value) return
+            release()
             field = value
             arrange()
         }
@@ -122,19 +159,19 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         }
     var onWake: () -> Unit = {}
 
-    var layout = PadLayout(1f, 1f, 1f)
+    /** A finger comes down where there is no button. */
+    var onElse: (Float, Float) -> Unit = { _, _ -> }
+
+    var layout = PadLayout(1f, 1f)
         private set
     private val under = HashMap<Int, Button?>()
     private val held = HashMap<Button, Long>()
     private var stick = -1
-    private var baseX = 0f
-    private var baseY = 0f
-    private var thumbX = 0f
-    private var thumbY = 0f
     private var ways = 0
 
     private fun arrange() {
-        if (width > 0) layout = PadLayout(width.toFloat(), height.toFloat(), size.times, inMenu)
+        if (width > 0) layout = PadLayout(width.toFloat(), height.toFloat(), look, inMenu && !onTrial)
+        alpha = if (inMenu && !onTrial) 1f else look.solid / 100f
         release()
     }
 
@@ -149,6 +186,10 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         invalidate()
     }
 
+    private fun buzz() {
+        if (look.buzz) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     private fun leaveStick() {
         stick = -1
         steer(0)
@@ -156,8 +197,9 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
 
     private fun steer(now: Int) {
         if (now == ways) return
+        if (ways == 0) buzz()
         ways = now
-        onStick(now)
+        if (!onTrial) onStick(now)
     }
 
     // ---- a short touch lasts enough for the game to see it ----
@@ -175,13 +217,13 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         leaving -= b
         if (b in held) return
         held[b] = SystemClock.uptimeMillis()
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        onKey(b, true)
+        buzz()
+        if (!onTrial) onKey(b, true)
     }
 
     private fun up(b: Button) {
         leaving -= b
-        if (held.remove(b) != null) onKey(b, false)
+        if (held.remove(b) != null && !onTrial) onKey(b, false)
     }
 
     private fun settle() {
@@ -208,20 +250,20 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
                 val x = event.getX(i)
                 val y = event.getY(i)
                 val key = layout.at(x, y)
+                // What is not of the buttons is of the list.
+                if (onTrial && event.actionMasked == MotionEvent.ACTION_DOWN && (covered.contains(x, y) || key == null && !layout.steers(x, y))) return false
                 if (key == null && stick < 0 && layout.steers(x, y)) {
                     stick = id
-                    baseX = x
-                    baseY = y
-                    thumbX = x
-                    thumbY = y
+                    steer(layout.way(x, y, ways))
                 } else {
                     under[id] = key
+                    if (key == null && !inMenu) onElse(x, y)
                 }
             }
             MotionEvent.ACTION_MOVE -> for (n in 0 until event.pointerCount) {
                 val who = event.getPointerId(n)
                 if (who == stick) {
-                    pull(event.getX(n), event.getY(n))
+                    steer(layout.way(event.getX(n), event.getY(n), ways))
                 } else if (who in under) {
                     // From one to another without lifting the thumb, but not into those of the middle.
                     val key = layout.at(event.getX(n), event.getY(n))
@@ -236,19 +278,6 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         }
         settle()
         return true
-    }
-
-    private fun pull(x: Float, y: Float) {
-        thumbX = x
-        thumbY = y
-        val dx = x - baseX
-        val dy = y - baseY
-        val far = hypot(dx, dy)
-        if (far > layout.reach) {
-            baseX = x - dx / far * layout.reach
-            baseY = y - dy / far * layout.reach
-        }
-        steer(Stick.ways(x - baseX, y - baseY, layout.unit * .28f, ways))
     }
 
     // ---- drawing ----
@@ -314,6 +343,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
     override fun onDraw(canvas: Canvas) {
         val art = art ?: return
         if (asleep) return
+        if (onTrial) canvas.clipOutRect(covered)
         val u = layout.unit
         for (k in layout.keys) {
             val on = k.button in held
@@ -339,19 +369,41 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
                 else -> letter(canvas, k.button, k.x, k.y, u * .085f, on)
             }
         }
-        val there = stick >= 0
-        val x = if (there) baseX else layout.restX
-        val y = if (there) baseY else layout.restY
-        disc(canvas, x, y, layout.reach, false)
+        cross(canvas)
+    }
+
+    /** A circle with its four arrows, and a dot for each slant. What is pressed lights up. */
+    private fun cross(c: Canvas) {
+        val x = layout.restX
+        val y = layout.restY
+        val r = layout.reach
+        disc(c, x, y, r, false)
         paint.style = Paint.Style.FILL
         for (n in 0 until 8) {
-            val a = n * Math.PI / 4
-            val on = there && ways != 0 && Stick.ways(cos(a).toFloat(), sin(a).toFloat(), .1f) == ways
-            paint.color = Art.GOLDS[if (on) 0 else 3]
-            canvas.drawCircle(x + cos(a).toFloat() * layout.reach * .82f, y + sin(a).toFloat() * layout.reach * .82f, u * if (n % 2 == 0) .07f else .045f, paint)
+            val a = n * 45f
+            val straight = n % 2 == 0
+            val wide = if (straight) 54f else 36f
+            val on = ways != 0 && ways == Stick.ways(cos(Math.toRadians(a.toDouble())).toFloat(), sin(Math.toRadians(a.toDouble())).toFloat(), .1f)
+            if (on) {
+                paint.color = 0xB0A06030.toInt()
+                c.drawArc(x - r * .95f, y - r * .95f, x + r * .95f, y + r * .95f, a - wide / 2, wide, true, paint)
+            }
+            paint.color = Art.GOLDS[if (on) 0 else if (straight) 1 else 3]
+            c.save()
+            c.rotate(a, x, y)
+            if (straight) {
+                path.rewind()
+                path.moveTo(x + r * .84f, y)
+                path.lineTo(x + r * .56f, y - r * .19f)
+                path.lineTo(x + r * .56f, y + r * .19f)
+                path.close()
+                c.drawPath(path, paint)
+            } else {
+                c.drawCircle(x + r * .74f, y, r * .045f, paint)
+            }
+            c.restore()
         }
-        val k = if (there) minOf(1f, layout.reach * .62f / maxOf(1f, hypot(thumbX - x, thumbY - y))) else 0f
-        disc(canvas, x + (thumbX - x) * k, y + (thumbY - y) * k, u * .5f, there)
+        disc(c, x, y, r * .2f, false)
     }
 
     private companion object {

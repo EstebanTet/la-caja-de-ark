@@ -497,9 +497,11 @@ class Light {
     Target& t = guise_[g.sheet];
     if (!guiseIs_[g.sheet]) {
       const auto points = guisesFrom_ ? guisesFrom_(g.sheet) : nullptr;
-      if (!points || points->size() != 2048 * 2048) return;
+      if (!points || points->size() != 2048 * 2048) return missing.fails(g.sheet);
+      while (glGetError() != GL_NO_ERROR) {}
       make(t, 2048, 2048, false, false);
       load(t, 2048, 2048, points->data());
+      if (glGetError() != GL_NO_ERROR) return drop(t), missing.fails(g.sheet);  // no room for it
       guiseIs_[g.sheet] = true;
     }
     const int left = std::max(g.x, 0), top = std::max(g.y, 0), right = std::min(g.x + g.w, (int)drawn_.w), bottom = std::min(g.y + g.h, (int)drawn_.h);

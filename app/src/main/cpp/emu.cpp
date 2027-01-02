@@ -1401,7 +1401,7 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
             std::lock_guard<std::mutex> hold(g_village.mutex);
             g = ark_light::guise(h, v.now.figure(h.found.figure), v.now.painted(h.found.figure), v.now.worn(h.found.step), v.sheets, Village::kBefore, first, (int)side, (int)line, m);
           }
-          if (g) {
+          if (g && !ark_light::missing(g->sheet)) {
             m.guises.push_back(g);
             continue;
           }

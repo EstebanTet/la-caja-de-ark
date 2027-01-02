@@ -86,7 +86,12 @@ class GameActivity : Activity(), PanelView.Actions {
             ways = it
             if (playing) push() else steerMenu(it)
         }.apply {
-            size = padSize
+            look = padLook
+            // What is under it: the rings of the things at hand.
+            onElse = { x, y ->
+                val (mine, its) = IntArray(2).also(::getLocationInWindow) to IntArray(2).also(hand::getLocationInWindow)
+                if (handy) hand.at(x + mine[0] - its[0], y + mine[1] - its[1])?.let { if (it != 0) turnHand(it) }
+            }
             onWake = { if (padWhen == PadWhen.AUTOMATIC && panel == null) wakePad(true) }
         }
         surface.holder.addCallback(object : SurfaceHolder.Callback {
@@ -98,7 +103,10 @@ class GameActivity : Activity(), PanelView.Actions {
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Core.setSurface(holder.surface)
             override fun surfaceDestroyed(holder: SurfaceHolder) = Core.setSurface(null)
         })
-        hand = Hand(this).apply { alpha = 0f }
+        hand = Hand(this).apply {
+            alpha = 0f
+            onTurn = ::turnHand
+        }
         room = Picture(this, surface, hand) { applyWide() }
         root = FrameLayout(this).apply {
             setBackgroundColor(Art.rgb(0, 0, 0))
@@ -110,7 +118,9 @@ class GameActivity : Activity(), PanelView.Actions {
         }
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (strip != null) root.post(::fitStrip) }
-        menu.aside = { if (pad.inMenu && pad.visibility == View.VISIBLE && !pad.asleep) pad.layout.side else 0f }
+        menu.onPlace = { pad.covered = it }
+        menu.onUpdate = { if (menu.onPad != pad.onTrial) showPad() }
+        menu.aside = { if (pad.inMenu && !pad.onTrial && pad.visibility == View.VISIBLE && !pad.asleep) pad.layout.side else 0f }
         padAwake = !hasPad()
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
@@ -122,6 +132,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setDressed(peopleNew)
         thread {
             loadDrawings()
+            Pack.keep(assets, Updates.installed(this))
         }
         Core.setLetters(letters.size)
         tell()
@@ -171,6 +182,18 @@ class GameActivity : Activity(), PanelView.Actions {
                 Drawn.forget()
                 Drawn.bare = false
                 drawings.clear()
+                // It was made to be seen with the lights and the smooth motion: one may change it afterwards.
+                if (untouched) swapVersion()
+                smooth = true
+                painted = true
+                peopleNew = true
+                prefs.edit().putBoolean("remastered", true).apply()
+                Drawn.on = true
+                Core.setSmooth(true)
+                Core.setPainted(true)
+                Core.setDressed(true)
+                applyFilter(Filter.LIGHT)
+                applyWide()
                 take(language)
                 if (!playing && !prefs.getBoolean(PACK_ASKED, false)) {
                     prefs.edit().putBoolean(PACK_ASKED, true).apply()
@@ -694,7 +717,6 @@ class GameActivity : Activity(), PanelView.Actions {
     private val turning = Executors.newSingleThreadExecutor()
     private var handAsked = 0L
     private var turned = 0L
-    private var rightAt = 0L
 
     /** They come and go with the rest of what the game writes there, and with its light. */
     private val handy get() = playing && !stopped && !choosing && Core.signs() and AT_HAND != 0
@@ -706,7 +728,8 @@ class GameActivity : Activity(), PanelView.Actions {
         val now = android.os.SystemClock.uptimeMillis()
         if (signs == 0 || now - handAsked < 300) return
         handAsked = now
-        hand.names = listOf(Button.L, Button.X, Button.R).map { Keys.name(keys.key(it)) }
+        hand.names = listOf(Button.PREVIOUS, Button.X, Button.NEXT).map { b -> keys.key(b).let { if (it == 0) "" else Keys.name(it) } }
+        hand.low = pad.visibility == View.VISIBLE && !pad.asleep
         if (hand.art !== art) hand.art = art
         turning.execute {
             val s = State.of(Core.text())
@@ -727,13 +750,8 @@ class GameActivity : Activity(), PanelView.Actions {
         }
     }
 
-    /** L brings the one before. R the next one if it is let go at once: held, he covers himself as always. */
-    private fun handKey(button: Button, down: Boolean) {
-        val now = android.os.SystemClock.uptimeMillis()
-        if (button == Button.L && down) turnHand(-1)
-        if (button != Button.R) return
-        if (down) rightAt = now else if (now - rightAt < TAP_MS) turnHand(1)
-    }
+    /** As the game was made there are no rings: L2 is then a way to the menu, since Start is the game's. */
+    private fun toNext(by: Int) = if (untouched) { if (by < 0) openMenu(PanelView.Page.MORE) else Unit } else turnHand(by)
 
     private fun castNow() {
         if (busy) return
@@ -962,9 +980,20 @@ class GameActivity : Activity(), PanelView.Actions {
     private var padWhen: PadWhen
         get() = PadWhen.entries.firstOrNull { it.name == prefs.getString("pad", null) } ?: PadWhen.AUTOMATIC
         set(value) = prefs.edit().putString("pad", value.name).apply()
-    private var padSize: PadSize
-        get() = PadSize.entries.firstOrNull { it.name == prefs.getString("pad_size", null) } ?: PadSize.NORMAL
-        set(value) = prefs.edit().putString("pad_size", value.name).apply()
+    private var padLook: PadLook
+        get() {
+            val first = PadLook()
+            val before = when (prefs.getString("pad_size", null)) { "SMALL" -> 80; "BIG" -> 120; else -> first.keys }  // up to 1.0
+            return PadLook(
+                prefs.getInt("pad_cross", first.cross), prefs.getInt("pad_keys", before), prefs.getInt("pad_solid", first.solid),
+                prefs.getInt("pad_high", first.high), prefs.getInt("pad_inside", first.inside), prefs.getBoolean("pad_buzz", first.buzz),
+            )
+        }
+        set(value) {
+            prefs.edit().putInt("pad_cross", value.cross).putInt("pad_keys", value.keys).putInt("pad_solid", value.solid)
+                .putInt("pad_high", value.high).putInt("pad_inside", value.inside).putBoolean("pad_buzz", value.buzz).apply()
+            pad.look = value
+        }
     /** The menu over the game also where there is a lower screen. */
     private var alwaysOver: Boolean
         get() = prefs.getBoolean("always_over", false)
@@ -991,15 +1020,7 @@ class GameActivity : Activity(), PanelView.Actions {
             if (!playing && Pack.apart(assets)) add(MenuView.Row(Texts(Say.PACK), Texts(if (Pack.here()) Say.PACK_ON else Say.PACK_LOAD)) {
                 pickPack()  // also over another, older
             })
-            add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
-                padWhen = next(PadWhen.entries, padWhen, it)
-                padAwake = !hasPad()
-                showPad()
-            }))
-            add(MenuView.Row(Texts(Say.TOUCH_SIZE), Texts(padSize.title), change = {
-                padSize = next(PadSize.entries, padSize, it)
-                pad.size = padSize
-            }))
+            add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title)) { openPad() })
             add(MenuView.Row(Texts(Say.TRICKS)) { openTricks() })
             add(MenuView.Row(Texts(Say.TROPHIES), Trophies.count?.let { "${it.first}/${it.second}" } ?: onOff(Trophies.isOn(this@GameActivity))) { openTrophies() })
             if (!playing) add(MenuView.Row(Texts(Say.MUSIC), onOff(music), change = {
@@ -1060,6 +1081,30 @@ class GameActivity : Activity(), PanelView.Actions {
             if (!playing) add(MenuView.Row(Texts(Say.UPDATES), Updates.installed(this@GameActivity)) { openUpdates() })
             add(MenuView.Row(Texts(Say.ABOUT)) { openCredits() })
         }
+    })
+
+    /** The buttons of the screen, that are seen meanwhile as they will be. */
+    private fun openPad(): Unit = menu.open(MenuView.Page(Texts(Say.TOUCH), pad = true) {
+        fun row(what: Say, all: List<Int>, now: Int, with: PadLook.(Int) -> PadLook) =
+            MenuView.Row(Texts(what), "$now %", change = { padLook = padLook.with(next(all, now, it)) })
+        val look = padLook
+        listOf(
+            MenuView.Row(Texts(Say.TOUCH_WHEN), Texts(padWhen.title), change = {
+                padWhen = next(PadWhen.entries, padWhen, it)
+                padAwake = !hasPad()
+                showPad()
+            }),
+            row(Say.TOUCH_CROSS, PadLook.CROSS, look.cross) { copy(cross = it) },
+            row(Say.TOUCH_SIZE, PadLook.KEYS, look.keys) { copy(keys = it) },
+            row(Say.TOUCH_SOLID, PadLook.SOLID, look.solid) { copy(solid = it) },
+            row(Say.TOUCH_HIGH, PadLook.PLACE, look.high) { copy(high = it) },
+            row(Say.TOUCH_INSIDE, PadLook.PLACE, look.inside) { copy(inside = it) },
+            MenuView.Row(Texts(Say.TOUCH_BUZZ), onOff(look.buzz), change = { padLook = padLook.copy(buzz = !padLook.buzz) }),
+            MenuView.Row(Texts(Say.TOUCH_FIRST)) {
+                padLook = PadLook()
+                menu.update()
+            },
+        )
     })
 
     private fun openTrophies(): Unit = menu.open(MenuView.Page(Texts(Say.TROPHIES), Texts(Say.TROPHIES_WHAT)) {
@@ -1553,8 +1598,9 @@ class GameActivity : Activity(), PanelView.Actions {
     private fun showPad() {
         pad.inMenu = !playing
         val wanted = padWhen == PadWhen.ALWAYS || padWhen == PadWhen.AUTOMATIC && padAwake && panel == null
-        pad.asleep = !wanted
-        pad.visibility = if (padWhen != PadWhen.NEVER && (!playing || !stopped)) View.VISIBLE else View.GONE
+        pad.onTrial = menu.onPad
+        pad.asleep = !wanted && !menu.onPad
+        pad.visibility = if (padWhen != PadWhen.NEVER && (!playing || !stopped || menu.onPad)) View.VISIBLE else View.GONE
         if (pad.visibility == View.GONE) pad.release()
         menu.invalidate()
     }
@@ -1608,10 +1654,7 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.ITEM_1 -> if (down) take(0)
             Button.ITEM_2 -> if (down) take(1)
             Button.START -> if (down && startOpens()) openMenu(above = true) else push()
-            else -> {
-                handKey(button, down)
-                push()
-            }
+            else -> push()
         }
     }
 
@@ -1773,10 +1816,9 @@ class GameActivity : Activity(), PanelView.Actions {
             Button.QUICK_SAVE -> quickSave()
             Button.QUICK_LOAD -> quickLoad()
             Button.VERSION -> swapVersion()
-            else -> {
-                handKey(button, true)
-                push()
-            }
+            Button.PREVIOUS -> toNext(-1)
+            Button.NEXT -> toNext(1)
+            else -> push()
         }
     }
 
@@ -1790,10 +1832,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 fast = false
                 applySpeed()
             }
-            else -> {
-                keys.of(key)?.let { handKey(it, false) }
-                push()
-            }
+            else -> push()
         }
     }
 
@@ -1982,8 +2021,6 @@ class GameActivity : Activity(), PanelView.Actions {
         const val IN_VAIN = 8
         const val BEGUN = 16
         const val AT_HAND = 32
-        /** A button that is let go before this was a touch. */
-        const val TAP_MS = 220L
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
         val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Grenze, Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")

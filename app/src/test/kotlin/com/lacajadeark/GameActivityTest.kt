@@ -43,6 +43,9 @@ class GameActivityTest {
         log!!.writeText("")
         ShadowDisplayManager.addDisplay("w310dp-h270dp-xxxhdpi")
         Updates.setAuto(org.robolectric.RuntimeEnvironment.getApplication(), false)  // no network here
+        // Here the menu and the spell have a key, as whoever wants it may give them.
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("key_MENU", l2).putInt("key_PREVIOUS", 0)
+            .putInt("key_SPELL", KeyEvent.KEYCODE_BUTTON_R2).putInt("key_NEXT", 0).commit()
         control = Robolectric.buildActivity(GameActivity::class.java).setup()
         settle()
     }
@@ -77,6 +80,14 @@ class GameActivityTest {
     }
 
     private fun down(times: Int) = repeat(times) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+
+    /** Down the list to that row, wherever it is. */
+    private fun reach(row: Say) {
+        val menu = views().filterIsInstance<MenuView>().single()
+        for (n in 0..40) if (menu.chosen == Texts(row)) return else down(1)
+        throw AssertionError("$row is not there")
+    }
+
     private val a = KeyEvent.KEYCODE_BUTTON_A
     private val b = KeyEvent.KEYCODE_BUTTON_B
     private val l2 = KeyEvent.KEYCODE_BUTTON_L2
@@ -149,7 +160,7 @@ class GameActivityTest {
         assertEquals(listOf("buttons 256", "buttons 272", "buttons 16", "buttons 0"), said())
         key(KeyEvent.KEYCODE_BUTTON_THUMBL)
         assertEquals(listOf("rewind", "forward"), said())
-        key(KeyEvent.KEYCODE_BUTTON_R2)
+        key(KeyEvent.KEYCODE_BUTTON_THUMBR)
         assertEquals(listOf("speed 2", "speed 1"), said())
         // The menu, on its last page: Save, slot 1.
         key(l2)
@@ -240,7 +251,7 @@ class GameActivityTest {
         withGame()
         down(2)
         key(a)
-        down(16)
+        reach(Say.BUTTONS)
         key(a)
         // A, that was the pad's A, now is its Y; and Y takes what A had.
         key(a)
@@ -317,7 +328,7 @@ class GameActivityTest {
         begin()
         panelReads()
         said()
-        key(KeyEvent.KEYCODE_BUTTON_THUMBR)
+        key(KeyEvent.KEYCODE_BUTTON_R2)
         assertEquals(listOf("act 3 1"), said().filter { it.startsWith("act") })
         // Only one weapon, and in the hand: to ask for it again would take it off.
         game.runOnUiThread { game.javaClass.getDeclaredMethod("touched", Button::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(game, Button.WEAPON, true) }
@@ -355,8 +366,8 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(2)
-        key(a)  // tricks and comforts
+        reach(Say.TRICKS)
+        key(a)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("climb 2"), said())
@@ -368,7 +379,7 @@ class GameActivityTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("ease 96"), said())
         key(b)
-        down(8)
+        reach(Say.TALKS)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf<String>(), said())
         key(a)  // what is said: the letters, how big, their colour, that of the window and the translation
@@ -438,7 +449,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(13)
+        reach(Say.BORDER)
         key(a)
         // Each one is seen while going down; B leaves the one there was.
         down(2)
@@ -468,7 +479,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(5)
+        reach(Say.FILTER)
         said()
         // The app's own drawing, with light and without; the moments in between only with it.
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -508,7 +519,7 @@ class GameActivityTest {
         down(2)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a)
-        down(12)
+        reach(Say.SHAPE)
         said()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf("narrow"), said())
@@ -673,7 +684,17 @@ class GameActivityTest {
         key(a)
         down(1)
         key(a)
-        assertFalse(pad.asleep)
+        assertTrue(pad.onTrial && !pad.asleep)
+        key(a)
+        // It lights up but does nothing, and it is seen as it is chosen.
+        finger(pad, MotionEvent.ACTION_DOWN, pad.layout.restX to pad.layout.restY + pad.layout.reach * .7f)
+        finger(pad, MotionEvent.ACTION_UP, pad.layout.restX to pad.layout.restY + pad.layout.reach * .7f)
+        val first = pad.layout.reach
+        down(1)
+        key(a)
+        assertTrue(pad.layout.reach > first)
+        key(b)
+        assertFalse(pad.onTrial || pad.asleep)
         assertEquals(android.view.View.VISIBLE, pad.visibility)
         // The list is the finger's, through the buttons, and the strips at its sides theirs.
         val w = pad.width.toFloat()
@@ -683,14 +704,10 @@ class GameActivityTest {
             finger(pad, MotionEvent.ACTION_DOWN, x to y)
             finger(pad, MotionEvent.ACTION_UP, x to y)
         }
-        fun pull(dy: Float) {
-            finger(pad, MotionEvent.ACTION_DOWN, w * .06f to h * .6f)
-            finger(pad, MotionEvent.ACTION_MOVE, w * .06f to h * .6f + dy)
-            finger(pad, MotionEvent.ACTION_UP, w * .06f to h * .6f + dy)
-        }
+        fun pull() = push(pad.layout.restX, pad.layout.restY + pad.layout.reach * .7f)
         fun at(b: Button) = pad.layout.keys.first { it.button == b }.let { it.x to it.y }
         // Down to the borders, and in.
-        repeat(14) { pull(h * .1f) }
+        repeat(13) { pull() }
         at(Button.A).let { push(it.first, it.second) }
         assertEquals(Border.CHEST, border.border)
         // Along the list and no more; the first touch shows, the second keeps.
@@ -736,7 +753,7 @@ class GameActivityTest {
         assertTrue("theme terranigma-es.sfc" in said())
         down(2)
         key(a)
-        down(5)
+        reach(Say.MUSIC)
         key(a)
         assertEquals(listOf("stop"), said())
         key(a)
@@ -778,7 +795,7 @@ class GameActivityTest {
         // Whoever wants no music in the menu has it here all the same, and only here.
         down(1)
         key(a)
-        down(5)
+        reach(Say.MUSIC)
         key(a)
         key(b)
         said()
@@ -875,26 +892,34 @@ class GameActivityTest {
         assertFalse(pad.asleep)
         assertEquals(emptyList<String>(), said())
         finger(pad, MotionEvent.ACTION_UP, 300f to 700f)
-        // Wherever the left thumb comes down, that is the middle of the stick.
-        for ((x, y) in listOf(200f to 400f, 700f to 900f)) {
-            finger(pad, MotionEvent.ACTION_DOWN, x to y)
-            assertEquals(emptyList<String>(), said())
-            finger(pad, MotionEvent.ACTION_MOVE, x + 90 to y)
-            finger(pad, MotionEvent.ACTION_MOVE, x + 70 to y + 70)
-            finger(pad, MotionEvent.ACTION_MOVE, x to y + 90)
-            finger(pad, MotionEvent.ACTION_MOVE, x - 90 to y)
-            finger(pad, MotionEvent.ACTION_UP, x - 90 to y)
-            // Right 128, down 32, left 64.
-            assertEquals(listOf("buttons 128", "buttons 160", "buttons 32", "buttons 64", "buttons 0"), said())
+        // The cross stays where it is, and the way is the place that is touched.
+        val x = pad.layout.restX
+        val y = pad.layout.restY
+        val r = pad.layout.reach * .7f
+        for ((dx, dy, way) in listOf(Triple(r, 0f, 128), Triple(0f, r, 32), Triple(-r, 0f, 64), Triple(0f, -r, 16), Triple(r, r, 160), Triple(-r, -r, 80))) {
+            finger(pad, MotionEvent.ACTION_DOWN, x + dx to y + dy)
+            finger(pad, MotionEvent.ACTION_UP, x + dx to y + dy)
+            assertEquals(listOf("buttons $way", "buttons 0"), said())
         }
+        // From one to another without lifting it, also past the edge; in the middle there is none.
+        finger(pad, MotionEvent.ACTION_DOWN, x to y)
+        assertEquals(emptyList<String>(), said())
+        finger(pad, MotionEvent.ACTION_MOVE, x + r to y)
+        finger(pad, MotionEvent.ACTION_MOVE, x + r to y + r)
+        finger(pad, MotionEvent.ACTION_MOVE, x to y + 3 * r)
+        finger(pad, MotionEvent.ACTION_UP, x to y + 3 * r)
+        assertEquals(listOf("buttons 128", "buttons 160", "buttons 32", "buttons 0"), said())
+        // Away from it there is nothing.
+        finger(pad, MotionEvent.ACTION_DOWN, x + 3 * r to y - r)
+        finger(pad, MotionEvent.ACTION_UP, x + 3 * r to y - r)
+        assertEquals(emptyList<String>(), said())
         // Walking with one and A with the other.
         val key = pad.layout.keys.first { it.button == Button.A }.let { it.x to it.y }
-        finger(pad, MotionEvent.ACTION_DOWN, 300f to 700f)
-        finger(pad, MotionEvent.ACTION_MOVE, 400f to 700f)
-        finger(pad, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 400f to 700f, key)
+        finger(pad, MotionEvent.ACTION_DOWN, x + r to y)
+        finger(pad, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), x + r to y, key)
         assertEquals("buttons 384", said().last())
         val menu = pad.layout.keys.first { it.button == Button.MENU }.let { it.x to it.y }
-        finger(pad, MotionEvent.ACTION_CANCEL, 400f to 700f, key)
+        finger(pad, MotionEvent.ACTION_CANCEL, x + r to y, key)
         assertEquals("buttons 0", said().last())
         finger(pad, MotionEvent.ACTION_DOWN, menu)
         assertTrue("pause" in said())
@@ -903,8 +928,10 @@ class GameActivityTest {
 
     @Test
     fun startAndMenuAreFarFromTheThumbs() {
-        for ((w, h) in listOf(1920f to 1080f, 2400f to 1080f, 1240f to 1080f, 2800f to 1260f)) for (size in PadSize.entries) {
-            val pad = PadLayout(w, h, size.times)
+        for ((w, h) in listOf(1920f to 1080f, 2400f to 1080f, 1240f to 1080f, 2800f to 1260f)) for (size in listOf(PadLook(), PadLook(70, 80), PadLook(140, 120), PadLook(140, 120, high = 100, inside = 100), PadLook(100, 80, high = 100, inside = 50))) {
+            val pad = PadLayout(w, h, size)
+            assertTrue("$w $size", pad.restX - pad.reach >= 0 && pad.restY + pad.reach <= h)
+            for (k in pad.keys) assertTrue("cross ${k.button} $w $size", Math.abs(k.x - pad.restX) >= k.halfW + pad.reach || Math.abs(k.y - pad.restY) >= k.halfH + pad.reach)
             val alone = pad.keys.filter { it.button == Button.MENU || it.button == Button.START }
             assertTrue(alone[1].x - alone[0].x > 4 * pad.unit)
             for (k in pad.keys) {
@@ -927,5 +954,27 @@ class GameActivityTest {
         assertEquals(128, at(25, before = 128))
         assertEquals(160, at(29, before = 128))
         assertEquals(0, Stick.ways(.2f, .1f, .3f))
+    }
+
+    /** L2 and R2 are of the things at hand, also for who had chosen his keys before; what he put there himself stays. */
+    @Test
+    fun theKeysOfTheThings() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("keys", 0)
+        fun of(vararg own: Pair<Button, Int>): Keys {
+            val before = Button.entries.filter { it != Button.PREVIOUS && it != Button.NEXT }.associateWith { it.key } +
+                mapOf(Button.MENU to l2, Button.FAST to KeyEvent.KEYCODE_BUTTON_R2, Button.SPELL to KeyEvent.KEYCODE_BUTTON_THUMBR) + own
+            prefs.edit().clear().apply { if (own.isNotEmpty()) before.forEach { (b, k) -> putInt("key_${b.name}", k) } }.commit()
+            return Keys(prefs)
+        }
+        for (keys in listOf(of(), of(Button.A to KeyEvent.KEYCODE_BUTTON_B, Button.B to a))) {
+            assertEquals(Button.PREVIOUS, keys.of(l2))
+            assertEquals(Button.NEXT, keys.of(KeyEvent.KEYCODE_BUTTON_R2))
+            assertEquals(Button.FAST, keys.of(KeyEvent.KEYCODE_BUTTON_THUMBR))
+            assertEquals(0, keys.key(Button.MENU))
+        }
+        val own = of(Button.Y to KeyEvent.KEYCODE_BUTTON_R2, Button.FAST to KeyEvent.KEYCODE_BUTTON_Y)
+        assertEquals(Button.Y, own.of(KeyEvent.KEYCODE_BUTTON_R2))
+        assertEquals(0, own.key(Button.NEXT))
+        assertEquals(Button.PREVIOUS, own.of(l2))
     }
 }

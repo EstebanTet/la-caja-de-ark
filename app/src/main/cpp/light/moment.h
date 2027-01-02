@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -44,6 +46,20 @@ struct Haze {
   float off[2] = {}, v[2] = {}, w0[2] = {};  // where it is to be seen, from where it is; how far it has gone over the ground, and the picture before
   std::vector<uint32_t> points;    // what it adds, and how much there is of the ground under it, 255 being all
 };
+
+/// The sheets that could not be taken to the GPU, and until when (milliseconds, of whoever draws): meanwhile the console's
+/// drawing goes back to its place. They are tried again afterwards.
+struct Missing {
+  static constexpr int kSheets = 32;
+  static constexpr int64_t kWait = 1500;
+  void fails(int sheet) { if (sheet >= 0 && sheet < kSheets) until_[sheet] = now() + kWait; }
+  bool operator()(int sheet) const { return sheet >= 0 && sheet < kSheets && until_[sheet] > now(); }
+
+ private:
+  static int64_t now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+  std::atomic<int64_t> until_[kSheets] = {};
+};
+inline Missing missing;
 
 /// Another drawing of Ark, or of somebody else, that goes over a picture where he is not (guise.h). It is in quarters of a point.
 struct Guise {

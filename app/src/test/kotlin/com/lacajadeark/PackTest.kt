@@ -53,4 +53,19 @@ class PackTest {
         assertFalse(Pack.take("nothing".byteInputStream()))  // the one that there was stays
         assertTrue(Pack.has(assets, "drawn/zz-9.webp"))
     }
+
+    /** The app that has them inside leaves them for the clean one that comes after it: all that a pack has, and once for each version. */
+    @Test
+    fun theyStayWhenTheCleanOneComes() {
+        org.junit.Assume.assumeTrue(!Pack.apart(assets))
+        assertTrue(Pack.keep(assets, "1"))
+        assertTrue(Pack.here())
+        assertFalse(Pack.keep(assets, "1"))
+        assertTrue(Pack.keep(assets, "2"))
+        fun same(name: String) = assertTrue(name, File(home, name).readBytes().contentEquals(assets.open(name).use { it.readBytes() }))
+        for (one in listOf("heroe/ark.bin", "gente/gente.bin", "mundo/lugares.bin", "intro/intro.bin", "video/video.bin", "icons/1.webp", "ark/titulo.webp", "letras/krista.ttf")) same(one)
+        System.getenv("ARK_PACK")?.let { java.util.zip.ZipFile(it) }?.use { z ->
+            for (e in z.entries()) if (!e.name.endsWith(".txt")) assertTrue(e.name, File(home, e.name).readBytes().contentEquals(z.getInputStream(e).readBytes()))
+        }
+    }
 }

@@ -421,6 +421,9 @@ class RealGameTest {
                     hand.draw(android.graphics.Canvas(both))
                     save(both, "mano-$n.png")
                 }
+                // A finger on those of the sides.
+                val one = hand.height / 224f
+                assertEquals(listOf<Int?>(-1, 0, 1, null), listOf(13f to 50f, 36f to 50f, 59f to 50f, 112f to 50f).map { (x, y) -> hand.at(x * one, y * one) })
                 hand.show(listOf(of(0x10, 3), of(0x7A, 1)), 0x7A)
                 assertEquals(listOf(0x10, 0x7A, 0x10), listOf(1, 1, -1).map(hand::turn))
             }
@@ -550,6 +553,52 @@ class RealGameTest {
         Core.stop()
     }
 
+    /** The drawings come while somebody plays: Ark and the others are never out of the picture. */
+    @Test
+    @Config(sdk = [34], qualifiers = "es-w960dp-h540dp-land-xhdpi")
+    fun drawingsWhilePlaying() {
+        val states = (System.getenv("ARK_STATES") ?: "village,talk,outside,suya").split(",").map { File(real, "$it.st") }.filter { it.exists() }
+        val from = File("../privado/assets")
+        val window = System.getenv("ARK_WINDOW")?.let(::File)
+        assumeTrue(states.isNotEmpty() && from.isDirectory && window != null)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val files = Files(activity.filesDir, activity.noBackupFilesDir.resolve("roms"))
+        assertNotNull(File(real, "es.sfc").inputStream().use { files.take(it, Core::look) })
+        fun some(folder: String, list: String, give: (ByteArray, Array<ByteArray>) -> Unit) = File(from, folder).let { f ->
+            give(File(f, list).readBytes(), f.listFiles()!!.filter { it.extension == "webp" }.sorted().map { it.readBytes() }.toTypedArray())
+        }
+        Core.setShader(System.getenv("ARK_BEFORE") ?: "")
+        Core.setWide(true)
+        Core.setSurface(Surface(SurfaceTexture(0)))
+        assertTrue(Core.start(files.rom("es").path, files.saves.path, activity.filesDir.path))
+        until("on") { Core.state() == 1 }
+        assertTrue(Core.loadState(states[0].path))
+        Thread.sleep(1500)
+        save(bitmapOf(window!!.readBytes()), "llega-antes.png")
+        val loading = Thread {
+            some("intro", "intro.bin", Core::setReel)
+            some("video", "video.bin", Core::setVideo)
+            some("mundo", "lugares.bin", Core::setSheets)
+            some("heroe", "ark.bin", Core::setHero)
+            some("gente", "gente.bin", Core::setCrowd)
+        }
+        loading.start()
+        for (i in 0..3) { Thread.sleep(700); save(bitmapOf(window.readBytes()), "llega-$i.png") }
+        loading.join()
+        Core.setDressed(true)
+        Core.setPainted(true)
+        Core.setSmooth(true)
+        Core.setShader("@light")
+        Core.setSurface(null)  // as the app does, GameActivity.applyFilter
+        Core.setSurface(Surface(SurfaceTexture(0)))
+        for (state in states) {
+            assertTrue(Core.loadState(state.path))
+            Thread.sleep(2500)
+            save(bitmapOf(window.readBytes()), "llega-${state.name}.png")
+        }
+        Core.stop()
+    }
+
     /** The app without the drawings (-Plimpio), and once the player has brought them: ARK_PACK is the zip. */
     @Test
     @Config(sdk = [34], qualifiers = "es-w960dp-h540dp-land-xhdpi")
@@ -590,6 +639,8 @@ class RealGameTest {
         shot("limpio-imagen.png")
         val uri = android.net.Uri.parse("content://pack/zip")
         shadowOf(app.contentResolver).registerInputStream(uri, zip!!.inputStream())
+        // Whatever there was, it is seen with the lights and the smooth motion.
+        kept.edit().putString("filter", "TV").putBoolean("smooth", false).putBoolean("painted", false).putBoolean("untouched", true).commit()
         call("bringPack", android.net.Uri::class.java to uri)
         until("the pack") { shadowOf(Looper.getMainLooper()).idle(); Pack.here() }
         shot("pack-imagen.png")
@@ -598,6 +649,8 @@ class RealGameTest {
         assertNotNull(Drawn.thing(app.assets, 1))
         assertNotNull(Drawn.walking(app.assets))
         assertTrue(Drawn.ark)
+        assertEquals("LIGHT", kept.getString("filter", null))
+        assertTrue(kept.getBoolean("smooth", false) && kept.getBoolean("painted", false) && !kept.getBoolean("untouched", true))
         assertEquals(Lettering.KRISTA, Lettering.here(app.assets)[1])
         java.util.zip.ZipFile(zip).use { z -> for (e in z.entries()) assertTrue(e.name, e.name.endsWith(".txt") || Pack.open(app.assets, e.name).use { it.readBytes() }.contentEquals(z.getInputStream(e).readBytes())) }
         control.pause().stop().destroy()
