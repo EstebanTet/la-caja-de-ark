@@ -132,7 +132,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setDressed(peopleNew)
         thread {
             loadDrawings()
-            Pack.keep(assets, Updates.installed(this))
+            Pack.keep(assets, packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} ${it.lastUpdateTime}" })
         }
         Core.setLetters(letters.size)
         tell()

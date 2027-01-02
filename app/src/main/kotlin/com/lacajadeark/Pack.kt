@@ -39,7 +39,7 @@ object Pack {
 
     /**
      * The app that has them inside leaves a copy in the same place, so that they are still there when the clean one, that
-     * is the one with the new versions, is installed over it. [version]: once for each. Not from the main thread.
+     * is the one with the new versions, is installed over it. [version]: once for each time it is installed. Not from the main thread.
      */
     fun keep(assets: AssetManager, version: String): Boolean {
         val to = home ?: return false
