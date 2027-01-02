@@ -53,7 +53,7 @@ object Stick {
 
 /**
  * Where things are on a screen of [w] by [h] pixels. The cross is a circle that does not move: where the thumb comes down
- * says the way. Menu and Start are up in the middle, far from both thumbs and from each other.
+ * says the way. Select and Start are up in the middle, far from both thumbs and from each other.
  */
 class PadLayout(val w: Float, val h: Float, look: PadLook = PadLook(), private val inMenu: Boolean = false) {
     class Key(val button: Button, val x: Float, val y: Float, val halfW: Float, val halfH: Float)
@@ -92,14 +92,14 @@ class PadLayout(val w: Float, val h: Float, look: PadLook = PadLook(), private v
         add(Key(Button.FAST, w - .8f * u, 2.1f * u, .5f * u, .42f * u))
         add(Key(Button.SPELL, w - 2f * u, 2.1f * u, .5f * u, .42f * u))
         add(Key(Button.WEAPON, w - 3.2f * u, 2.1f * u, .5f * u, .42f * u))
-        add(Key(Button.MENU, w / 2 - 3f * u, .5f * u, .95f * u, .36f * u))
+        add(Key(Button.SELECT, w / 2 - 3f * u, .5f * u, .95f * u, .36f * u))
         add(Key(Button.START, w / 2 + 3f * u, .5f * u, .95f * u, .36f * u))
     }
 
     /** The nearest, with some room around: a thumb does not look. Up in the middle, only what is touched. */
     fun at(x: Float, y: Float, idle: Set<Button> = emptySet()): Button? =
         keys.filter { it.button !in idle }.map { it to maxOf(abs(x - it.x) - it.halfW, abs(y - it.y) - it.halfH) }.minBy { it.second }
-            .takeIf { (k, far) -> far <= if (k.button == Button.MENU || k.button == Button.START) 0f else unit * .25f }?.first?.button
+            .takeIf { (k, far) -> far <= if (k.button == Button.SELECT || k.button == Button.START) 0f else unit * .25f }?.first?.button
 
     /** On the cross, or a little past its edge. */
     fun steers(x: Float, y: Float) = hypot(x - restX, y - restY) <= reach * 1.25f
@@ -221,6 +221,9 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         leaving.filter { now - (held[it] ?: 0) >= SHORTEST_MS }.forEach { up(it) }
         if (leaving.isNotEmpty()) postDelayed(late, 10)
     }
+
+    /** A finger there is for these buttons, in pixels. */
+    fun takes(x: Float, y: Float) = visibility == VISIBLE && !asleep && (layout.at(x, y, away) != null || layout.steers(x, y))
 
     private fun down(b: Button) {
         leaving -= b
@@ -374,7 +377,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
                     }
                 }
                 Button.SPELL, Button.WEAPON -> art.icon(canvas, if (k.button == Button.SPELL) PanelView.SPELL_SIGN else PanelView.WEAPON_SIGN, k.x - .3f * u, k.y - .3f * u, .6f * u)
-                Button.MENU -> word(canvas, art, Texts(Say.ONE_MENU), k.x, k.y, u / 30, on)
+                Button.SELECT -> word(canvas, art, "Select", k.x, k.y, u / 30, on)
                 Button.START -> word(canvas, art, "Start", k.x, k.y, u / 30, on)
                 else -> letter(canvas, k.button, k.x, k.y, u * .085f, on)
             }
@@ -427,6 +430,6 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
             Button.L to listOf("##....", "##....", "##....", "##....", "##....", "##....", "######"),
             Button.R to listOf("#####.", "##..##", "##..##", "#####.", "####..", "##.##.", "##..##"),
         )
-        val LONELY = setOf(Button.MENU, Button.START)
+        val LONELY = setOf(Button.SELECT, Button.START)
     }
 }

@@ -1533,6 +1533,14 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
     private var downY = 0f
     private var from = 0f to 0f
 
+    /** A finger there moves the map or what is written. In pixels. Along the right side it never does: that is for the swipe. */
+    fun drags(px: Float, py: Float): Boolean {
+        if (width - px < SwipeTrack.EDGE * resources.displayMetrics.density) return false
+        val x = (px - offsetX) / scale
+        val y = (py - offsetY) / scale
+        return !stepping && state.playing && (page == Page.MAP && mapSpot.contains(x, y) || page == Page.GUIDE && leaf != 0 && y > 48 && y < base)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val x = (event.x - offsetX) / scale
@@ -1543,8 +1551,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
                 pressed?.hold?.invoke(true)
                 removeCallbacks(stay)
                 if (pressed?.long != null) postDelayed(stay, LONG_MS)
-                onMap = !stepping && state.playing && page == Page.MAP && mapSpot.contains(x, y)
-                scrolling = !stepping && state.playing && page == Page.GUIDE && leaf != 0 && y > 48 && y < base
+                onMap = page == Page.MAP && drags(event.x, event.y)
+                scrolling = page == Page.GUIDE && drags(event.x, event.y)
                 fromUp = up
                 moved = false
                 downX = x

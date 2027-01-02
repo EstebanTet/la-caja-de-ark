@@ -949,21 +949,114 @@ class GameActivityTest {
         finger(pad, MotionEvent.ACTION_DOWN, x + r to y)
         finger(pad, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), x + r to y, key)
         assertEquals("buttons 384", said().last())
-        val menu = pad.layout.keys.first { it.button == Button.MENU }.let { it.x to it.y }
+        val select = pad.layout.keys.first { it.button == Button.SELECT }.let { it.x to it.y }
+        val start = pad.layout.keys.first { it.button == Button.START }.let { it.x to it.y }
         finger(pad, MotionEvent.ACTION_CANCEL, x + r to y, key)
         assertEquals("buttons 0", said().last())
-        finger(pad, MotionEvent.ACTION_DOWN, menu)
+        // Select is the game's, that opens its Box with it; Start opens the menu.
+        finger(pad, MotionEvent.ACTION_DOWN, select)
+        finger(pad, MotionEvent.ACTION_UP, select)
+        assertEquals("buttons 4", said().first())
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        settle()
+        finger(pad, MotionEvent.ACTION_DOWN, start)
         assertTrue("pause" in said())
         assertEquals(android.view.View.GONE, pad.visibility)
     }
 
+    /** A finger over [on] from [from], [by] pixels down, in [ms]. */
+    private fun swipe(on: android.view.View, from: Pair<Float, Float>, by: Float, ms: Long = 200, side: Float = 0f) {
+        ShadowSystemClock.advanceBy(Duration.ofMillis(400))
+        for (i in 0..10) {
+            val act = if (i == 0) MotionEvent.ACTION_DOWN else if (i == 10) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
+            on.dispatchTouchEvent(MotionEvent.obtain(0, ms * i / 10, act, from.first + side * i / 10, from.second + by * i / 10, 0))
+        }
+        ShadowSystemClock.advanceBy(Duration.ofMillis(400))
+        settle()
+        settle()
+    }
+
+    private fun whole(view: android.view.View) = generateSequence(view) { it.parent as? android.view.View }.first { it is SwipeFrame }
+
     @Test
-    fun startAndMenuAreFarFromTheThumbs() {
+    fun aFingerBringsTheMenu() {
+        alone()
+        val over = views().filterIsInstance<PanelView>().single()
+        val pad = views().filterIsInstance<TouchPad>().single()
+        val all = whole(pad)
+        finger(pad, MotionEvent.ACTION_DOWN, 300f to 700f)
+        finger(pad, MotionEvent.ACTION_UP, 300f to 700f)
+        assertFalse(pad.asleep)
+        val dp = all.resources.displayMetrics.density
+        val far = 70 * dp
+        val middle = all.width / 2f to all.height * .6f
+        // Too short, too slow, to a side, down, or from a button or the cross: nothing.
+        swipe(all, middle, -30 * dp)
+        swipe(all, middle, -far, ms = 2000)
+        swipe(all, middle, -far, side = far * 1.5f)
+        swipe(all, middle, far)
+        swipe(all, pad.layout.restX to pad.layout.restY, -far)
+        pad.layout.keys.first { it.button == Button.B }.let { swipe(all, it.x to it.y, -far) }
+        assertFalse(over.open)
+        said()
+        swipe(all, middle, -far)
+        assertTrue(over.open)
+        assertEquals(android.view.View.VISIBLE, over.visibility)
+        assertEquals(0f, over.translationY)
+        assertTrue("pause" in said())
+        over.show(PanelView.Page.MORE)
+        settle()
+        swipe(all, middle, -far)
+        assertTrue(over.open)
+        swipe(all, middle, far)
+        assertFalse(over.open)
+        assertEquals(android.view.View.GONE, over.visibility)
+        assertEquals(0f, over.translationY)
+        assertEquals(android.view.View.VISIBLE, pad.visibility)
+        // The map goes with the finger, but along the right side.
+        swipe(all, middle, -far)
+        over.show(PanelView.Page.MAP)
+        settle()
+        swipe(all, all.width * .4f to all.height * .5f, far)
+        assertTrue(over.open)
+        swipe(all, all.width - 20 * dp to all.height * .5f, far)
+        assertFalse(over.open)
+        swipe(all, middle, -far)
+        key(b)
+        assertFalse(over.open)
+    }
+
+    @Test
+    fun aFingerChangesTheScreens() {
+        withGame()
+        begin()
+        repeat(5) { panelReads() }
+        val over = views().filterIsInstance<PanelView>().single()
+        val below = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+        fun find(v: android.view.View): SwipeFrame? = v as? SwipeFrame ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val low = find(below)!!
+        val all = whole(over)
+        for (one in listOf(low, all)) for (other in listOf(low, all)) {
+            val far = 70 * one.resources.displayMetrics.density
+            swipe(one, one.width * .5f to one.height * .97f, -far)
+            assertTrue(over.open)
+            val back = 70 * other.resources.displayMetrics.density
+            (low.getChildAt(0) as PanelView).let { assertEquals(android.view.View.INVISIBLE, it.visibility) }
+            over.show(PanelView.Page.MORE)
+            settle()
+            swipe(other, other.width * .5f to other.height * .3f, back)
+            assertFalse(over.open)
+            assertEquals(android.view.View.VISIBLE, low.getChildAt(0).visibility)
+        }
+    }
+
+    @Test
+    fun startAndSelectAreFarFromTheThumbs() {
         for ((w, h) in listOf(1920f to 1080f, 2400f to 1080f, 1240f to 1080f, 2800f to 1260f)) for (size in listOf(PadLook(), PadLook(70, 80), PadLook(140, 120), PadLook(140, 120, high = 100, inside = 100), PadLook(100, 80, high = 100, inside = 50))) {
             val pad = PadLayout(w, h, size)
             assertTrue("$w $size", pad.restX - pad.reach >= 0 && pad.restY + pad.reach <= h)
             for (k in pad.keys) assertTrue("cross ${k.button} $w $size", Math.abs(k.x - pad.restX) >= k.halfW + pad.reach || Math.abs(k.y - pad.restY) >= k.halfH + pad.reach)
-            val alone = pad.keys.filter { it.button == Button.MENU || it.button == Button.START }
+            val alone = pad.keys.filter { it.button == Button.SELECT || it.button == Button.START }
             assertTrue(alone[1].x - alone[0].x > 4 * pad.unit)
             for (k in pad.keys) {
                 assertTrue("${k.button} $w $size", k.x - k.halfW >= 0 && k.x + k.halfW <= w && k.y - k.halfH >= 0 && k.y + k.halfH <= h)

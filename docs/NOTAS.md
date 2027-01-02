@@ -244,7 +244,7 @@ El juego escribe una letra por byte y sus palabras frecuentes en dos: escribiend
 `ark_type.h` hace las tres cosas, y el juego no se entera.
 El color de los cuadros está en seis tablas de la ROM (`$C581E4`), que valen también para tiendas y menús: `Boxes` las cambia en memoria y las devuelve. El pergamino es claro y la letra de los menús siempre blanca, así que allí queda madera y solo se pinta de claro la capa de los diálogos.
 El tipo de letra solo va con el filtro propio: `Type` reconoce en esa capa cada letra por su dibujo, la borra y da las nuevas aparte, cuatro puntos por cada uno, que `light_gl.h` pone encima. Lo que no conoce, como la mano o la marca de página, se queda como está.
-`ark_tell.h` cambia en memoria la orden que espera entre letra y letra y la que las hace sonar. Casi todas las frases dicen su propia velocidad, así que el ajuste del juego apenas se nota; el nuestro sí.
+`ark_tell.h` cambia en memoria la orden que espera entre letra y letra y la que las hace sonar. Casi todas las frases dicen su propia velocidad, así que el ajuste del juego apenas se nota; el nuestro sí. La rápida escribe dos letras por imagen, y la orden de pausa (`$C5`) daba por hecho que la letra de antes ya estaba en pantalla: llegaba a medias y los números de subir de nivel salían rotos («Fuerza !»). Ahora esa orden dice siempre cuánto queda por llevar, como hace cuando todo va de golpe.
 `Lettering.face` dibuja las letras, con sitio de sobra alrededor para que no se corte ninguna tilde.
 «Original remasterizada» (por dentro, Krista) es la letra del juego redibujada en una lámina; «Original» son sus puntos, sin tocar. `tools/taller/letras.py` sigue sus contornos y hace la tipografía; lo que el juego no tenía, como «Á» o «;», sale de sus propios trozos.
 
@@ -341,6 +341,18 @@ A quien tiene dibujo nuevo la consola ya no lo pinta, así que sin su lámina no
 - `tools/taller/lugares/torres_*.py`: `salva` se queda con las partes bien pintadas de una lámina con cuadrícula; `zona` las reparte por los bloques que usan el mismo dibujo y hace lo demás desde el original, sin tocar lo animado, los cofres ni lo que ya estaba mejor; `horno16` lo mete todo en el horno; `agua16` iguala el color de base del agua al del cartucho, porque la app la oscurece a partir de él.
 - Solo cuentan las capas que la app enseña de cada lugar: las demás se ven a cuadros en un volcado, pero no salen nunca.
 
+## El dedo que trae la pantalla inferior (1.2)
+
+`SwipeFrame` (`Swipe.kt`) envuelve las dos pantallas. Con 48 dp en vertical en menos de 0,7 s, hacia arriba abre el menú sobre el juego, que espera, y hacia abajo lo devuelve. Con dos pantallas vale en cualquiera de ellas y hace lo mismo que Start. Se empieza donde no haya nada para el dedo: ni botones ni cruceta (`TouchPad.takes`), ni objetos a mano, ni el mapa o un texto de la guía, que también se arrastran (`PanelView.drags`); por el borde derecho del menú vale siempre.
+
+Arriba, el mando de la pantalla tiene Select y Start y no «Menú», que hacía lo mismo que Start. Antes de empezar la partida y en la Caja original Start es del juego: ahí el menú se abre con el gesto (menos dentro de la Caja, de la que se sale con Select) o con atrás.
+
 ## Para la próxima versión
 
-- Botones en pantalla: sobra uno de los dos de arriba, porque «Menú» y «Start» abren lo mismo. Tienen que quedar **Start (o Menú) y Select**, que es el que abre la Caja del juego y ahora no está en la pantalla táctil (`PadLayout` y `LONELY`, en `TouchPad.kt`). Hay que mirar antes `startOpens()`: donde Start todavía es del juego, tiene que seguir llegándole, y el menú no puede quedarse sin entrada.
+Se va juntando aquí lo que entra en la 1.2, que no sale hasta que haya bastante. Hecho:
+
+- El dedo que trae y devuelve la pantalla inferior.
+- Select y Start en el mando de la pantalla, sin «Menú».
+- Los números rotos al subir de nivel, y de cualquier letra antes de una pausa, con el texto rápido.
+
+Al publicarla hay que contar el gesto en «Cómo se instala» del README, que ahora habla de la 1.1.

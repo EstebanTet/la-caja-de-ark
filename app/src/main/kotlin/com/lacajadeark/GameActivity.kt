@@ -108,7 +108,7 @@ class GameActivity : Activity(), PanelView.Actions {
             onTurn = ::turnHand
         }
         room = Picture(this, surface, hand) { applyWide() }
-        root = FrameLayout(this).apply {
+        root = SwipeFrame(this, ::isFree, ::swiped).apply {
             setBackgroundColor(Art.rgb(0, 0, 0))
             addView(room)
             addView(border)  // over the picture: its sides are empty in the scenes of 4:3
@@ -638,7 +638,36 @@ class GameActivity : Activity(), PanelView.Actions {
         panel?.still?.run { if (up) show(surface) else hide() }
     }
 
+    // ---- the finger that brings the lower screen ----
+
+    /** Nothing else waits for a finger there, in pixels of the screen. */
+    private fun isFree(x: Float, y: Float, begins: Boolean): Boolean {
+        if (board.open) return !begins || board !== over || !over.drags(x, y)
+        if (pad.takes(x, y)) return false
+        val (mine, its) = IntArray(2).also(root::getLocationInWindow) to IntArray(2).also(hand::getLocationInWindow)
+        return !begins || !handy || hand.at(x + mine[0] - its[0], y + mine[1] - its[1]) == null
+    }
+
+    /** Up, the lower screen comes over the game, that waits; down, it goes back. */
+    private fun swiped(up: Boolean): Boolean {
+        if (!playing || busy || menu.isOpen || player != null || museum != null) return false
+        if (!up) {
+            if (!board.open) return false
+            if (board !== over) closeMenu()
+            else over.animate().translationY(over.height.toFloat()).setDuration(SLIDE_MS).withEndAction(::closeMenu).start()
+            return true
+        }
+        if (board.open || Core.signs() and IN_OLD_BOX != 0) return false
+        openMenu(above = true)
+        if (board !== over || !over.open) return over.open
+        over.translationY = over.height.toFloat()
+        over.animate().translationY(0f).setDuration(SLIDE_MS).withEndAction(null).start()
+        return true
+    }
+
     private fun shutBoard() {
+        over.animate().cancel()
+        over.translationY = 0f
         choosing = false
         border.border = side
         over.open = false
@@ -1593,7 +1622,6 @@ class GameActivity : Activity(), PanelView.Actions {
     /** What the screen has pressed: buttons, the ways of its stick, and the one that the menu presses by itself. */
     private val fingers = HashSet<Button>()
     private var ways = 0
-    private var tapped = 0
     /** Where the pad's stick points. */
     private var lean = 0
 
@@ -1662,7 +1690,6 @@ class GameActivity : Activity(), PanelView.Actions {
         }
         if (stopped && down) return
         when (button) {
-            Button.MENU -> if (down) menuButton()
             Button.REWIND -> rewind(down)
             Button.FAST -> {
                 fast = down
@@ -1680,22 +1707,10 @@ class GameActivity : Activity(), PanelView.Actions {
     /** Start brings the panel to the main screen. It is the console's before the game has begun, in its own box, and when all is as it was made. */
     private fun startOpens() = !untouched && Core.signs() and (BEGUN or IN_OLD_BOX) == BEGUN
 
-    /** One menu for all: this one, but inside the game's own box, that is left with the same button. */
-    private fun menuButton() {
-        if (Core.signs() and IN_OLD_BOX == 0) return openMenu()
-        tapped = 1 shl Button.SELECT.bit
-        push()
-        menu.postDelayed({
-            tapped = 0
-            push()
-        }, 160)
-    }
-
     private fun stopKeys() {
         held.clear()
         fingers.clear()
         ways = 0
-        tapped = 0
         if (pad.visibility == View.VISIBLE) pad.release()
         fast = false
         rewind(false)
@@ -1856,13 +1871,13 @@ class GameActivity : Activity(), PanelView.Actions {
     }
 
     private fun push() =
-        Core.setButtons((held.mapNotNull { keys.of(it) } + fingers).filter { it.bit >= 0 }.fold(ways or tapped) { all, b -> all or (1 shl b.bit) })
+        Core.setButtons((held.mapNotNull { keys.of(it) } + fingers).filter { it.bit >= 0 }.fold(ways) { all, b -> all or (1 shl b.bit) })
 
     private fun worldFile(language: String) = filesDir.resolve("world-$language.png")
 
     // ---- the lower screen ----
 
-    private class Panel(host: GameActivity, display: Display) : Presentation(host, display) {
+    private class Panel(private val host: GameActivity, display: Display) : Presentation(host, display) {
         val view = PanelView(context, Core, host::worldFile, host).apply {
             onTravel = host::travelled
             sayings = host::sayingsOf
@@ -1881,7 +1896,7 @@ class GameActivity : Activity(), PanelView.Actions {
 
         override fun onCreate(state: Bundle?) {
             super.onCreate(state)
-            setContentView(FrameLayout(context).apply {
+            setContentView(SwipeFrame(context, { x, y, begins -> !begins || view.visibility != View.VISIBLE || !view.drags(x, y) }, host::swiped).apply {
                 addView(view, MATCH_PARENT, MATCH_PARENT)
                 addView(still, MATCH_PARENT, MATCH_PARENT)
             })
@@ -2043,6 +2058,7 @@ class GameActivity : Activity(), PanelView.Actions {
         val DATE: DateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val NAMES = mapOf("es" to "Español", "en" to "English")
         val CREDITS = listOf("Terranigma: Quintet, Enix", "bsnes-hd: DerKoun, Near", "DSnes: sebappz", "librashader: chyyran", "rcheevos: RetroAchievements", "OpenDyslexic: Abbie Gonzalez", "Grenze, Arimo, Open Sans, Barlow, Lexend (OFL)", "terranigma-disasm", "GPLv3")
+        private const val SLIDE_MS = 160L
         val MENU_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER,

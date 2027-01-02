@@ -448,7 +448,7 @@ static void telling(const char* path) {
   std::vector<uint8_t> rom((std::istreambuf_iterator<char>(f)), {});
   const std::vector<uint8_t> before = rom;
   ark::Tell t;
-  const size_t found[] = {0, 6, 7, 6};
+  const size_t found[] = {0, 6, 8, 6};
   for (int speed = 3; speed >= 0; --speed) {
     for (const bool mute : {true, false}) {
       t.set(rom.data(), rom.size(), speed, mute);
