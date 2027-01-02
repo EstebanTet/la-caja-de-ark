@@ -36,6 +36,7 @@ class Emu:
         """options: las de bsnes-hd, p. ej. {'bsnes_mode7_widescreen': '16:9'}."""
         core = self.core = C.CDLL(os.path.join(T, 'core.so'))
         opts = {k.encode(): v.encode() for k, v in (options or {'bsnes_mode7_scale': 'disable', 'bsnes_mode7_igwin': 'none'}).items()}
+        self.opts, self.changed = opts, False  # se pueden cambiar sobre la marcha: y changed = True
         folder = T.encode()
         self.keys, self.frame, self.fmt, self.look = set(), None, 0, False
 
@@ -49,7 +50,8 @@ class Emu:
                     return False
                 var[0].value = opts[var[0].key]
             elif cmd == 17:
-                C.cast(p, C.POINTER(C.c_bool))[0] = False
+                C.cast(p, C.POINTER(C.c_bool))[0] = self.changed
+                self.changed = False
             elif cmd in (9, 31):
                 C.cast(p, C.POINTER(C.c_char_p))[0] = folder
             else:

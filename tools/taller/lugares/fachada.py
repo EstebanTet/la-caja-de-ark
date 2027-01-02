@@ -16,7 +16,7 @@ def sintrama(a,op,veces=2):
     return a
 def grande(a,op,tex=None,fuerza=1.):
     """-> color x4 y cuanto"""
-    s=sintrama(a,op);q=(s/4).round()*4;cod=(q[...,0].astype('u4')|q[...,1].astype('u4')<<8|q[...,2].astype('u4')<<16)|1<<24;cod=np.where(op,cod,0).astype('u4')
+    s=sintrama(a,op);q=(s.clip(0,251)/4).round()*4;cod=(q[...,0].astype('u4')|q[...,1].astype('u4')<<8|q[...,2].astype('u4')<<16)|1<<24;cod=np.where(op,cod,0).astype('u4')
     e=B.epx(B.epx(cod));o=(e>>24>0).astype(np.float32);col=np.stack([e>>t&255 for t in (0,8,16)],-1)*o[...,None]
     G=lambda f,s:gaussian_filter(f.astype(np.float32),s);w=np.maximum(G(o,1.25),1e-3);c=np.stack([G(col[...,t],1.25) for t in range(3)],-1)/w[...,None];al=np.clip((w-.5)*3.2+.5,0,1)
     for sg,k in ((1.6,.9),(4.,.35)):

@@ -93,6 +93,7 @@ extern "C" int dsnes_sound_register(int which);
 
 #include "ark_plan.h"
 #include "wide/wide.h"
+#include "wide/fresco.h"
 
 #define LOG_TAG "ArkEmu"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -611,9 +612,13 @@ void setFine(int n) {
   g_newVariables = true;
 }
 
+std::atomic<bool> g_frescoes{false};  // the world and the films are painted again (wide/fresco.h), and it is to be seen
+
 void minePicture() {
   const ark::Game game(g_rom, dsnes_wram());
-  setFine(game.world() ? std::min(g_fine.load(), g_fineMost.load()) : 1);
+  // where there is a painting, it is worth four points; and the films, the planetarium, the credits and the plane have it too
+  const bool painted = g_frescoes && (game.world() || game.film());
+  setFine(painted ? std::max(g_fineMost.load(), 2) : game.world() ? std::min(g_fine.load(), g_fineMost.load()) : 1);
 }
 
 // What the buttons of the app need to know, at every frame.
@@ -906,6 +911,63 @@ struct Dresser {
 };
 Dresser g_dresser;
 
+// The paintings of the world and of the films. They are opened when they are asked for, apart; the small ones stay, and of
+// the large ones only those that somebody is looking at, and the last one.
+struct Gallery {
+  std::mutex mutex;
+  std::condition_variable more;
+  std::vector<std::vector<uint8_t>> files;
+  std::vector<uint8_t> list;  // from here to the PPU, once
+  std::map<int, std::weak_ptr<const ark_wide::Canvas>> open;
+  std::map<int, std::shared_ptr<const ark_wide::Canvas>> small;
+  std::shared_ptr<const ark_wide::Canvas> last;
+  std::set<int> wanted, bad;
+
+  void work() {
+    std::unique_lock<std::mutex> lock(mutex);
+    for (;;) {
+      if (wanted.empty()) { more.wait(lock); continue; }
+      const int which = *wanted.begin();
+      const std::vector<uint8_t> file = files[which];
+      lock.unlock();
+      auto c = std::make_shared<ark_wide::Canvas>();
+      c->points = openPicture(file, c->w, c->h, true);
+      lock.lock();
+      wanted.erase(which);
+      if (c->points.empty()) { bad.insert(which); continue; }
+      open[which] = c;
+      if (c->points.size() <= 1 << 18) small[which] = c;
+      else last = c;
+    }
+  }
+  void give(std::vector<uint8_t> l, std::vector<std::vector<uint8_t>> f) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!files.empty()) return;  // they are always the same
+    files = std::move(f), list = std::move(l);
+    std::thread([this] { work(); }).detach();
+  }
+  std::shared_ptr<const ark_wide::Canvas> bring(int n) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (n < 0 || n >= (int)files.size() || bad.count(n)) return nullptr;
+    if (const auto a = open.find(n); a != open.end()) if (auto c = a->second.lock()) return c;
+    if (wanted.insert(n).second) more.notify_one();
+    return nullptr;
+  }
+  void service(bool seen) {
+    if (std::unique_lock<std::mutex> lock(mutex, std::try_to_lock); lock && !list.empty()) {
+      const auto l = std::move(list);
+      list.clear();
+      lock.unlock();
+      ark_wide::paints(l, [this](int n) { return bring(n); });
+      there = true;
+    }
+    ark_wide::painted(there && seen);
+    g_frescoes = there && seen;
+  }
+  bool there = false;  // emulation thread
+};
+Gallery& g_gallery = *new Gallery;  // its thread does not end
+
 // The introduction painted again. Its pictures are opened as they come, apart, and there are never more than those of two scenes.
 struct Cinema {
   std::mutex mutex;
@@ -1067,7 +1129,7 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
   const int now = box ? ark_light::Redrawn::kBox : g.playing() ? g.map() : -1;
   m.cut = now != place || g_cut.exchange(false);
   place = now;
-  m.flat = now < 0;
+  m.flat = now < 0 || g.world() || g.film();  // no shafts of light nor sparks over a sky or a map
   if (m.flat) return m;
   m.scrollX = (int16_t)g.word(0x81E) - (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : (int)side);
   m.scrollY = (int16_t)g.word(0x822);
@@ -1078,7 +1140,6 @@ ark_light::Moment moment(unsigned times, unsigned columns, unsigned side) {
     m.heroX = m.heroY = -1;
     return m;
   }
-  if (g.world()) return m;
   static ark::Lamps lamps;
   const int over = m.scrollX - (int16_t)g.word(0x81E), left[2] = {(int)m.scrollX, (int16_t)g.word(0x820) + over}, top[2] = {(int)m.scrollY, (int16_t)g.word(0x824)};
   for (const auto& l : lamps.near(g_rom, g, dsnes_wram(), left, top, (int)columns, 5)) m.glows.push_back({(int16_t)l.x, (int16_t)l.y, (uint8_t)l.what});
@@ -1383,6 +1444,26 @@ void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
           ark_light::Hit one;
           one.ten = tens[ten.get()], one.what = h.what, one.x = (float)(h.x + here), one.y = (float)h.y;
           one.vx = (float)h.vx, one.vy = (float)h.vy, one.wx = (float)h.wx, one.wy = (float)h.wy;
+          m.hits.push_back(one);
+        }
+      }
+      if (ark_wide::staff.count && tags && g_face) {
+        static ark::Count count;
+        static std::map<const void*, std::shared_ptr<const ark_light::Over>> letters;
+        const int here = (int)(side / times) + (g_wideSeen ? ark_wide::now.margin - ark_wide::now.crop : 0);
+        for (int i = 0; i < ark_wide::staff.count; ++i) {
+          const auto& l = ark_wide::staff.all[i];
+          const auto all = count.staff(l.color, g_face);
+          auto& over = letters[all.get()];
+          if (!over || over->from != all) {
+            if (letters.size() > 20) letters.clear();
+            auto o = std::make_shared<ark_light::Over>();
+            o->w = all->w, o->h = all->h, o->points = all->points, o->from = all;
+            letters[all.get()] = o;
+          }
+          ark_light::Hit one;
+          one.ten = letters[all.get()], one.many = ark::Count::kMany, one.what = (int)(std::strchr(ark::Count::kStaff, l.is) - ark::Count::kStaff);
+          one.x = (float)(l.x + here), one.y = (float)l.y;
           m.hits.push_back(one);
         }
       }
@@ -1798,6 +1879,7 @@ void emuThread(std::string romPath) {
     g_dresser.service(g_rom);
     g_village.service(g_rom);
     g_cinema.service();
+    g_gallery.service(g_painted && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
     ark_wide::films(g_cinema.there && g_painted && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() ? readsTitle : nullptr);
     ark_wide::isThing = g_painted && g_village.things.count() && !g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags() ? whichThing : nullptr;
     ark_wide::shades(!g_theme && dsnes_shader::ownsWindow() && dsnes_shader::wantsTags());
@@ -1898,6 +1980,25 @@ void emuThread(std::string romPath) {
 }
 
 }  // namespace
+
+#ifdef DSNES_SHADERS
+namespace {
+std::vector<uint8_t> bytesOf(JNIEnv* env, jbyteArray a) {
+  std::vector<uint8_t> l((size_t)env->GetArrayLength(a));
+  env->GetByteArrayRegion(a, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
+  return l;
+}
+std::vector<std::vector<uint8_t>> filesOf(JNIEnv* env, jobjectArray files) {
+  std::vector<std::vector<uint8_t>> all;
+  for (jsize i = 0; i < env->GetArrayLength(files); ++i) {
+    const auto one = (jbyteArray)env->GetObjectArrayElement(files, i);
+    all.push_back(bytesOf(env, one));
+    env->DeleteLocalRef(one);
+  }
+  return all;
+}
+}  // namespace
+#endif
 
 extern "C" {
 
@@ -2259,19 +2360,16 @@ Java_com_lacajadeark_Core_setCrowd(JNIEnv* env, jclass, jbyteArray list, jobject
 JNIEXPORT void JNICALL
 Java_com_lacajadeark_Core_setReel(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
 #ifdef DSNES_SHADERS
-  const auto bytes = [&](jbyteArray a) {
-    std::vector<uint8_t> l((size_t)env->GetArrayLength(a));
-    env->GetByteArrayRegion(a, 0, (jsize)l.size(), reinterpret_cast<jbyte*>(l.data()));
-    return l;
-  };
-  std::vector<std::vector<uint8_t>> all;
-  for (jsize i = 0; i < env->GetArrayLength(files); ++i) {
-    const auto one = (jbyteArray)env->GetObjectArrayElement(files, i);
-    all.push_back(bytes(one));
-    env->DeleteLocalRef(one);
-  }
-  g_cinema.give(bytes(list), std::move(all));
+  g_cinema.give(bytesOf(env, list), filesOf(env, files));
   dsnes_shader::setArts([](int n) { return g_cinema.art(n); });
+#endif
+}
+
+/// The world and the films painted again (wide/fresco.h): what each painting is of, and the paintings.
+JNIEXPORT void JNICALL
+Java_com_lacajadeark_Core_setVideo(JNIEnv* env, jclass, jbyteArray list, jobjectArray files) {
+#ifdef DSNES_SHADERS
+  g_gallery.give(bytesOf(env, list), filesOf(env, files));
 #endif
 }
 

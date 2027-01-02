@@ -15,7 +15,7 @@ object Pack {
     private const val MARK = "la-caja-de-ark.txt"
     private const val FORMAT = "1"
     private const val MOST = 300L shl 20
-    private val NAME = Regex("""(heroe|gente|mundo|intro|drawn|icons|ark|letras)/[a-z0-9-]+\.(webp|bin|ttf)""")
+    private val NAME = Regex("""(heroe|gente|mundo|intro|video|drawn|icons|ark|letras)/[a-z0-9-]+\.(webp|bin|ttf)""")
 
     @Volatile var home: File? = null
 

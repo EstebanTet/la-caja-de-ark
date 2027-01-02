@@ -23,7 +23,7 @@ Cada magia tiene su sitio fijo en la bolsa (tabla en CD:9790) y no van en orden:
 
 ## Mundo en HD
 
-Solo se enciende en el mapa del mundo (Mode 7), y baja solo si la máquina no llega. En lo demás ayuda el aumento.
+Solo se enciende en el mapa del mundo (Mode 7) y en las escenas con pintura, y baja solo si la máquina no llega. En lo demás ayuda el aumento.
 
 ## La luz y el aumento
 
@@ -106,7 +106,21 @@ Qué fondo es el suelo lo dice el bit 7 de `$086A` (`Motion::floor`): al aire li
 
 ## Dibujos aparte
 
-Los dibujos de `heroe/`, `gente/`, `mundo/`, `intro/`, `drawn/` e `icons/` no están en este repositorio: sin ellos la aplicación enseña los del juego, aumentados. Quien tenga un pack gráfico puede cargarlo (`Pack.kt`).
+Los dibujos de `heroe/`, `gente/`, `mundo/`, `intro/`, `video/`, `drawn/` e `icons/` no están en este repositorio: sin ellos la aplicación enseña los del juego, aumentados. Quien tenga un pack gráfico puede cargarlo (`Pack.kt`): se pregunta una vez, con el juego ya elegido, y después está en «Opciones».
+
+## Los vídeos y los mundos pintados
+
+Las escenas tras cada torre, los viajes, el planetario, los créditos y los dos mundos no son láminas encima de la imagen: delante
+pasan nubes, pájaros y la cámara gira. `wide/fresco.h` da al propio dibujante de la consola los puntos de una pintura, cuatro por cada
+uno, en vez de los de sus cuadros; fundidos, transparencias y quién va delante siguen siendo los suyos. Los colores que el juego
+cambia (el mar, el atardecer) cambian también en la pintura.
+
+- Las pinturas están en `video/`: `NN-nombre.webp` y `video.bin` (`FRE1`), que dice qué trozo va en cada cuadro de 8x8. Se leen al entrar en la escena. Sin ellas, todo como en la consola.
+- El mundo tiene además una tela por cada clase de terreno (agua, hierba, arena...), que sigue por debajo de todo y no se repite por cuadros. La del agua se mueve.
+- En esas escenas (`Game::film`) y en el mundo no hay rayos ni motas de luz.
+- `Figures` afina el borde de los sprites de una imagen entera (pájaros, avión, Ark sobre el mundo).
+- Las letras de los créditos (mapa `0x26`) las reconoce `ark_wide::names` y las escribe `Count::staff` con la letra elegida y su degradado.
+- `tools/taller/ordenador` con `-DPINTOR=ON` compila también el pintor de `light/` (GLES con Mesa, sin pantalla): `ARK_WINDOW` recibe lo que se vería en la consola. Lo usa `RealGameTest.films`; `ARK_FILMS` elige estados `film-*.st`, de tres en tres.
 
 ## Pantalla ancha
 
@@ -149,6 +163,7 @@ Con variables de entorno prueba más; sin ellas esas pruebas se saltan:
 - `ARK_FAKE` y `ARK_FAKE_LOG`: la carpeta del emulador simulado (`app/src/test/cpp/fake.cpp`) y su registro. Prueba menús, botones, guardado e idiomas.
 - `ARK_PICTURES` y `ARK_SHOTS`: lo que saca `tools/taller/pictures.cpp` de una partida real, y dónde dejar las pantallas dibujadas.
 
+- `ARK_BARE`: las pantallas como son sin dibujos aparte (con `-Plimpio`). Así se hacen las capturas del README.
 - `ARK_REAL`: una carpeta con las dos ROM y un estado. Juega de verdad con el emulador compilado para el ordenador
   (`tools/taller/ordenador`, cuya carpeta va en `ARK_FAKE`): cargar, guardar, retroceder, acelerar y dibujar el panel. Se lanza sola, con `--tests '*RealGameTest'`.
 

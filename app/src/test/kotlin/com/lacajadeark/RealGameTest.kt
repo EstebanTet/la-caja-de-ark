@@ -45,8 +45,8 @@ class RealGameTest {
 
     /** Every piece of the museum has its picture and its movements, and what is told of it fits, in both languages and all shapes. */
     private fun Art.dress() {
-        fun drawing(name: String) = listOf("src/main", "../privado").firstNotNullOfOrNull { android.graphics.BitmapFactory.decodeFile("$it/assets/ark/$name") }
-        dress(Lettering.KRISTA, org.robolectric.RuntimeEnvironment.getApplication().assets)
+        fun drawing(name: String) = listOfNotNull("src/main", "../privado".takeIf { System.getenv("ARK_BARE") == null }).firstNotNullOfOrNull { android.graphics.BitmapFactory.decodeFile("$it/assets/ark/$name") }
+        dress(if (System.getenv("ARK_BARE") == null) Lettering.KRISTA else Lettering.GRENZE, org.robolectric.RuntimeEnvironment.getApplication().assets)
         title = drawing("titulo.webp")
         studio = drawing("quintet.webp")
         vellum = drawing("pergamino.webp")
@@ -505,6 +505,51 @@ class RealGameTest {
         Core.stop()
     }
 
+    /** The worlds and the films, painted again: from the states film-*.st of ARK_REAL. */
+    @Test
+    fun films() {
+        val states = real?.listFiles { f -> f.name.matches(Regex("film-(${System.getenv("ARK_FILMS") ?: ".*"})\\.st")) }.orEmpty().sorted()
+        val bare = System.getenv("ARK_BARE") != null  // as the app without the drawings
+        val art = listOf("src/main", "../privado").map { File(it, "assets/video") }.firstOrNull { it.isDirectory && !bare }
+        assumeTrue(states.isNotEmpty() && (art != null || bare))
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val files = Files(activity.filesDir, activity.noBackupFilesDir.resolve("roms"))
+        assertNotNull(File(real, "es.sfc").inputStream().use { files.take(it, Core::look) })
+        fun some(folder: String, list: String, give: (ByteArray, Array<ByteArray>) -> Unit) = art?.let { File(it.parentFile, folder) }?.let { from ->
+            give(File(from, list).readBytes(), from.listFiles()!!.filter { it.extension == "webp" }.sorted().map { it.readBytes() }.toTypedArray())
+        }
+        Core.setShader("@light")
+        some("video", "video.bin", Core::setVideo)
+        some("intro", "intro.bin", Core::setReel)
+        some("mundo", "lugares.bin", Core::setSheets)
+        some("heroe", "ark.bin", Core::setHero)
+        some("gente", "gente.bin", Core::setCrowd)
+        Core.setDressed(true)
+        Core.setLetters(2)
+        Core.mend(File("src/main/assets/ark/texto-es.bin").readBytes())
+        Core.setMended(true)
+        (if (bare) Lettering.GRENZE else Lettering.KRISTA).face(activity.assets, true).let { (much, wide) -> Core.setFace(much, wide) }
+        Core.setPainted(true)
+        Core.setFine(2)
+        Core.setWide(true)
+        Core.setSurface(Surface(SurfaceTexture(0)))
+        assertTrue(Core.start(files.rom("es").path, files.saves.path, activity.filesDir.path))
+        until("on") { Core.state() == 1 }
+        for (state in states) {
+            assertTrue(Core.loadState(state.path))
+            Thread.sleep(2500)
+            println("${state.name}: ${Core.stats().joinToString()}")
+            val window = System.getenv("ARK_WINDOW")?.let(::File) ?: continue
+            save(bitmapOf(window.readBytes()), state.name.replace(".st", ".png"))
+            if (!state.name.startsWith("film-t")) continue
+            if (bare) Core.setShader("") else Core.setPainted(false)
+            Thread.sleep(700)
+            save(bitmapOf(window.readBytes()), state.name.replace(".st", "-original.png"))
+            if (bare) Core.setShader("@light") else Core.setPainted(true)
+        }
+        Core.stop()
+    }
+
     /** The app without the drawings (-Plimpio), and once the player has brought them: ARK_PACK is the zip. */
     @Test
     @Config(sdk = [34], qualifiers = "es-w960dp-h540dp-land-xhdpi")
@@ -524,8 +569,22 @@ class RealGameTest {
         }
         fun call(name: String, vararg with: Pair<Class<*>, Any>) =
             GameActivity::class.java.getDeclaredMethod(name, *with.map { it.first }.toTypedArray()).apply { isAccessible = true }.invoke(game, *with.map { it.second }.toTypedArray())
+        assertFalse(Drawn.ark)
         assertFalse(Pack.has(app.assets, "icons/1.webp") || Pack.has(app.assets, "ark/titulo.webp"))
         assertEquals(listOf(Lettering.AS_MADE, Lettering.GRENZE), Lettering.here(app.assets).take(2))
+        // the first time it asks for the pack; without it, on to the beginning, and it does not ask again
+        fun key(code: Int) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(300))
+            for (a in 0..1) game.dispatchKeyEvent(android.view.KeyEvent(0, 0, a, code, 0, 0, 0, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD))
+            settle()
+        }
+        val kept = game.getSharedPreferences("settings", 0)
+        settle()
+        key(android.view.KeyEvent.KEYCODE_BUTTON_B)  // the news
+        shot("limpio-pack.png")
+        assertFalse(kept.getBoolean("packAsked", false))
+        key(android.view.KeyEvent.KEYCODE_BUTTON_B)
+        assertTrue(kept.getBoolean("packAsked", false))
         shot("limpio-inicio.png")
         call("listOptions")
         shot("limpio-imagen.png")
@@ -534,10 +593,11 @@ class RealGameTest {
         call("bringPack", android.net.Uri::class.java to uri)
         until("the pack") { shadowOf(Looper.getMainLooper()).idle(); Pack.here() }
         shot("pack-imagen.png")
-        game.onKeyDown(android.view.KeyEvent.KEYCODE_BUTTON_B, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BUTTON_B))
+        key(android.view.KeyEvent.KEYCODE_BUTTON_B)
         shot("pack-inicio.png")
         assertNotNull(Drawn.thing(app.assets, 1))
         assertNotNull(Drawn.walking(app.assets))
+        assertTrue(Drawn.ark)
         assertEquals(Lettering.KRISTA, Lettering.here(app.assets)[1])
         java.util.zip.ZipFile(zip).use { z -> for (e in z.entries()) assertTrue(e.name, e.name.endsWith(".txt") || Pack.open(app.assets, e.name).use { it.readBytes() }.contentEquals(z.getInputStream(e).readBytes())) }
         control.pause().stop().destroy()

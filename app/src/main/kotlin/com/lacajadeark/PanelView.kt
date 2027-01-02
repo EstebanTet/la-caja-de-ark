@@ -209,9 +209,9 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             }
             if (a != null && s.world) worldAt = a.x to a.y
             if (a != null && page == Page.MAP && (!over || open) && (s.map != saidOf || SystemClock.uptimeMillis() - saidAt > PLAN_MS) && plan(s)) news = true
-            val now = if (a != null && !Drawn.on && (hero == null || heroDrawn)) game.picture("hero") else null
+            val now = if (a != null && !Drawn.ark && (hero == null || heroDrawn)) game.picture("hero") else null
             // On the map he stands or walks (Walk), whatever he does.
-            val drawn = Drawn.on
+            val drawn = Drawn.ark
             if (hero == null || heroDrawn != drawn) {
                 val stands = if (drawn) Drawn.walking(context.assets) else if (now != null && now.sameAs(heroAsIs)) game.large("hero") ?: now else null
                 heroAsIs = now
@@ -970,8 +970,8 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
         art.halo(c, middle, base * .5f, left * 1.25f, base * 1.05f)
         val look = Look.entries.getOrElse(actions.look) { Look.STANDING }
         val floor = base - 24
-        val picture = if (Drawn.on) art.looks.getOrNull(look.ordinal) else pictures.hero.takeIf { !pictures.walks }
-        if (picture != null && Drawn.on && look == Look.PORTRAIT) {
+        val picture = if (Drawn.ark) art.looks.getOrNull(look.ordinal) else pictures.hero.takeIf { !pictures.walks }
+        if (picture != null && Drawn.ark && look == Look.PORTRAIT) {
             // It is cut at its sides: in a frame.
             val k = minOf((left - WALL - 16) / picture.width, (floor - 34) / picture.height)
             val half = picture.width * k / 2
@@ -982,11 +982,11 @@ class PanelView(context: Context, private val game: Game, private val worldFile:
             art.whole(c, picture, middle - half, top, middle + half, end)
         } else if (picture != null) {
             val y = floor + 2
-            val k = minOf((left - WALL - 6) / picture.width, (y - 30) / picture.height) * if (Drawn.on) 1f else .8f
+            val k = minOf((left - WALL - 6) / picture.width, (y - 30) / picture.height) * if (Drawn.ark) 1f else .8f
             art.shadow(c, middle, y - 6, left / 2)
             art.whole(c, picture, middle - picture.width * k / 2, y - picture.height * k, middle + picture.width * k / 2, y)
         }
-        if (Drawn.on) for (one in Look.entries) {
+        if (Drawn.ark) for (one in Look.entries) {
             val x = middle + (one.ordinal - (Look.entries.size - 1) / 2f) * 14 - 4
             if (one == look) art.gem(c, x - 1, base - 14) else art.fill(c, 0x90D0B080.toInt(), x + 2, base - 10, x + 5, base - 7)
         }

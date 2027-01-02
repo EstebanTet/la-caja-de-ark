@@ -129,6 +129,7 @@ class GameActivity : Activity(), PanelView.Actions {
         Core.setMended(mended)
         Prizes.read(assets.open("ark/logros-es.txt").use { it.readBytes() }.decodeToString())
         Drawn.on = prefs.getBoolean("remastered", true) && !untouched
+        Drawn.bare = Pack.apart(assets) && !Pack.here()
         Trophies.onChange = { menu.update() }
         Trophies.onWon = { one -> menu.say(if (one == null) Texts(Say.TROPHY_ALL) else "${Texts(Say.TROPHY_WON)}: ${art?.plain(one.title) ?: one.title}") }
         Core.setClimb(climb.ordinal)
@@ -155,6 +156,7 @@ class GameActivity : Activity(), PanelView.Actions {
             if (sheets.isNotEmpty()) give(read(list), Array(sheets.size) { read(sheets[it]) })
         }
         some("intro", "intro.bin", Core::setReel)
+        some("video", "video.bin", Core::setVideo)
         some("mundo", "lugares.bin", Core::setSheets)
         some("heroe", "ark.bin", Core::setHero)
         some("gente", "gente.bin", Core::setCrowd)
@@ -167,8 +169,13 @@ class GameActivity : Activity(), PanelView.Actions {
         }) { ok ->
             if (ok) {
                 Drawn.forget()
+                Drawn.bare = false
                 drawings.clear()
                 take(language)
+                if (!playing && !prefs.getBoolean(PACK_ASKED, false)) {
+                    prefs.edit().putBoolean(PACK_ASKED, true).apply()
+                    showStart()
+                }
                 menu.update()
             }
             menu.say(Texts(if (ok) Say.PACK_DONE else Say.PACK_BAD))
@@ -303,6 +310,7 @@ class GameActivity : Activity(), PanelView.Actions {
         menu.start = true
         hum()
         menu.visibility = View.VISIBLE
+        if (language != null && Pack.apart(assets) && !Pack.here() && !prefs.getBoolean(PACK_ASKED, false)) return askPack()
         menu.only(MenuView.Page("", language.let { if (it == null) "${Texts(Say.WELCOME)} ${Texts(Say.WELCOME_2)}" else "" }, leave = ::finish) {
             val now = language
             buildList {
@@ -320,6 +328,19 @@ class GameActivity : Activity(), PanelView.Actions {
             }
         })
     }
+
+    /** Once, with the game already here and an app that came without the drawings: whoever has them brings them now. */
+    private fun askPack() {
+        fun on() {
+            prefs.edit().putBoolean(PACK_ASKED, true).apply()
+            showStart()
+        }
+        menu.only(MenuView.Page(Texts(Say.PACK), Texts(Say.PACK_ASK), leave = ::on) {
+            listOf(MenuView.Row(Texts(Say.PACK_PICK)) { pickPack() }, MenuView.Row(Texts(Say.PACK_NOT)) { on() })
+        })
+    }
+
+    private fun pickPack() = ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), PACK)
 
     /** Before a new game: all that makes it kinder at once, or nothing of it. What is a trick is of whoever asks for it. */
     private fun openBegin(): Unit = menu.open(MenuView.Page(Texts(Say.BEGIN), Texts(Say.BEGIN_WHAT)) {
@@ -968,7 +989,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 }
             }
             if (!playing && Pack.apart(assets)) add(MenuView.Row(Texts(Say.PACK), Texts(if (Pack.here()) Say.PACK_ON else Say.PACK_LOAD)) {
-                if (Pack.here()) menu.say(Texts(Say.PACK_ON)) else ask(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), PACK)
+                pickPack()  // also over another, older
             })
             add(MenuView.Row(Texts(Say.TOUCH), Texts(padWhen.title), change = {
                 padWhen = next(PadWhen.entries, padWhen, it)
@@ -1955,6 +1976,7 @@ class GameActivity : Activity(), PanelView.Actions {
         const val CLOUD_FILE = 5
         const val EXPORT_ALL = 7
         const val PACK = 12
+        const val PACK_ASKED = "packAsked"
         const val MOST_SPEED = 3
         const val IN_OLD_BOX = 4
         const val IN_VAIN = 8

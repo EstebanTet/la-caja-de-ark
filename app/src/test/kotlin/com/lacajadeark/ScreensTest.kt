@@ -71,7 +71,8 @@ class ScreensTest {
 
     /** What is ours, as GameActivity gives it. */
     private fun Art.dress() {
-        fun drawing(name: String) = ours.getOrPut(name) { listOf("src/main", "../privado").firstNotNullOfOrNull { android.graphics.BitmapFactory.decodeFile("$it/assets/ark/$name") } }
+        fun drawing(name: String) = ours.getOrPut(name) { listOfNotNull("src/main", "../privado".takeIf { System.getenv("ARK_BARE") == null }).firstNotNullOfOrNull { android.graphics.BitmapFactory.decodeFile("$it/assets/ark/$name") } }
+        Drawn.bare = System.getenv("ARK_BARE") != null
         title = drawing("titulo.webp")
         studio = drawing("quintet.webp")
         backdrop = drawing("fondo.webp")
@@ -79,7 +80,7 @@ class ScreensTest {
         casket = drawing("cofre.webp")
         fittings = { drawing("caja/$it.webp") }
         timber = drawing("madera.webp")
-        dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: "KRISTA") }, org.robolectric.RuntimeEnvironment.getApplication().assets)
+        dress(Lettering.entries.first { it.name == (System.getenv("ARK_LETTERS") ?: if (System.getenv("ARK_BARE") == null) "KRISTA" else "GRENZE") }, org.robolectric.RuntimeEnvironment.getApplication().assets)
         things = { id -> Drawn.thing(org.robolectric.RuntimeEnvironment.getApplication().assets, id) }
         looks = Look.entries.map { drawing(it.file) }
     }
@@ -165,6 +166,8 @@ class ScreensTest {
             activity.setContentView(view)
             view.start()
             Thread.sleep(700)  // the plan is painted meanwhile
+            // Ark is taken when he has been still for two looks.
+            Thread.getAllStackTraces().keys.filterIsInstance<android.os.HandlerThread>().forEach { shadowOf(it.looper ?: return@forEach).idleFor(java.time.Duration.ofMillis(300)) }
             shadowOf(Looper.getMainLooper()).idle()
             val pages = if (moment.name.startsWith("full")) listOf("mapa", "objetos", "equipo", "magia", "guia", "mas") else listOf("mapa")
             pages.forEachIndexed { i, page ->

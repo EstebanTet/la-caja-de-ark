@@ -125,6 +125,12 @@ struct Hits {
   bool sprite[128] = {};  // those that are not drawn
 };
 extern Hits hits;
+/// Those who made it, at the end: letters of 8 x 8, each one a sprite.
+struct Staff {
+  int count = 0;
+  struct One { char is; int x, y; uint32_t color[2]; } all[128];  // its corner, in points of the console; from above to below
+};
+extern Staff staff;
 /// The light that goes round the tower before the game begins: the console shows another drawing of it in each picture.
 struct Spark {
   bool on = false;

@@ -29,6 +29,8 @@ class Game {
   bool playing() const { return rom_.ok() && level() >= 1 && level() <= 60 && maxLife() > 0 && map() > 1 && map() != 4 && player() != 0; }
   /// What the game shows by itself before it begins: its names, the story, the title and the walk with those who made it.
   bool show() const { return map() <= 1 || map() == 4 || (map() >= 0x22 && map() <= 0x25); }
+  /// The world from above, the films between two chapters, the planetarium, the plane and the names of the end.
+  bool film() const { const int m = map(); return m == 2 || m == 3 || m == 5 || m == 7 || m == 0x23 || m == 0x26 || m == 0x106; }
   /// The card of a chapter, which also comes in the middle of a game.
   bool card() const { return map() == 0x129; }
   /// The player has the control: no scene, no conversation.

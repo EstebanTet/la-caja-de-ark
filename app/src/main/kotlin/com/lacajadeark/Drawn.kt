@@ -14,6 +14,12 @@ object Drawn {
     /** Off: everything as in the game, only enlarged. */
     @Volatile var on = true
 
+    /** The app came without them and nobody has brought them. */
+    @Volatile var bare = false
+
+    /** Whether Ark is to be seen as drawn. */
+    val ark get() = on && !bare
+
     private fun file(assets: AssetManager, set: Int): String? {
         if (!on) return null
         OTHERS[set]?.let { own -> return own.takeIf { Pack.has(assets, it) } }

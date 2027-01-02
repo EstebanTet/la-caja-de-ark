@@ -3,7 +3,7 @@ import pickle,numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 import atlasg as g
-M=3; W='/tmp/claude-0/s/198941850439/scratchpad/'
+M=3; W=__import__('os').environ.get('W','.')+'/'
 C_,D_=pickle.load(open(W+'anim/lamina02.pkl','rb')); ORIG=dict(C_); _r=None
 def hoja():
     global _r

@@ -1,4 +1,6 @@
 // bsnes-hd's bsnes/sfc/ppu-fast/object.cpp (GPLv3), changed for the wide picture of this app: see wide.h.
+static bool gathering = false;  //ark_wide: the lines only say which sprites they have
+
 auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   if(!self.aboveEnable && !self.belowEnable) return;
   if(ppufast.wsobj() == 2) return;
@@ -11,6 +13,29 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
                ppufast.widescreen(), ppufast.strwin());
   renderWindow(self.window, self.window.belowEnable, windowBelow,
                ppufast.widescreen(), ppufast.strwin());
+
+  const int fine = ppufast.hdScale();
+  if(ark_wide::figures.on && !gathering) {  //ark_wide: already made, with cleaner edges
+    const auto& f = ark_wide::figures;
+    const int margin = ppufast.widescreen(), wide = (256 + 2 * margin) * fine;
+    for(int ys = 0; ys < fine; ys++) {
+      const uint32* line = f.big.data() + (size_t)(y * 4 + (ys * 4 + 2) / fine) * f.kW * 4;
+      for(int xc = -margin; xc < 256 + margin; xc++) {
+        const bool doAbove = self.aboveEnable && !windowAbove[ppufast.winXad(xc, false)], doBelow = self.belowEnable && !windowBelow[ppufast.winXad(xc, true)];
+        if(!doAbove && !doBelow) continue;
+        for(int xs = 0; xs < fine; xs++) {
+          const uint32 p = line[(xc & 511) * 4 + (xs * 4 + 2) / fine];
+          if(!(p >> 24)) continue;
+          const int of = (p >> 24) - 1, ox = xc + of % 3 - 1 & 511, oy = (int)y + of / 3 - 1;
+          const Pixel one{uint8(f.color[oy][ox] < 192 ? Source::OBJ1 : Source::OBJ2), f.priority[oy][ox], p & 0xffffff | (uint32)f.over[oy][ox] << 24};
+          const int at = ys * wide + (xc + margin) * fine + xs;
+          if(doAbove && one.priority > above[at].priority) above[at] = one;
+          if(doBelow && one.priority > below[at].priority) below[at] = one;
+        }
+      }
+    }
+    return;
+  }
 
   uint itemCount = 0;
   uint tileCount = 0;
@@ -143,6 +168,16 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   }
 
   auto luma = ppu.lightTable[io.displayBrightness];
+  if(gathering) {  //ark_wide
+    auto& f = ark_wide::figures;
+    for(uint x : range(512)) {
+      f.color[y][x] = priority[x] ? palette[x] : 0;
+      f.priority[y][x] = priority[x];
+      f.over[y][x] = over[x];
+      f.shown[y][x] = luma[cgram[palette[x]]];
+    }
+    return;
+  }
   for(int i = 0; ark_wide::played && i < ark_wide::crowd; i++) {  //ark_wide
     auto& h = ark_wide::heroes[i];
     if(!h.on || row < h.top || row >= h.bottom) continue;
@@ -186,6 +221,22 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
       if(self.belowEnable && !windowBelow[ppufast.winXad(xc, true)])  plotBelow(xc, source, priority[x], mctc);
     }
   }
+}
+
+//ark_wide: what sprites there are in the whole picture, to make them bigger all together
+auto gather() -> void {
+  auto& f = ark_wide::figures;
+  f.on = false;
+  if(!ark_wide::smooth || PPU::Line::count < 200 || ppu.interlace() || ppu.hires()) return;
+  gathering = true;
+  for(uint y = 0; y < f.kH; y++) memset(f.color[y], 0, f.kW);
+  for(uint n = 0; n < PPU::Line::count; n++) {
+    auto& line = ppu.lines[PPU::Line::start + n];
+    if(!line.io.displayDisable && line.y < f.kH) line.renderObject(line.io.obj);
+  }
+  gathering = false;
+  f.refine(PPU::Line::start, min(PPU::Line::start + PPU::Line::count, f.kH));
+  f.on = true;
 }
 
 auto PPU::oamAddressReset() -> void {

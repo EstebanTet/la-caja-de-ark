@@ -61,6 +61,7 @@ CORE(void, setTelling)(JNIEnv*, jclass, jint speed, jboolean mute) { note("telli
 CORE(void, setPainted)(JNIEnv*, jclass, jboolean on) { note(on ? "painted" : "not painted"); }
 CORE(void, setSheets)(JNIEnv*, jclass, jbyteArray, jobjectArray) {}
 CORE(void, setCrowd)(JNIEnv* e, jclass, jbyteArray list, jobjectArray files) { note("crowd " + std::to_string(e->GetArrayLength(files))); }
+CORE(void, setVideo)(JNIEnv* e, jclass, jbyteArray, jobjectArray files) { note("video " + std::to_string(e->GetArrayLength(files))); }
 CORE(void, setReel)(JNIEnv* e, jclass, jbyteArray, jobjectArray files) { note("reel " + std::to_string(e->GetArrayLength(files))); }
 CORE(void, setHero)(JNIEnv* e, jclass, jbyteArray list, jobjectArray files) { note("hero " + std::to_string(e->GetArrayLength(files))); }
 CORE(void, setDressed)(JNIEnv*, jclass, jboolean on) { note(on ? "dressed" : "undressed"); }

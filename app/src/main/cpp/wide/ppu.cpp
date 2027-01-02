@@ -1,6 +1,7 @@
 // bsnes-hd's bsnes/sfc/ppu-fast/ppu.cpp (GPLv3), changed for the wide picture of this app: see wide.h.
 // Every change says ark_wide.
 #include <sfc/sfc.hpp>
+#include "fresco.h"
 #include "wide.h"
 
 namespace SuperFamicom {
@@ -15,7 +16,7 @@ PPU ppu;
 #include "line.cpp"
 #include "background.cpp"
 #include "mode7.cpp"
-#include <sfc/ppu-fast/mode7hd.cpp>
+#include "mode7hd.cpp"
 #include "object.cpp"
 #include <sfc/ppu-fast/window.cpp>
 #include <sfc/ppu-fast/serialization.cpp>

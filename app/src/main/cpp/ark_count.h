@@ -74,11 +74,32 @@ class Count {
     return s;
   }
 
+  /// The letters of those who made it, 16 points each with 4 empty round them, in the order of [kStaff].
+  static constexpr const char* kStaff = "0123456789/()ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  static constexpr int kMany = 39;
+  std::shared_ptr<const Seen> staff(const uint32_t* color, const std::shared_ptr<const Face>& face) {
+    if (!face) return nullptr;
+    if (face != staffFace_) staff_.clear(), staffFace_ = face;
+    for (const auto& t : staff_) if (t.above == color[0] && t.below == color[1]) return t.seen;
+    if (staff_.size() > 7) staff_.erase(staff_.begin());
+    face_ = face, drawn_ = nullptr, paper_ = 0;
+    auto s = std::make_shared<Seen>();
+    s->w = 16 * kMany, s->h = 16;
+    s->points.assign((size_t)s->w * s->h * 16, 0);
+    const uint32_t all[3] = {color[0], color[1], color[1]};
+    for (int i = 0; i < kMany; ++i) {
+      const char one[2] = {kStaff[i], 0};
+      write(*s, one, i * 64 + 16.f, 16, 32, 30, all, 3);
+    }
+    staff_.push_back({color[0], color[1], s});
+    return s;
+  }
+
  private:
   struct Box { int left = Face::kW, top = Face::kH, right = 0, bottom = 0; };
 
   /// Of the letters of the game.
-  static int code(char c) { return c >= '0' && c <= '9' ? c - '0' + 0x63 : c >= 'A' && c <= 'Z' ? c - 'A' + 0x21 : c == ':' ? 0x6F : 0x7D; }
+  static int code(char c) { return c >= '0' && c <= '9' ? c - '0' + 0x63 : c >= 'A' && c <= 'Z' ? c - 'A' + 0x21 : c == ':' ? 0x6F : c == '(' ? 0x61 : c == ')' ? 0x62 : 0x7D; }
 
   Box box(int code) const {
     Box b;
@@ -157,6 +178,9 @@ class Count {
   int count_ = 0;
   std::vector<std::pair<uint32_t, std::shared_ptr<const Seen>>> tens_;
   std::shared_ptr<const Face> tenFace_;
+  struct Made { uint32_t above, below; std::shared_ptr<const Seen> seen; };
+  std::vector<Made> staff_;
+  std::shared_ptr<const Face> staffFace_;
   bool spanish_ = false;
   float paper_ = 0;
 };

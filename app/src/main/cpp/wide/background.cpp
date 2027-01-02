@@ -47,6 +47,11 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     }
   }
 
+  //ark_wide: painted again, at so many points for each one
+  const int fine = ppufast.hdScale();
+  const auto* fresco = source != Source::BG4 && fine > 1 && !hires && !offsetPerTileMode && !directColorMode ? ark_wide::fresco(source - Source::BG1 + 1) : nullptr;
+  const uint light = io.displayBrightness == 15 ? 256 : io.displayBrightness * 17;
+
   uint mosaicCounter = 1;
   uint mosaicPalette = 0;
   uint8 mosaicPriority = 0;
@@ -107,6 +112,24 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
         x += 8;
         continue;
       }
+    }
+    if(fresco && fresco->at[(voffset >> 3 & 127) << 7 | (hoffset >> 3 & 127)]) {  //ark_wide
+      const uint8 priority = self.priority[bool(tileNumber & 0x2000)];
+      const int row = (256 + 2 * margin) * fine;
+      for(uint tileX = 0; tileX < 8; tileX++, x++) {
+        if(x < -ws || x >= width + ws) continue;
+        const bool doAbove = self.aboveEnable && !windowAbove[ppufast.winXad(x, false)], doBelow = self.belowEnable && !windowBelow[ppufast.winXad(x, true)];
+        if(!doAbove && !doBelow) continue;
+        for(int ys = 0; ys < fine; ys++) for(int xs = 0; xs < fine; xs++) {
+          const uint32 p = fresco->point(((hoffset & ~7) + (hoffset + tileX & 7)) * 4 + (xs * 4 + 2) / fine, voffset * 4 + (ys * 4 + 2) / fine, 0);
+          if(!(p >> 24)) continue;
+          const int at = ys * row + (x + margin) * fine + xs;
+          const Pixel one{source, priority, (p & 0xff00ff) * light >> 8 & 0xff00ff | (p & 0x00ff00) * light >> 8 & 0x00ff00};
+          if(doAbove && priority > above[at].priority) above[at] = one;
+          if(doBelow && priority > below[at].priority) below[at] = one;
+        }
+      }
+      continue;
     }
     uint mirrorY = tileNumber & 0x8000 ? 7 : 0;
     uint mirrorX = tileNumber & 0x4000 ? 7 : 0;

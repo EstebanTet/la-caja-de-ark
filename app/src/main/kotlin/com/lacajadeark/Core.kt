@@ -90,6 +90,9 @@ object Core : Game, Sound {
     @JvmStatic external fun setCrowd(list: ByteArray, files: Array<ByteArray>)
     /** The introduction painted again: how bright its scenes are, and its pictures. */
     @JvmStatic external fun setReel(list: ByteArray, files: Array<ByteArray>)
+
+    /** The world and the films painted again. */
+    @JvmStatic external fun setVideo(list: ByteArray, files: Array<ByteArray>)
     @JvmStatic external fun setDressed(on: Boolean)
     /** The colours of the windows and of what is said, see [WindowColor] and [Writing]. */
     @JvmStatic external fun setWindows(kind: Int, from: Int, to: Int, menuFrom: Int, menuTo: Int, ink: Int)

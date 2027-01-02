@@ -38,3 +38,40 @@ int32_t ANativeWindow_unlockAndPost(ANativeWindow* n) {
 void ANativeWindow_release(ANativeWindow*) {}
 void ANativeWindow_acquire(ANativeWindow*) {}
 ANativeWindow* ANativeWindow_fromSurface(JNIEnv*, jobject) { return &g_only; }
+
+#ifdef DSNES_SHADERS
+#include <dlfcn.h>
+
+#include <cstring>
+
+#include "android/imagedecoder.h"
+struct AImageDecoder {
+  const uint8_t* file;
+  size_t size;
+  int w = 0, h = 0;
+  bool whole = false;
+};
+template <class F> static F webp(const char* name) {
+  static void* lib = dlopen("libwebp.so.7", RTLD_NOW);
+  return reinterpret_cast<F>(lib ? dlsym(lib, name) : nullptr);
+}
+int AImageDecoder_createFromBuffer(const void* file, size_t size, AImageDecoder** out) {
+  auto d = new AImageDecoder{(const uint8_t*)file, size};
+  const auto info = webp<int (*)(const uint8_t*, size_t, int*, int*)>("WebPGetInfo");
+  if (info && info(d->file, size, &d->w, &d->h)) return *out = d, 0;
+  delete d;
+  return -1;
+}
+const AImageDecoderHeaderInfo* AImageDecoder_getHeaderInfo(const AImageDecoder* d) { return d; }
+int32_t AImageDecoderHeaderInfo_getWidth(const AImageDecoderHeaderInfo* d) { return d->w; }
+int32_t AImageDecoderHeaderInfo_getHeight(const AImageDecoderHeaderInfo* d) { return d->h; }
+int AImageDecoder_setUnpremultipliedRequired(AImageDecoder* d, bool on) { return d->whole = on, 0; }
+int AImageDecoder_setAndroidBitmapFormat(AImageDecoder*, int32_t) { return 0; }
+int AImageDecoder_decodeImage(AImageDecoder* d, void* to, size_t stride, size_t size) {
+  const auto decode = webp<uint8_t* (*)(const uint8_t*, size_t, uint8_t*, size_t, int)>("WebPDecodeRGBAInto");
+  if (!decode || !decode(d->file, d->size, (uint8_t*)to, size, (int)stride)) return -1;
+  if (!d->whole) for (uint8_t* p = (uint8_t*)to; p < (uint8_t*)to + size; p += 4) for (int k = 0; k < 3; ++k) p[k] = p[k] * p[3] / 255;
+  return 0;
+}
+void AImageDecoder_delete(AImageDecoder* d) { delete d; }
+#endif

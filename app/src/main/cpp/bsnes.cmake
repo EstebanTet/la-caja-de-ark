@@ -21,6 +21,7 @@ set(BSNES_SOURCES
   ${BSNES}/bsnes/sfc/ppu/ppu.cpp
   ${CMAKE_CURRENT_LIST_DIR}/wide/ppu.cpp  # ours, for the wide picture
   ${CMAKE_CURRENT_LIST_DIR}/wide/wide.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/wide/fresco.cpp
   ${BSNES}/bsnes/sfc/expansion/expansion.cpp
   ${BSNES}/bsnes/sfc/coprocessor/coprocessor.cpp
   ${BSNES}/bsnes/sfc/slot/slot.cpp

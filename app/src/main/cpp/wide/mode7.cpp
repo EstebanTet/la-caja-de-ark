@@ -2,7 +2,8 @@
 auto PPU::Line::renderMode7(PPU::IO::Background& self, uint8 source) -> void {
   //HD mode 7 support
   if(ppufast.hdScale() > 0 && (ppufast.hdMosaic() != 0
-      || !self.mosaicEnable || io.mosaic.size == 1)) {
+      || !self.mosaicEnable || io.mosaic.size == 1
+      || source == Source::BG1 && ark_wide::fresco(0))) {  //ark_wide
     return renderMode7HD(self, source);
   }
 

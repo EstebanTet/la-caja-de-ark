@@ -3,6 +3,8 @@
 uint PPU::Line::start = 0;
 uint PPU::Line::count = 0;
 
+static auto gather() -> void;
+
 auto PPU::Line::flush() -> void {
 
   ppu.wsExt = HdToolkit::determineWsExt(ppu.widescreenRaw(),
@@ -73,9 +75,13 @@ auto PPU::Line::flush() -> void {
   }
 
   if(Line::count) {
-    if(ppu.hdScale() > 1) cacheMode7HD();
-    #pragma omp parallel for if(Line::count >= 8)
-    for(uint y = 0; y < Line::count; y++) {
+    const bool big = ppu.hdScale() > 1;
+    if(big) {  //ark_wide
+      cacheMode7HD();
+      ark_wide::fresh();
+      gather();
+    }
+    const auto one = [&](int y) {
       if(ppu.deinterlace()) {
         if(!ppu.interlace()) {
           //some games enable interlacing in 240p mode, just force these to even fields
@@ -89,7 +95,9 @@ auto PPU::Line::flush() -> void {
         //standard 240p (progressive) and 480i (interlaced) rendering
         ppu.lines[Line::start + y].render(ppu.field());
       }
-    }
+    };
+    if(big && Line::count >= 8) ark_wide::share(Line::count, one);
+    else for(uint y : range(Line::count)) one(y);
     if(Line::start <= 112 && Line::start + Line::count > 112) ark_wide::follow();  //ark_wide: the actors as this picture has them
     Line::start = 0;
     Line::count = 0;
@@ -197,6 +205,34 @@ auto PPU::Line::render(bool fieldID) -> void {
   for (int i = 0; i < scale; i++) {
     bgFixedColors[i] = avgBgC(ppufast.bgGrad(), i);
     belowColors[i]  = hires ? aboveColor : bgFixedColors[i];
+  }
+  if(hd && !hires && ark_wide::fresco(0)) {  //ark_wide: a painted ground shows the steps of the fog, so they are spread over the lines
+    const auto like = [&](int at) {
+      if(at < 1 || at >= 224) return false;
+      const auto& o = ppufast.lines[at].io;
+      const uint32 a = luma[io.col.fixedColor], b = luma[o.col.fixedColor];
+      const int far = abs(int(a >> 16 & 255) - int(b >> 16 & 255)) + abs(int(a >> 8 & 255) - int(b >> 8 & 255)) + abs(int(a & 255) - int(b & 255));
+      return far <= 90 && o.bgMode == io.bgMode && o.bg1.tileMode == io.bg1.tileMode && o.col.halve == io.col.halve && o.col.mathMode == io.col.mathMode
+        && o.col.blendMode == io.col.blendMode && o.col.enable[0] == io.col.enable[0] && o.displayBrightness == io.displayBrightness;
+    };
+    int reach = 0;
+    while(reach < 14 && like(this->y - reach - 1) && like(this->y + reach + 1)) reach++;
+    if(reach > 1) {
+      for(int i = 0; i < scale; i++) {
+        const float slip = (i + .5f) / scale - .5f;
+        float sum[3] = {}, count = 0;
+        for(int k = -reach; k <= reach; k++) {
+          const float much = reach + .5f - abs(k - slip);  // nearer lines count more
+          if(much <= 0) continue;
+          const uint32 c = luma[ppufast.lines[this->y + k].io.col.fixedColor];
+          for(int n = 0; n < 3; n++) sum[n] += much * (c >> n * 8 & 255);
+          count += much;
+        }
+        bgFixedColors[i] = 0;
+        for(int n = 0; n < 3; n++) bgFixedColors[i] |= uint32(sum[n] / count + .5f) << n * 8;
+        belowColors[i] = bgFixedColors[i];
+      }
+    }
   }
 
   uint xa =  (hd || ss) && ppu.interlace() && field() ? (256+2*ppu.widescreen())  * scale * scale / 2 : 0;

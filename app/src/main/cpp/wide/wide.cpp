@@ -846,6 +846,7 @@ void hit(bool big) {
 }  // namespace
 
 Film film;
+Staff staff;
 
 namespace {
 
@@ -1013,6 +1014,30 @@ void reel() {
   }
 }
 
+// The names go up, or come in through the sides, over the ground that turns.
+void names() {
+  Staff& s = staff;
+  s.count = 0;
+  const auto& p = SuperFamicom::ppufast;
+  const auto& io = p.io;
+  if (!counted || io.bgMode != 7 || io.displayDisable || io.obj.baseSize || word16(0x47E) != 0x26) return;
+  const auto color = [&](int c) {
+    const uint32_t v = p.lightTable[io.displayBrightness][p.cgram[c]];
+    return (v & 0xff00) | (v & 0xff) << 16 | (v >> 16 & 0xff);
+  };
+  for (int palette = 4; palette < 7; ++palette) {  // those of one colour together
+    for (int i = 0; i < 128; ++i) {
+      const auto& o = p.objects[i];
+      if (o.size || o.nameselect || o.palette != palette || o.character > 42 || o.hflip || o.vflip || (o.y >= 224 && o.y < 240) || o.x == 256) continue;
+      const int c = o.character;
+      if (c == 11 || c == 13 || c == 15 || c == 16) continue;
+      film.sprite[i] = film.any = true;
+      s.all[s.count++] = {c < 10 ? (char)('0' + c) : c == 10 ? '/' : c == 12 ? '(' : c == 14 ? ')' : (char)('A' + c - 17), o.x >= 352 ? o.x - 512 : (int)o.x,
+                          (o.y >= 224 ? o.y - 256 : (int)o.y) - 1, {color(128 + palette * 16 + 1), color(128 + palette * 16 + 2)}};
+    }
+  }
+}
+
 }  // namespace
 
 void films(Heading::Reads r) { filming = r; }
@@ -1115,6 +1140,7 @@ void drawsOthers(Others find) { findsOthers = find; }
 bool boxed = false;
 
 void begin(bool big) {
+  if (!SuperFamicom::ppufast.lightTable[15]) return;  // not a line drawn yet: it makes its colours then
   now = next;
   {
     const auto& io = SuperFamicom::ppufast.io;
@@ -1129,6 +1155,7 @@ void begin(bool big) {
   hit(big);
   name();
   reel();
+  names();
   stray();
   shine();
   carry();
