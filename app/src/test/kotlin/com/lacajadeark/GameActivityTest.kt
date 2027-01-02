@@ -330,6 +330,11 @@ class GameActivityTest {
         said()
         key(KeyEvent.KEYCODE_BUTTON_R2)
         assertEquals(listOf("act 3 1"), said().filter { it.startsWith("act") })
+        // He has a spell, and no weapon to change to: on the screen, only the button of the first.
+        val pad = game.javaClass.getDeclaredField("pad").apply { isAccessible = true }.get(game) as TouchPad
+        game.runOnUiThread { pad.visibility = android.view.View.VISIBLE; pad.asleep = false }
+        repeat(20) { if (pad.idle.size == 2) { Thread.sleep(60); settle() } }
+        assertEquals(setOf(Button.WEAPON), pad.idle)
         // Only one weapon, and in the hand: to ask for it again would take it off.
         game.runOnUiThread { game.javaClass.getDeclaredMethod("touched", Button::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(game, Button.WEAPON, true) }
         settle()

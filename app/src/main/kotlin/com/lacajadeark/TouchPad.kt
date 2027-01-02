@@ -97,8 +97,8 @@ class PadLayout(val w: Float, val h: Float, look: PadLook = PadLook(), private v
     }
 
     /** The nearest, with some room around: a thumb does not look. Up in the middle, only what is touched. */
-    fun at(x: Float, y: Float): Button? =
-        keys.map { it to maxOf(abs(x - it.x) - it.halfW, abs(y - it.y) - it.halfH) }.minBy { it.second }
+    fun at(x: Float, y: Float, idle: Set<Button> = emptySet()): Button? =
+        keys.filter { it.button !in idle }.map { it to maxOf(abs(x - it.x) - it.halfW, abs(y - it.y) - it.halfH) }.minBy { it.second }
             .takeIf { (k, far) -> far <= if (k.button == Button.MENU || k.button == Button.START) 0f else unit * .25f }?.first?.button
 
     /** On the cross, or a little past its edge. */
@@ -149,6 +149,15 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
             field = value
             arrange()
         }
+
+    /** Those that would do nothing now: they are not there. While the looks are chosen, all are. */
+    var idle = setOf(Button.SPELL, Button.WEAPON)
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    private val away get() = if (onTrial) emptySet() else idle
 
     /** With nothing drawn a touch still says that there is a finger, see [onWake]. */
     var asleep = false
@@ -249,7 +258,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
                 }
                 val x = event.getX(i)
                 val y = event.getY(i)
-                val key = layout.at(x, y)
+                val key = layout.at(x, y, away)
                 // What is not of the buttons is of the list.
                 if (onTrial && event.actionMasked == MotionEvent.ACTION_DOWN && (covered.contains(x, y) || key == null && !layout.steers(x, y))) return false
                 if (key == null && stick < 0 && layout.steers(x, y)) {
@@ -266,7 +275,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
                     steer(layout.way(event.getX(n), event.getY(n), ways))
                 } else if (who in under) {
                     // From one to another without lifting the thumb, but not into those of the middle.
-                    val key = layout.at(event.getX(n), event.getY(n))
+                    val key = layout.at(event.getX(n), event.getY(n), away)
                     under[who] = if (key in LONELY && key != under[who]) null else key
                 }
             }
@@ -346,6 +355,7 @@ class TouchPad(context: Context, private val onKey: (Button, Boolean) -> Unit, p
         if (onTrial) canvas.clipOutRect(covered)
         val u = layout.unit
         for (k in layout.keys) {
+            if (k.button in away) continue
             val on = k.button in held
             if (k.halfW == k.halfH) disc(canvas, k.x, k.y, k.halfW, on) else plate(canvas, k, on)
             when (k.button) {

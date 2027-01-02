@@ -434,6 +434,13 @@ class ScreensTest {
     fun touchPad() {
         assumeTrue(moments.isNotEmpty())
         val pad = TouchPad(activity, { _, _ -> }, {}).apply { art = Art(Saved(moments[0]), null, true).apply { refine(); dress() } }
+        shoot(pad, 1920, 1080, "mando-sin-nada")
+        // Without spells nor another weapon their buttons are not there, and a touch does not find them.
+        for (b in listOf(Button.SPELL, Button.WEAPON)) pad.layout.keys.first { it.button == b }.let {
+            assertEquals(b, pad.layout.at(it.x, it.y))
+            org.junit.Assert.assertNull(pad.layout.at(it.x, it.y, pad.idle))
+        }
+        pad.idle = emptySet()
         shoot(pad, 1920, 1080, "mando")
         val (x, y) = pad.layout.restX to pad.layout.restY
         pad.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y - 120, 0))

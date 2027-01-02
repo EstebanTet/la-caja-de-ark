@@ -259,6 +259,7 @@ class GameActivity : Activity(), PanelView.Actions {
         override fun run() {
             seeShape()
             seeHand()
+            seeShortcuts()
             room.postDelayed(this, 8)
         }
     }
@@ -735,6 +736,23 @@ class GameActivity : Activity(), PanelView.Actions {
             val s = State.of(Core.text())
             // What has just been chosen may not have reached the game.
             runOnUiThread { if (android.os.SystemClock.uptimeMillis() - turned > 400) hand.show(s.page(0), s.item) }
+        }
+    }
+
+    private var shortcutsAsked = 0L
+
+    /** On the screen, the button of the spells and that of the weapons are there once he has something for them to do. */
+    private fun seeShortcuts() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!playing || stopped || pad.visibility != View.VISIBLE || pad.asleep || now - shortcutsAsked < 500) return
+        shortcutsAsked = now
+        turning.execute {
+            val s = State.of(Core.text())
+            val idle = buildSet {
+                if (s.page(3).isEmpty()) add(Button.SPELL)
+                if (s.page(1).none { it.id != s.weapon }) add(Button.WEAPON)
+            }
+            runOnUiThread { pad.idle = idle }
         }
     }
 
