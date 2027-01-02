@@ -457,8 +457,8 @@ class ScreensTest {
             menu.open(MenuView.Page("") { emptyList() })
             menu.open(MenuView.Page(Texts(Say.TOUCH), pad = true) {
                 listOf(Say.TOUCH_WHEN to Say.AUTOMATIC).map { MenuView.Row(Texts(it.first), Texts(it.second)) } +
-                    listOf(Say.TOUCH_CROSS, Say.TOUCH_SIZE, Say.TOUCH_SOLID, Say.TOUCH_HIGH, Say.TOUCH_INSIDE).map { MenuView.Row(Texts(it), "100 %") } +
-                    listOf(MenuView.Row(Texts(Say.TOUCH_BUZZ), Texts(Say.ON)), MenuView.Row(Texts(Say.TOUCH_FIRST)))
+                    listOf(Say.TOUCH_CROSS, Say.TOUCH_SIZE, Say.TOUCH_SOLID, Say.TOUCH_HIGH, Say.TOUCH_INSIDE).mapIndexed { i, it -> PadLook.PLACE[i * 5].let { now -> MenuView.Row(Texts(it), "$now %", slide = MenuView.Slide(PadLook.PLACE, now) {}) } } +
+                    listOf(MenuView.Row(Texts(Say.TOUCH_BUZZ), Texts(Say.ON)), MenuView.Row(Texts(Say.TOUCH_FIRST)), MenuView.Row(Texts(Say.ACCEPT), button = true))
             })
             shoot(all, w, h, "mando-opciones-$shape-$name")
         }
@@ -565,6 +565,9 @@ class ScreensTest {
                     Ease.TRICKS.map { MenuView.Row(Texts(it.title), Texts(Say.OFF)) }
             })
             shoot(menu, 1920, 1080, "menu-trucos-$language")
+            menu.back()
+            menu.open(MenuView.Page(Texts(Say.entries.filter { it.name in listOf("CLOUD_OFFER", "CLOUD_BOTH", "CLOUD_BEFORE", "CLOUD_BACK", "SURE_LOAD", "IMPORT_SURE", "SAVE_FILE") }.maxBy { Texts(it).length }), "") { listOf(MenuView.Row(Texts(Say.YES)), MenuView.Row(Texts(Say.ACCEPT))) })
+            shoot(menu, 1920, 1080, "menu-largo-$language")
             for ((i, look) in listOf(Triple(WindowColor.PAPER, Writing.SKY, Lettering.LEXEND), Triple(WindowColor.WINE, Writing.AS_MADE, Lettering.AS_MADE), Triple(WindowColor.BLACK, Writing.GOLD, Lettering.DYSLEXIC), Triple(WindowColor.AS_MADE, Writing.AS_MADE, Lettering.KRISTA)).withIndex()) {
                 val sample = Lettering.sample(activity.assets, look.first, look.second, look.third, art::sample)
                 menu.only(MenuView.Page(Texts(Say.TALKS)) {

@@ -18,8 +18,14 @@ import android.view.View
  */
 class MenuView(context: Context) : View(context) {
     /** [value]: what is chosen now, which [change] moves to the next (1) or the one before (-1). [picture]: beside the list. */
-    /** [foot]: on the cover it goes below, small, by the number of the version. */
-    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val done: Boolean = false, val act: () -> Unit = {})
+    /** [foot]: on the cover it goes below, small, by the number of the version. [button]: in the middle, as what closes the list. */
+    class Row(val label: String, val value: String? = null, val picture: (() -> Bitmap?)? = null, val change: ((Int) -> Unit)? = null, val foot: Boolean = false, val done: Boolean = false, val slide: Slide? = null, val button: Boolean = false, val act: () -> Unit = {})
+
+    /** One of [all], from the least at the left to the most at the right: with the finger on the bar, or one by one with the pad. */
+    class Slide(val all: List<Int>, val now: Int, val set: (Int) -> Unit) {
+        val at get() = all.indices.minBy { Math.abs(all[it] - now) }
+        fun put(i: Int) = i.coerceIn(0, all.size - 1).let { if (all[it] != now) set(all[it]) }
+    }
 
     /** [leave]: instead of going back. [clear]: what is behind is seen as it is. [onRow]: gets the row that is on now. [tell]: what is said of it, instead of [note], in four lines at most. [pad]: the buttons of the screen are seen at its sides. */
     class Page(val title: String, val note: String = "", val leave: (() -> Unit)? = null, val clear: Boolean = false, val tell: ((Int) -> String)? = null, val onRow: ((Int) -> Unit)? = null, val pad: Boolean = false, val rows: () -> List<Row>) {
@@ -123,13 +129,13 @@ class MenuView(context: Context) : View(context) {
 
     fun change(by: Int) {
         val row = rows.getOrNull(pages.lastOrNull()?.index ?: return) ?: return
-        row.change?.invoke(by) ?: return
+        row.slide?.let { it.put(it.at + by) } ?: row.change?.invoke(by) ?: return
         update()
     }
 
     fun activate() {
         val row = rows.getOrNull(pages.lastOrNull()?.index ?: return) ?: return
-        if (row.change != null) change(1) else row.act()
+        if (row.change != null || row.slide != null) change(1) else row.act()
     }
 
     // ---- a word that goes away by itself ----
@@ -152,10 +158,17 @@ class MenuView(context: Context) : View(context) {
     private var scale = 1f
     private var zoom = 1f
     private var most = 1
+    private var step = ROW
     private val places = ArrayList<Pair<RectF, Int>>()
+    /** The bars of the rows that have one, from end to end. */
+    private val bars = HashMap<Int, RectF>()
+    /** Where a finger goes back. */
+    private val leaves = RectF()
 
     override fun onDraw(canvas: Canvas) {
         places.clear()
+        bars.clear()
+        leaves.setEmpty()
         noted.setEmpty()
         deepest = 0f
         val art = art ?: return
@@ -258,19 +271,20 @@ class MenuView(context: Context) : View(context) {
     }
 
     private fun list(c: Canvas, art: Art, page: Page, w: Float) {
+        step = if (page.pad) TALL else ROW  // a finger has to find them
         val pictured = rows.any { it.picture != null }
         val title = start && pages.size == 1
         val wide = if (pictured) 430f else 300f
         val told = page.tell?.let { say -> art.lines(say(page.index), wide - 60).take(5).let { it + List(5 - it.size) { "" } } }
         val note = told ?: if (page.note.isEmpty()) emptyList() else art.lines(page.note, wide - 72)
         val named = if (page.title.isEmpty()) 0f else 18f
-        val room = if (title) 188f else 232f
+        val room = if (title) 188f else if (page.pad) 290f else 232f  // the one of the buttons is drawn smaller
         // The rows have their place always; a note that is too long for the rest is moved with the finger.
-        val lines = minOf(note.size, ((room - 26 - named - 4 - 28 - minOf(rows.size, 3) * ROW) / LINE).toInt())
+        val lines = minOf(note.size, ((room - 26 - named - 4 - 28 - minOf(rows.size, 3) * step) / LINE).toInt())
         val head = 26f + named + lines * LINE + if (note.isEmpty()) 0 else 4
-        most = ((room - head - 26) / ROW).toInt()
+        most = ((room - head - 26) / step).toInt()
         val shown = minOf(rows.size, most)
-        val tall = maxOf(head + shown * ROW + 28, if (pictured) maxOf(160f, head + 84 + 30) else 0f)
+        val tall = maxOf(head + shown * step + 28, if (pictured) maxOf(160f, head + 84 + 30) else 0f)
         val x0 = Math.round((w - wide) / 2).toFloat()
         val y0 = Math.round(if (title) 66 + (188 - tall) / 2 else (H - tall) / 2).toFloat()
         if (title && art.title(c, Math.round(w / 2 - 84).toFloat(), 5f, 168f) == 0f) {
@@ -287,7 +301,23 @@ class MenuView(context: Context) : View(context) {
             set((left * k + width / 2f), top * k + height / 2f, right * k + width / 2f, bottom * k + height / 2f)
         })
         val listed = if (pictured) wide - 128 else wide
-        art.centred(c, page.title, x0 + wide / 2, y0 + 25, Art.Ink.RED)
+        // In the middle, or beside the arrow when it is long.
+        val from = x0 + if (title) 24 else 60
+        val long = art.width(page.title)
+        val fit = minOf(1f, (x0 + wide - 24 - from) / maxOf(1f, long))
+        c.save()
+        c.translate(Math.round(maxOf(from, x0 + wide / 2 - long * fit / 2)).toFloat(), 0f)
+        c.scale(fit, 1f)
+        art.text(c, page.title, 0f, y0 + 25, Art.Ink.RED)
+        c.restore()
+        // Whoever has only the finger also has to see how to leave.
+        if (!title) {
+            val x = x0 + 30
+            art.wood(c, x, y0 + 24, x + 24, y0 + 41)
+            for (i in 0 until 5) art.fill(c, Art.Ink.GOLD.light, x + 6 + i, y0 + 32 - i, x + 7 + i, y0 + 33 + i)
+            art.fill(c, Art.Ink.GOLD.light, x + 11, y0 + 31, x + 18, y0 + 34)
+            leaves.set(x0 + 8, y0 + 8, x + 40, y0 + 26 + maxOf(named, 18f))
+        }
         val y1 = y0 + 26 + named
         if (lines == note.size) {
             note.forEachIndexed { i, line -> art.centred(c, line, x0 + wide / 2, y1 + LINE * i, Art.Ink.BROWN) }
@@ -309,13 +339,35 @@ class MenuView(context: Context) : View(context) {
         for (n in 0 until shown) {
             val i = first + n
             val row = rows[i]
-            val y = y0 + head + n * ROW
+            val y = y0 + head + n * step
             val left = x0 + 30
             val right = x0 + listed - 30
             val on = i == page.index
-            if (on) art.wood(c, left, y, right, y + ROW - 1, chosen = true)
+            val down = Math.round((step - ROW) / 2).toFloat()
+            if (row.button) {
+                val half = art.width(row.label) / 2 + 22
+                art.wood(c, x0 + wide / 2 - half, y + 1, x0 + wide / 2 + half, y + step - 1, chosen = on)
+                art.centred(c, row.label, x0 + wide / 2, y + 1 + down, if (on) Art.Ink.GOLD else Art.Ink.CREAM)
+                places += RectF(left, y, right, y + step) to i
+                continue
+            }
+            if (on) art.wood(c, left, y, right, y + step - 1, chosen = true)
             val ink = if (on) Art.Ink.CREAM else Art.Ink.BROWN
-            art.text(c, row.label, left + 8, y + 1, ink)
+            art.text(c, row.label, left + 8, y + 1 + down, ink)
+            row.slide?.let { slide ->
+                val bar = RectF(right - 54 - BAR, y + 1, right - 54, y + step - 2)
+                bars[i] = bar
+                val at = bar.left + bar.width() * slide.at / maxOf(1, slide.all.size - 1)
+                val middle = Math.round(bar.centerY()).toFloat()
+                art.fill(c, Art.rgb(40, 20, 16), bar.left - 2, middle - 4, bar.right + 2, middle + 4)
+                art.fill(c, Art.rgb(104, 70, 40), bar.left - 1, middle - 3, bar.right + 1, middle + 3)
+                art.fill(c, Art.rgb(224, 168, 72), bar.left - 1, middle - 3, at, middle + 3)
+                c.save()
+                c.translate(at, middle)
+                c.scale(1.6f, 1.6f)
+                art.gem(c, -4.5f, -5.5f)
+                c.restore()
+            }
             if (row.value != null) {
                 val end = right - 8
                 val long = art.width(row.value)
@@ -324,15 +376,15 @@ class MenuView(context: Context) : View(context) {
                 c.save()
                 c.translate(end - long * fit, 0f)
                 c.scale(fit, 1f)
-                art.text(c, row.value, 0f, y + 1, if (on) Art.Ink.GOLD else Art.Ink.PALE)
+                art.text(c, row.value, 0f, y + 1 + down, if (on) Art.Ink.GOLD else Art.Ink.PALE)
                 c.restore()
             }
-            if (row.done) tick(c, art, right - 20, y + 4, if (on) Art.Ink.GOLD else Art.Ink.RED)
-            places += RectF(left, y, right, y + ROW) to i
+            if (row.done) tick(c, art, right - 20, y + 4 + down, if (on) Art.Ink.GOLD else Art.Ink.RED)
+            places += RectF(left, y, right, y + step) to i
         }
         // There are more, above or below.
         if (first > 0) arrow(c, art, x0 + listed - 22, y0 + head + 2, up = true)
-        if (first + shown < rows.size) arrow(c, art, x0 + listed - 22, y0 + head + shown * ROW - 9, up = false)
+        if (first + shown < rows.size) arrow(c, art, x0 + listed - 22, y0 + head + shown * step - 9, up = false)
         if (!pictured) return
         val x = x0 + wide - 30 - 112
         val y = y0 + head
@@ -366,7 +418,18 @@ class MenuView(context: Context) : View(context) {
     private var from = 0
     private var dragged = false
     private var reading = false
+    private var leaving = false
+    private var sliding = false
     private var readFrom = 0f
+
+    // In pixels, for the tests.
+    private fun seen(r: RectF) = RectF(r).apply {
+        offset(-width / scale / 2, -H / 2)
+        set((left * zoom + width / scale / 2) * scale, (top * zoom + H / 2) * scale, (right * zoom + width / scale / 2) * scale, (bottom * zoom + H / 2) * scale)
+    }
+    internal fun barOf(label: String) = bars[rows.indexOfFirst { it.label == label }]?.let(::seen)
+    internal fun rowOf(label: String) = places.firstOrNull { rows[it.second].label == label }?.first?.let(::seen)
+    internal fun leavesAt() = seen(leaves)
 
     private fun put(page: Page, i: Int) {
         if (i == page.index) return
@@ -382,8 +445,22 @@ class MenuView(context: Context) : View(context) {
         val x = (event.x / scale - width / scale / 2) / zoom + width / scale / 2
         val y = (event.y / scale - H / 2) / zoom + H / 2
         val i = places.firstOrNull { it.first.contains(x, y) }?.second ?: -1
+        fun slide() {
+            val bar = bars[page.index] ?: return
+            val slide = rows.getOrNull(page.index)?.slide ?: return
+            val to = Math.round((x - bar.left) / bar.width() * (slide.all.size - 1)).coerceIn(0, slide.all.size - 1)
+            if (slide.all[to] == slide.now) return
+            slide.put(to)
+            update()
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                leaving = leaves.contains(x, y)
+                sliding = bars[i]?.let { x > it.left - 10 && x < it.right + 10 } == true
+                if (sliding) {
+                    put(page, i)
+                    slide()
+                }
                 touched = i
                 touchedAt = y
                 from = page.index
@@ -391,18 +468,20 @@ class MenuView(context: Context) : View(context) {
                 reading = deepest > 0 && noted.contains(x, y)
                 readFrom = page.down
             }
-            MotionEvent.ACTION_MOVE -> if (reading) {
+            MotionEvent.ACTION_MOVE -> if (sliding) slide() else if (reading) {
                 read(page, readFrom + touchedAt - y)
             } else {
-                if (Math.abs(y - touchedAt) > ROW * .6f) dragged = true
+                if (Math.abs(y - touchedAt) > step * .6f) dragged = true
                 if (dragged && rows.isNotEmpty()) {
-                    if (rows.size > most) put(page, (from + Math.round((touchedAt - y) / ROW)).coerceIn(0, rows.size - 1)) else if (i >= 0) put(page, i)
+                    if (rows.size > most) put(page, (from + Math.round((touchedAt - y) / step)).coerceIn(0, rows.size - 1)) else if (i >= 0) put(page, i)
                 }
             }
-            MotionEvent.ACTION_UP -> if (!reading && !dragged && touched in rows.indices && touched == i) {
+            MotionEvent.ACTION_UP -> if (leaving) {
+                if (leaves.contains(x, y)) back()
+            } else if (!sliding && !reading && !dragged && touched in rows.indices && touched == i) {
                 val shown = page.onRow == null || page.index == i
                 put(page, i)
-                if (shown) activate()
+                if (shown && rows.getOrNull(i)?.slide == null) activate()  // a bar is moved on the bar
             }
         }
         return true
@@ -413,6 +492,8 @@ class MenuView(context: Context) : View(context) {
         private const val ROW = 19f
         private const val LINE = 16f
         private const val SMALL = .75f
+        private const val TALL = 24f
+        private const val BAR = 88f
         /** How wide the mark of the studio is. */
         private const val MARK = 92f
     }

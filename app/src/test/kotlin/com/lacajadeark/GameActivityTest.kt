@@ -1,5 +1,7 @@
 package com.lacajadeark
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
@@ -698,7 +700,31 @@ class GameActivityTest {
         down(1)
         key(a)
         assertTrue(pad.layout.reach > first)
-        key(b)
+        // With the finger: along the bar, from the least to the most, and "Accept" keeps it and goes back.
+        menu.draw(Canvas(Bitmap.createBitmap(menu.width, menu.height, Bitmap.Config.ARGB_8888)))
+        fun finger(act: Int, at: Pair<Float, Float>) { menu.dispatchTouchEvent(MotionEvent.obtain(0, 0, act, at.first, at.second, 0)); settle(); menu.draw(Canvas(Bitmap.createBitmap(menu.width, menu.height, Bitmap.Config.ARGB_8888))) }
+        fun kept() = game.getSharedPreferences("settings", 0).getInt("pad_cross", 100)
+        val bar = menu.barOf(Texts(Say.TOUCH_CROSS))!!
+        finger(MotionEvent.ACTION_DOWN, bar.left to bar.centerY())
+        assertEquals(70, kept())
+        finger(MotionEvent.ACTION_MOVE, bar.centerX() to bar.centerY() + bar.height() * 3)
+        assertEquals(105, kept())
+        finger(MotionEvent.ACTION_MOVE, bar.right + 400 to bar.centerY())
+        finger(MotionEvent.ACTION_UP, bar.right + 400 to bar.centerY())
+        assertEquals(140, kept())
+        for (i in 0..1) finger(i, bar.left - bar.width() to bar.centerY())  // on its name nothing changes
+        assertEquals(140, kept())
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)  // the most is the most
+        assertEquals(140, kept())
+        for (i in 0..1) finger(i, menu.rowOf(Texts(Say.ACCEPT))!!.let { it.centerX() to it.centerY() })
+        assertFalse(pad.onTrial)
+        assertEquals(Texts(Say.TOUCH), menu.chosen)
+        assertEquals(140, kept())
+        // And the arrow, in any list.
+        for (i in 0..1) finger(i, menu.leavesAt().let { it.centerX() to it.centerY() })
+        assertEquals(Texts(Say.OPTIONS), menu.chosen)
+        key(a)
+        down(1)
         assertFalse(pad.onTrial || pad.asleep)
         assertEquals(android.view.View.VISIBLE, pad.visibility)
         // The list is the finger's, through the buttons, and the strips at its sides theirs.

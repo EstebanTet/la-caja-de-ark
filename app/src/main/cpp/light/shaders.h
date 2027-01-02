@@ -313,17 +313,11 @@ float under(vec2 p) { \
 }
 FALLS
 uniform sampler2D drawn, shade, near, wide, flow, mask, pools;
-uniform float day, open, time;
-uniform vec2 size, scroll, hero;
+uniform float day, open;
+uniform vec2 size, hero;
 uniform int lamps, windows;
 uniform vec4 windowAt[4];  // left, right, sill, how much
 out vec4 to;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
-}
 // How bright it is there, or here if it is not of the same: the edge of who stands on the snow is no slope of the snow.
 float bright(vec2 p, vec4 here) {
   vec4 c = textureLod(drawn, p, 0.);
@@ -346,10 +340,8 @@ void main() {
   float lean = clamp(1. + dot(n, sun) * mix(.45, .75, day), .35, mix(1.7, 1.3, actor));
   vec3 sky = mix(vec3(.50, .56, .82), mix(vec3(.62, .58, .60), vec3(.44, .54, .70), open), day);
   vec3 beam = mix(vec3(.20, .23, .36), mix(vec3(.52, .46, .36), vec3(.80, .68, .46), open), day);
-  // Clouds pass over the open places, and go with the ground.
-  vec2 place = at * size + scroll;
-  float cloud = smoothstep(.30, .62, noise(place / 74. + time * .045) * .65 + noise(place / 31. - time * .03) * .35);
-  beam *= mix(1., .55 + .6 * cloud, open * day);
+  // No clouds passing, nor beams in the air: a shade that goes by itself over the ground looks like a fault.
+  beam *= mix(1., .85, open * day);
   vec3 light = sky * (1. - .62 * dark) + beam * lean * (1. - dark);
   // The lamps, the fire, the lava: what shines colours what is around, from where it comes.
   vec2 g = 6. / size;
@@ -423,10 +415,7 @@ void main() {
   vec3 o = whole(texture(lit, q));
   o += texture(run, at).rgb * .22 + texture(runs, at).rgb * .30;
   vec2 place = at * size;
-  float t = (place.x * .8 + place.y * .55 + scroll.x * .25) / size.x;
-  float ray = clamp(sin(t * 17. + time * .10) + sin(t * 31. - time * .07 + 1.) * .7 - .5, 0., 2.) * clamp(1.05 - at.y * 1.1 - at.x * .3, 0., 1.);
   float air = smoothstep(.0, .06, dot(whole(texture(softer, at)), vec3(.33)));  // in the black round a room there is nothing
-  o += vec3(1., .86, .55) * ray * .075 * open * air;
   o += (dust(place + scroll, 46., 1.) + dust(place + scroll * 1.25 + 90., 71., 1.7)) * air;
   vec2 v = (at - .5) / .78;
   o *= 1. - mix(.55, .38, day) * pow(dot(v, v), 1.2);

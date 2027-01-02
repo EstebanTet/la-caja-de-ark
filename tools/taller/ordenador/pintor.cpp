@@ -3,6 +3,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -45,7 +46,9 @@ void work() {
   ark_light::Light light;
   bool given = false;
   std::vector<uint32_t> picture, out((size_t)w * h);
-  for (int n = 0;; ++n) {
+  const auto start = std::chrono::steady_clock::now();
+  const double fast = std::getenv("ARK_CLOCK") ? std::atof(std::getenv("ARK_CLOCK")) : 1;
+  for (;;) {
     ark_light::Moment moment;
     unsigned pw, ph;
     bool lit;
@@ -59,7 +62,9 @@ void work() {
       if (!given && g_arts) light.arts(g_arts);
     }
     light.take(picture.data(), pw, ph, moment, lit);
-    light.draw(1, false, lit, n / 50., buffer, w, h);
+    // By the clock, as on the console: with Mesa there are few pictures a second. ARK_CLOCK=20 goes that many times as fast.
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    light.draw(1, false, lit, seconds * fast, buffer, w, h);
     glBindFramebuffer(GL_FRAMEBUFFER, buffer);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out.data());
     const char* name = std::getenv("ARK_WINDOW");

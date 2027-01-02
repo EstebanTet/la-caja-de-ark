@@ -76,6 +76,7 @@ auto PPU::Line::flush() -> void {
 
   if(Line::count) {
     const bool big = ppu.hdScale() > 1;
+    ark_wide::figures.on = false;  //ark_wide: those of a big picture are not of the next one, that may not be big
     if(big) {  //ark_wide
       cacheMode7HD();
       ark_wide::fresh();

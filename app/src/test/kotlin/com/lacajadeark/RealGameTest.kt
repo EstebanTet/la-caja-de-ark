@@ -553,6 +553,56 @@ class RealGameTest {
         Core.stop()
     }
 
+    /** After what is drawn big, as the world and the films, the characters of a town are there: once they were not till the app was closed. */
+    @Test
+    fun nobodyIsMissing() {
+        val window = System.getenv("ARK_WINDOW")?.let(::File)
+        val big = File(real, "film-aguila.st")
+        val town = File(real, "village.st")
+        val from = File("../privado/assets")
+        assumeTrue(big.exists() && town.exists() && from.isDirectory && window != null)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val files = Files(activity.filesDir, activity.noBackupFilesDir.resolve("roms"))
+        assertNotNull(File(real, "es.sfc").inputStream().use { files.take(it, Core::look) })
+        fun some(folder: String, list: String, give: (ByteArray, Array<ByteArray>) -> Unit) = File(from, folder).let { f ->
+            give(File(f, list).readBytes(), f.listFiles()!!.filter { it.extension == "webp" }.sorted().map { it.readBytes() }.toTypedArray())
+        }
+        Core.setShader("@light")
+        some("video", "video.bin", Core::setVideo)
+        some("mundo", "lugares.bin", Core::setSheets)
+        some("heroe", "ark.bin", Core::setHero)
+        some("gente", "gente.bin", Core::setCrowd)
+        Core.setDressed(true)
+        Core.setPainted(true)
+        Core.setFine(2)
+        Core.setWide(true)
+        Core.setSurface(Surface(SurfaceTexture(0)))
+        assertTrue(Core.start(files.rom("es").path, files.saves.path, activity.filesDir.path))
+        until("on") { Core.state() == 1 }
+        /** How many points change where Ark is when he is drawn as the console does: none if he is in neither. */
+        fun ark(): Int {
+            assertTrue(Core.loadState(town.path))
+            Thread.sleep(1500)
+            val one = bitmapOf(window!!.readBytes())!!
+            Core.setDressed(false)
+            Thread.sleep(1000)
+            val other = bitmapOf(window.readBytes())!!
+            Core.setDressed(true)
+            save(one, "nadie-falta.png")
+            var many = 0
+            for (y in 505 until 615) for (x in 600 until 672) if ((0..16 step 8).sumOf { Math.abs((one.getPixel(x, y) shr it and 255) - (other.getPixel(x, y) shr it and 255)) } > 60) many++
+            return many
+        }
+        repeat(2) {
+            assertTrue(Core.loadState(big.path))
+            Thread.sleep(1500)
+            val many = ark()
+            println("nobodyIsMissing $many")
+            if (many <= 800) { Core.stop(); org.junit.Assert.fail("only $many") }
+        }
+        Core.stop()
+    }
+
     /** The drawings come while somebody plays: Ark and the others are never out of the picture. */
     @Test
     @Config(sdk = [34], qualifiers = "es-w960dp-h540dp-land-xhdpi")

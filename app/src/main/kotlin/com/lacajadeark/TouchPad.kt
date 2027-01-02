@@ -19,10 +19,10 @@ import kotlin.math.sin
 /** How one wants the buttons on the screen, all of it in hundredths. [high]: from the bottom, [inside]: from the edges, of the room that there is. */
 data class PadLook(val cross: Int = 100, val keys: Int = 100, val solid: Int = 100, val high: Int = 0, val inside: Int = 0, val buzz: Boolean = true) {
     companion object {
-        val CROSS = (70..140 step 10).toList()
-        val KEYS = (80..120 step 10).toList()
-        val SOLID = (20..100 step 10).toList()
-        val PLACE = (0..100 step 10).toList()
+        val CROSS = (70..140 step 5).toList()
+        val KEYS = (80..120 step 5).toList()
+        val SOLID = (20..100 step 5).toList()
+        val PLACE = (0..100 step 5).toList()
     }
 }
 

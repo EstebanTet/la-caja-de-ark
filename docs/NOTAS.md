@@ -117,10 +117,10 @@ cambia (el mar, el atardecer) cambian también en la pintura.
 
 - Las pinturas están en `video/`: `NN-nombre.webp` y `video.bin` (`FRE1`), que dice qué trozo va en cada cuadro de 8x8. Se leen al entrar en la escena. Sin ellas, todo como en la consola.
 - El mundo tiene además una tela por cada clase de terreno (agua, hierba, arena...), que sigue por debajo de todo y no se repite por cuadros. La del agua se mueve.
-- En esas escenas (`Game::film`) y en el mundo no hay rayos ni motas de luz.
-- `Figures` afina el borde de los sprites de una imagen entera (pájaros, avión, Ark sobre el mundo).
+- En esas escenas (`Game::film`) y en el mundo no hay motas de luz. En ningún sitio hay sombras de nubes ni rayos que pasen: una sombra que se mueve sola por el suelo parece un fallo.
+- `Figures` afina el borde de los sprites de una imagen entera (pájaros, avión, Ark sobre el mundo). Solo vale para esa imagen: se apaga antes de cada una (`line.cpp`, `flush`). Si se queda puesta al pasar a un sitio normal, allí no sale ningún personaje (`RealGameTest.nobodyIsMissing`).
 - Las letras de los créditos (mapa `0x26`) las reconoce `ark_wide::names` y las escribe `Count::staff` con la letra elegida y su degradado.
-- `tools/taller/ordenador` con `-DPINTOR=ON` compila también el pintor de `light/` (GLES con Mesa, sin pantalla): `ARK_WINDOW` recibe lo que se vería en la consola. Lo usa `RealGameTest.films`; `ARK_FILMS` elige estados `film-*.st`, de tres en tres.
+- `tools/taller/ordenador` con `-DPINTOR=ON` compila también el pintor de `light/` (GLES con Mesa, sin pantalla): `ARK_WINDOW` recibe lo que se vería en la consola. Lo usa `RealGameTest.films`; `ARK_FILMS` elige estados `film-*.st`, de tres en tres. Con `ARK_CLOCK=10` el tiempo de las luces va diez veces más rápido: así se ve lo que se mueve despacio.
 
 ## Pantalla ancha
 

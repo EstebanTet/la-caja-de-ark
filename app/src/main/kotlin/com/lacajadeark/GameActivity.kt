@@ -1104,7 +1104,7 @@ class GameActivity : Activity(), PanelView.Actions {
     /** The buttons of the screen, that are seen meanwhile as they will be. */
     private fun openPad(): Unit = menu.open(MenuView.Page(Texts(Say.TOUCH), pad = true) {
         fun row(what: Say, all: List<Int>, now: Int, with: PadLook.(Int) -> PadLook) =
-            MenuView.Row(Texts(what), "$now %", change = { padLook = padLook.with(next(all, now, it)) })
+            MenuView.Row(Texts(what), "$now %", slide = MenuView.Slide(all, now) { padLook = padLook.with(it) })
         val look = padLook
         listOf(
             MenuView.Row(Texts(Say.TOUCH_WHEN), Texts(padWhen.title), change = {
@@ -1122,6 +1122,7 @@ class GameActivity : Activity(), PanelView.Actions {
                 padLook = PadLook()
                 menu.update()
             },
+            MenuView.Row(Texts(Say.ACCEPT), button = true) { menu.back() },
         )
     })
 
